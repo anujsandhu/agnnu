@@ -3,8 +3,9 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 
 const root = process.cwd();
+const publicDir = path.join(root, 'public');
+fs.mkdirSync(publicDir, { recursive: true });
 
-// Minimal zero-dependency PNG generator for crisp iOS/Android app icons
 function crc32(buf) {
   let c = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
@@ -20,9 +21,8 @@ function pngChunk(type, data) {
   const len = Buffer.alloc(4);
   len.writeUInt32BE(data.length, 0);
   const tag = Buffer.from(type, 'ascii');
-  const crcBuf = Buffer.concat([tag, data]);
   const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(crcBuf), 0);
+  crc.writeUInt32BE(crc32(Buffer.concat([tag, data])), 0);
   return Buffer.concat([len, tag, data, crc]);
 }
 
@@ -50,20 +50,17 @@ function generateHeartIconPng(size) {
     for (let x = 0; x < size; x++) {
       const nx = (x + 0.5 - centerX) / scale;
       const ny = (baseY - (y + 0.5)) / scale;
-
-      // Soft warm radial halo centered on the heart
       const gx = nx;
       const gy = ny - 0.55;
       const glow = Math.exp(-(gx * gx + gy * gy) * 1.4) * 0.16;
+
       let rr = 6 + glow * 234;
       let gg = 5 + glow * 136;
       let bb = 8 + glow * 130;
 
       const dPx = sdHeart(nx, ny) * scale;
       const alpha = Math.max(0, Math.min(1, 0.5 - dPx / 1.4));
-
       if (alpha > 0) {
-        // Subtle 3D satin gradient across the heart
         const shade = Math.max(0, Math.min(1, 0.65 - nx * 0.28 + (ny - 0.55) * 0.35));
         const hr = 224 + shade * 30;
         const hg = 114 + shade * 78;
@@ -84,8 +81,8 @@ function generateHeartIconPng(size) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(size, 0);
   ihdr.writeUInt32BE(size, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
+  ihdr[8] = 8;
+  ihdr[9] = 6;
   const idat = zlib.deflateSync(raw);
 
   return Buffer.concat([
@@ -96,54 +93,16 @@ function generateHeartIconPng(size) {
   ]);
 }
 
-const iconSpecs = [
-  ['apple-touch-icon.png', 180],
-  ['icon-192.png', 192],
-  ['icon-512.png', 512]
-];
-
-for (const [name, size] of iconSpecs) {
-  fs.writeFileSync(path.join(root, name), generateHeartIconPng(size));
+for (const [name, size] of [['apple-touch-icon.png', 180], ['icon-192.png', 192], ['icon-512.png', 512]]) {
+  fs.writeFileSync(path.join(publicDir, name), generateHeartIconPng(size));
 }
 
-const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
-const js = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
-
-const jpegFiles = fs.readdirSync(root).filter((f) => f.toLowerCase().endsWith('.jpeg') || f.toLowerCase().endsWith('.jpg'));
-const embedded = {};
-for (const file of jpegFiles) {
-  const buf = fs.readFileSync(path.join(root, file));
-  embedded[file] = `data:image/jpeg;base64,${buf.toString('base64')}`;
+// Ensure portrait JPEGs are available in public/ for Vite
+for (const file of fs.readdirSync(root)) {
+  if (file.toLowerCase().endsWith('.jpeg') || file.toLowerCase().endsWith('.jpg')) {
+    const dest = path.join(publicDir, file);
+    if (!fs.existsSync(dest)) {
+      fs.copyFileSync(path.join(root, file), dest);
+    }
+  }
 }
-
-const bundle = html
-  .replace('<link rel="stylesheet" href="styles.css" />', `<style>\n${css}\n</style>`)
-  .replace(
-    '<script src="app.js"></script>',
-    `<script>\nwindow.EMBEDDED_PORTRAITS = ${JSON.stringify(embedded)};\n</script>\n<script>\n${js}\n</script>`
-  );
-
-const bundleName = 'anvesha-living-portrait.html';
-fs.writeFileSync(path.join(root, bundleName), bundle, 'utf8');
-
-const distDir = path.join(root, 'dist');
-fs.mkdirSync(distDir, { recursive: true });
-const staticAssets = [
-  'index.html',
-  'styles.css',
-  'app.js',
-  'manifest.webmanifest',
-  'sw.js',
-  'apple-touch-icon.png',
-  'icon-192.png',
-  'icon-512.png',
-  bundleName,
-  ...jpegFiles
-];
-for (const asset of staticAssets) {
-  fs.copyFileSync(path.join(root, asset), path.join(distDir, asset));
-}
-
-const sizeKB = (Buffer.byteLength(bundle, 'utf8') / 1024).toFixed(1);
-console.log(`Bundled ${jpegFiles.length} portraits into ${bundleName} (${sizeKB} KB) and dist/`);

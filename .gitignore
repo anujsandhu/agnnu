@@ -1,6 +1,9 @@
 node_modules/
 .vercel/
 dist/
+public/*.jpeg
+public/*.jpg
+public/*.png
 .DS_Store
 *.log
 .env*
