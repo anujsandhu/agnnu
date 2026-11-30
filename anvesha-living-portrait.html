@@ -7,7 +7,13 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#000000" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="I Love You" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="format-detection" content="telephone=no" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
   <title>I love you Anvesha (Gunnu ji) ❤️ </title>
   <style>
 :root {
@@ -40,6 +46,7 @@ body {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .app {
@@ -50,6 +57,12 @@ body {
   background: var(--bg);
   overflow: hidden;
   touch-action: none;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.app.ready {
+  opacity: 1;
 }
 
 #ascii-canvas {
@@ -1727,9 +1740,16 @@ window.EMBEDDED_PORTRAITS = {"4316140A-7135-4D72-A9FE-65826D973A9C_1_105_c.jpeg"
     }
   });
 
+  function haptic(ms = 8) {
+    if (navigator.vibrate) {
+      try { navigator.vibrate(ms); } catch {}
+    }
+  }
+
   document.getElementById('motion-chips').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-motion]');
     if (!btn) return;
+    haptic(6);
     state.motion = btn.dataset.motion;
     document.querySelectorAll('#motion-chips .seg-btn').forEach((c) => c.classList.toggle('active', c === btn));
   });
@@ -1739,6 +1759,7 @@ window.EMBEDDED_PORTRAITS = {"4316140A-7135-4D72-A9FE-65826D973A9C_1_105_c.jpeg"
     if (!btn) return;
     const nextMode = btn.dataset.mode;
     if (nextMode === state.renderMode) return;
+    haptic(8);
     state.renderMode = nextMode;
     document.querySelectorAll('#mode-chips .mode-btn').forEach((c) => c.classList.toggle('active', c === btn));
     computeGridMetrics();
@@ -1746,6 +1767,7 @@ window.EMBEDDED_PORTRAITS = {"4316140A-7135-4D72-A9FE-65826D973A9C_1_105_c.jpeg"
   });
 
   btnAuto.addEventListener('click', () => {
+    haptic(8);
     state.autoMorph = !state.autoMorph;
     state.lastAutoSwitch = performance.now();
     btnAuto.classList.toggle('active', state.autoMorph);
@@ -1756,13 +1778,52 @@ window.EMBEDDED_PORTRAITS = {"4316140A-7135-4D72-A9FE-65826D973A9C_1_105_c.jpeg"
     }
   });
 
-  btnSave.addEventListener('click', () => {
-    const link = document.createElement('a');
+  btnSave.addEventListener('click', async () => {
+    haptic(10);
     const p = state.portraits[state.currentIndex];
-    link.download = `iloveyou-${p ? p.id : 'portrait'}.png`;
+    const filename = `iloveyou-${p ? p.id : 'portrait'}.png`;
+    // Prefer native iOS/Android Share Sheet when supported, fall back to direct download
+    if (navigator.canShare && canvas.toBlob) {
+      try {
+        const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+        if (blob) {
+          const file = new File([blob], filename, { type: 'image/png' });
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: 'I Love You' });
+            return;
+          }
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    const link = document.createElement('a');
+    link.download = filename;
     link.href = canvas.toDataURL('image/png');
     link.click();
   });
+
+  // Swipe left/right on bottom console to step through portraits smoothly
+  const consoleEl = document.querySelector('.console');
+  if (consoleEl) {
+    let swipeStartX = 0;
+    let swipeStartY = 0;
+    consoleEl.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        swipeStartX = e.touches[0].clientX;
+        swipeStartY = e.touches[0].clientY;
+      }
+    }, { passive: true });
+    consoleEl.addEventListener('touchend', (e) => {
+      if (e.changedTouches.length !== 1) return;
+      const dx = e.changedTouches[0].clientX - swipeStartX;
+      const dy = e.changedTouches[0].clientY - swipeStartY;
+      if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        haptic(8);
+        switchToPortrait(state.currentIndex + (dx < 0 ? 1 : -1));
+      }
+    }, { passive: true });
+  }
 
   btnRemove.addEventListener('click', async () => {
     const p = state.portraits[state.currentIndex];
@@ -1976,6 +2037,9 @@ window.EMBEDDED_PORTRAITS = {"4316140A-7135-4D72-A9FE-65826D973A9C_1_105_c.jpeg"
   }
 
   (async () => {
+    if ('serviceWorker' in navigator && !window.EMBEDDED_PORTRAITS) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
     updateLoveCounter();
     setInterval(updateLoveCounter, 1000);
     showRandomRomanticLine(false);
@@ -1984,6 +2048,7 @@ window.EMBEDDED_PORTRAITS = {"4316140A-7135-4D72-A9FE-65826D973A9C_1_105_c.jpeg"
     computeGridMetrics();
     await initPortraits();
     loadCurrentPortrait(true);
+    document.getElementById('app')?.classList.add('ready');
     requestAnimationFrame(renderFrame);
   })();
 })();
