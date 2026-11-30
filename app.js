@@ -156,14 +156,8 @@
   const PHRASE = 'i love you ';
   const TARGET_COLS_PHONE = 112;
   const TARGET_COLS_DESKTOP = 140;
-  const TARGET_COLS_PHONE_EMOJI = 44;
-  const TARGET_COLS_DESKTOP_EMOJI = 62;
-
-  // Curated romantic & aesthetic emojis (no food/random objects)
-  const EMOJI_CANDIDATES = [
-    '🤍', '✨', '🌸', '🩷', '💖', '💗', '❤️', '🌹',
-    '🌺', '🪷', '💛', '🧡', '🤎', '💙', '🩵', '💜', '🖤'
-  ];
+  const TARGET_COLS_PHONE_EMOJI = 58;
+  const TARGET_COLS_DESKTOP_EMOJI = 78;
 
   const DB_NAME = 'living_portrait_cache_v1';
   const STORE_NAME = 'portraits';
@@ -197,8 +191,8 @@
 
   const FONT_FAMILY = '"SF Mono", "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace';
 
-  let emojiPalette = null;
-  const emojiSprites = new Map();
+  let baseHeartCanvas = null;
+  const tintedHeartSprites = new Map();
 
   const state = {
     portraits: [],
@@ -367,73 +361,50 @@
     }
   }
 
-  // Pre-render each emoji once onto a small offscreen canvas sprite for fast GPU blitting
-  function buildEmojiPalette() {
-    if (emojiPalette) return emojiPalette;
-    const spriteSize = 32;
-    const measureSize = 16;
-    const mc = document.createElement('canvas');
-    mc.width = measureSize;
-    mc.height = measureSize;
-    const mctx = mc.getContext('2d', { willReadFrequently: true });
-    mctx.textAlign = 'center';
-    mctx.textBaseline = 'middle';
-    mctx.font = '13px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-
-    emojiPalette = [];
-    for (const ch of EMOJI_CANDIDATES) {
-      mctx.clearRect(0, 0, measureSize, measureSize);
-      mctx.fillText(ch, measureSize / 2, measureSize / 2 + 1);
-      const data = mctx.getImageData(0, 0, measureSize, measureSize).data;
-      let sr = 0, sg = 0, sb = 0, sw = 0;
-      for (let p = 0; p < data.length; p += 4) {
-        const a = data[p + 3] / 255;
-        if (a > 0.15) {
-          sr += data[p] * a;
-          sg += data[p + 1] * a;
-          sb += data[p + 2] * a;
-          sw += a;
-        }
-      }
-      if (sw > 0) {
-        const r = sr / sw;
-        const g = sg / sw;
-        const b = sb / sw;
-        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-        emojiPalette.push({ ch, r, g, b, lum });
-
-        // Pre-render high-res sprite canvas
-        const sp = document.createElement('canvas');
-        sp.width = spriteSize;
-        sp.height = spriteSize;
-        const sctx = sp.getContext('2d');
-        sctx.textAlign = 'center';
-        sctx.textBaseline = 'middle';
-        sctx.font = '24px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-        sctx.fillText(ch, spriteSize / 2, spriteSize / 2 + 1);
-        emojiSprites.set(ch, sp);
-      }
-    }
-    return emojiPalette;
+  // Pre-render a glossy 3D white heart emoji mask once, then cache color-tinted sprites per quantized RGB
+  function getBaseHeartCanvas() {
+    if (baseHeartCanvas) return baseHeartCanvas;
+    const size = 32;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const cctx = c.getContext('2d');
+    cctx.textAlign = 'center';
+    cctx.textBaseline = 'middle';
+    cctx.font = '26px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    cctx.fillText('🤍', size / 2, size / 2 + 1);
+    baseHeartCanvas = c;
+    return baseHeartCanvas;
   }
 
-  function matchEmojiForCell(r, g, b, lum) {
-    const pal = buildEmojiPalette();
-    let best = '✨';
-    let bestDist = Infinity;
-    for (let i = 0; i < pal.length; i++) {
-      const e = pal[i];
-      const dr = r - e.r;
-      const dg = g - e.g;
-      const db = b - e.b;
-      const dl = (lum - e.lum) * 255;
-      const dist = dr * dr * 0.30 + dg * dg * 0.48 + db * db * 0.22 + dl * dl * 0.28;
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = e.ch;
-      }
-    }
-    return best;
+  function getTintedHeartSprite(r, g, b, lum) {
+    // Boost warmth/brightness slightly so 3D shading reads clearly on black OLED
+    const gain = 0.42 + Math.pow(lum, 0.9) * 0.78;
+    const qr = clamp(Math.round((r * gain) / 16) * 16, 0, 255);
+    const qg = clamp(Math.round((g * gain) / 16) * 16, 0, 255);
+    const qb = clamp(Math.round((b * gain) / 16) * 16, 0, 255);
+    const key = (qr << 16) | (qg << 8) | qb;
+
+    let cached = tintedHeartSprites.get(key);
+    if (cached) return cached;
+
+    const size = 32;
+    const base = getBaseHeartCanvas();
+    const sp = document.createElement('canvas');
+    sp.width = size;
+    sp.height = size;
+    const sctx = sp.getContext('2d');
+
+    sctx.drawImage(base, 0, 0);
+    sctx.globalCompositeOperation = 'multiply';
+    sctx.fillStyle = `rgb(${qr},${qg},${qb})`;
+    sctx.fillRect(0, 0, size, size);
+    sctx.globalCompositeOperation = 'destination-in';
+    sctx.drawImage(base, 0, 0);
+    sctx.globalCompositeOperation = 'source-over';
+
+    tintedHeartSprites.set(key, sp);
+    return sp;
   }
 
   async function initPortraits() {
@@ -577,7 +548,7 @@
       len: 7 + Math.floor(Math.random() * 14)
     }));
 
-    const dustChars = state.renderMode === 'emoji' ? ['✨', '🩷', '🌸'] : 'iloveyou';
+    const dustChars = 'iloveyou';
     const dustCount = Math.min(48, Math.floor((state.cols * state.rows) / 170));
     state.ambientDust = new Array(dustCount).fill(0).map((_, idx) => ({
       x: Math.random() * state.width,
@@ -585,7 +556,7 @@
       vy: -6 - Math.random() * 14,
       vx: (Math.random() - 0.5) * 6,
       phase: Math.random() * Math.PI * 2,
-      glyph: dustChars[idx % dustChars.length]
+      glyph: state.renderMode === 'emoji' ? '🤍' : dustChars[idx % dustChars.length]
     }));
   }
 
@@ -693,7 +664,7 @@
         if (bx < 0 || bx >= boxCols || by < 0 || by >= boxRows) {
           cells[idx] = {
             col, row, baseX: xPos, baseY: yPos, ox: 0, oy: 0, vx: 0, vy: 0,
-            lum: 0, r: 0, g: 0, b: 0, mask: 0, color: '#000', emoji: '🖤',
+            lum: 0, r: 0, g: 0, b: 0, mask: 0, color: '#000', emojiSprite: null,
             ch: PHRASE[(col + row * 4) % PHRASE.length],
             phase: hash2D(col, row)
           };
@@ -764,7 +735,7 @@
           b,
           mask,
           color: lum > 0.025 ? buildNaturalColorStr(lum, r, g, b) : '#000',
-          emoji: (isEmoji && lum > 0.03) ? matchEmojiForCell(r, g, b, lum) : '✨',
+          emojiSprite: (isEmoji && lum > 0.025) ? getTintedHeartSprite(r, g, b, lum) : null,
           ch: PHRASE[(col + row * 4) % PHRASE.length],
           phase: hash2D(col, row)
         };
@@ -842,7 +813,7 @@
           sc.b = tc.b;
           sc.mask = tc.mask;
           sc.color = tc.color;
-          sc.emoji = tc.emoji;
+          sc.emojiSprite = tc.emojiSprite;
         }
         backdropCanvas.width = targetBackdropCanvas.width;
         backdropCanvas.height = targetBackdropCanvas.height;
@@ -890,7 +861,7 @@
       ctx.translate(-centerX, -centerY);
       ctx.imageSmoothingEnabled = true;
 
-      const baseAlpha = isEmojiMode ? 0.52 : 0.28;
+      const baseAlpha = isEmojiMode ? 0.38 : 0.28;
       if (state.morphActive && state.targetCells) {
         ctx.globalAlpha = baseAlpha * (1 - morphGlobal);
         ctx.drawImage(backdropCanvas, state.boxRect.x, state.boxRect.y, state.boxRect.w, state.boxRect.h);
@@ -914,9 +885,9 @@
     const activeIndices = state.activeCells;
     const cols = state.cols;
     const rows = state.rows;
-    const halfCellW = state.cellW * 0.5;
-    const halfCellH = state.cellH * 0.5;
-    const emojiDrawSize = state.cellW * 0.94;
+    const halfCellW = state.cellW * 0.54;
+    const halfCellH = state.cellH * 0.54;
+    const emojiDrawSize = state.cellW * 1.08;
     const hasPointer = state.pointer.active;
     const hasPulses = state.pulses.length > 0;
 
@@ -926,7 +897,7 @@
 
       let lum = cell.lum;
       let color = cell.color;
-      let emojiCh = cell.emoji;
+      let emojiSprite = cell.emojiSprite;
       let morphSpark = 0;
 
       if (targets) {
@@ -938,7 +909,7 @@
         lum = lerp(lum, tc.lum, localT);
         if (localT > 0.5) {
           color = tc.color;
-          emojiCh = tc.emoji;
+          emojiSprite = tc.emojiSprite;
         }
         morphSpark = Math.sin(localT * Math.PI) * 0.25;
       }
@@ -1032,10 +1003,9 @@
       if (effectiveLum < 0.03) continue;
 
       if (isEmojiMode) {
-        const sprite = emojiSprites.get(emojiCh);
-        if (sprite) {
-          ctx.globalAlpha = clamp(0.42 + effectiveLum * 0.58, 0, 1);
-          ctx.drawImage(sprite, drawX - halfCellW, drawY - halfCellH, emojiDrawSize, emojiDrawSize);
+        if (emojiSprite) {
+          ctx.globalAlpha = clamp(0.45 + effectiveLum * 0.55, 0, 1);
+          ctx.drawImage(emojiSprite, drawX - halfCellW, drawY - halfCellH, emojiDrawSize, emojiDrawSize);
         }
         continue;
       }
@@ -1060,8 +1030,8 @@
       }
       ctx.globalAlpha = 0.14 + 0.16 * (0.5 + 0.5 * Math.sin(t * 1.8 + d.phase));
       if (isEmojiMode) {
-        const sprite = emojiSprites.get(d.glyph);
-        if (sprite) ctx.drawImage(sprite, d.x - 5, d.y - 5, 10, 10);
+        const baseHeart = getBaseHeartCanvas();
+        ctx.drawImage(baseHeart, d.x - 5, d.y - 5, 10, 10);
       } else {
         ctx.fillText(d.glyph, d.x, d.y);
       }
