@@ -26,35 +26,48 @@ function pngChunk(type, data) {
   return Buffer.concat([len, tag, data, crc]);
 }
 
+function sdHeart(px, py) {
+  const x = Math.abs(px);
+  const y = py;
+  if (y + x > 1.0) {
+    return Math.hypot(x - 0.25, y - 0.75) - Math.SQRT2 / 4.0;
+  }
+  const t = 0.5 * Math.max(x + y, 0.0);
+  const d1 = x * x + (y - 1.0) * (y - 1.0);
+  const d2 = (x - t) * (x - t) + (y - t) * (y - t);
+  return Math.sqrt(Math.min(d1, d2)) * Math.sign(x - y);
+}
+
 function generateHeartIconPng(size) {
   const raw = Buffer.alloc((size * 4 + 1) * size);
+  const scale = size * 0.44;
+  const centerX = size * 0.5;
+  const baseY = size * 0.74;
+
   for (let y = 0; y < size; y++) {
     const rowStart = y * (size * 4 + 1);
-    raw[rowStart] = 0; // filter type 0
+    raw[rowStart] = 0;
     for (let x = 0; x < size; x++) {
-      // Normalized coordinates centered on canvas
-      const nx = ((x + 0.5) / size - 0.5) * 2.55;
-      const ny = -(((y + 0.5) / size - 0.53) * 2.55);
-      const r2 = nx * nx + ny * ny;
+      const nx = (x + 0.5 - centerX) / scale;
+      const ny = (baseY - (y + 0.5)) / scale;
 
-      // Soft ambient rose glow behind heart
-      const glow = Math.exp(-r2 * 1.9) * 0.22;
-      let rr = 8 + glow * 234;
-      let gg = 7 + glow * 140;
-      let bb = 10 + glow * 130;
+      // Soft warm radial halo centered on the heart
+      const gx = nx;
+      const gy = ny - 0.55;
+      const glow = Math.exp(-(gx * gx + gy * gy) * 1.4) * 0.16;
+      let rr = 6 + glow * 234;
+      let gg = 5 + glow * 136;
+      let bb = 8 + glow * 130;
 
-      // Smooth heart implicit surface (x^2 + y^2 - 1)^3 - x^2 * y^3 <= 0
-      const a = r2 - 1;
-      const f = a * a * a - nx * nx * ny * ny * ny;
-      // Approximate smooth anti-aliased edge
-      const alpha = Math.max(0, Math.min(1, 0.5 - f * 4.5));
+      const dPx = sdHeart(nx, ny) * scale;
+      const alpha = Math.max(0, Math.min(1, 0.5 - dPx / 1.4));
 
       if (alpha > 0) {
-        // Subtle 3D shading from top-left highlight to warm rose-coral core
-        const shade = Math.max(0, Math.min(1, 0.72 - nx * 0.18 + ny * 0.25));
-        const hr = 228 + shade * 26;
-        const hg = 132 + shade * 74;
-        const hb = 124 + shade * 68;
+        // Subtle 3D satin gradient across the heart
+        const shade = Math.max(0, Math.min(1, 0.65 - nx * 0.28 + (ny - 0.55) * 0.35));
+        const hr = 224 + shade * 30;
+        const hg = 114 + shade * 78;
+        const hb = 108 + shade * 72;
         rr = rr * (1 - alpha) + hr * alpha;
         gg = gg * (1 - alpha) + hg * alpha;
         bb = bb * (1 - alpha) + hb * alpha;
