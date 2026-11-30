@@ -35,7 +35,12 @@
     }
   ];
 
-  const EXTRA_ROMANTIC_LINES = [
+  const ROMANTIC_LINES = [
+    'My favorite view in every light',
+    'You feel like home to me',
+    'Every little thing about you',
+    'Always my favorite person',
+    'The song my heart plays',
     "Forever isn't long enough",
     'You are my softest place',
     'All my love, always yours',
@@ -43,7 +48,109 @@
     'Still falling for you',
     'Every moment with you shines',
     'You make the world softer',
-    'Right here, always yours'
+    'Right here, always yours',
+    'You are my sweetest habit',
+    'My peace looks just like you',
+    'You own every quiet wish',
+    'Loved you then, love you now',
+    'Even silence feels warm with you',
+    'You are my happiest thought',
+    'Every heartbeat spells your name',
+    'Just seeing you fixes my day',
+    'My favorite chapter starts with you',
+    'In every lifetime, I pick you',
+    'You make ordinary days feel golden',
+    'You are the calm in my storm',
+    'No one else comes close to you',
+    'Your smile is my favorite sunrise',
+    'I still get butterflies for you',
+    'Everything is better beside you',
+    'You are my once in a lifetime',
+    'Held together by loving you',
+    'My heart is safest with you',
+    'You look like all my prayers',
+    'A thousand lifetimes still with you',
+    'You turn seconds into memories',
+    'Always craving one more minute',
+    'My eyes only look for you',
+    'You feel like Sunday morning',
+    'Every road leads back to you',
+    'You are my favorite daydream',
+    'Loving you comes so naturally',
+    'Still my favorite notification',
+    'You glow without even trying',
+    'Every version of you is lovely',
+    'My heart chose you effortlessly',
+    'There is magic in your smile',
+    'Just you, always just you',
+    'You are worth every single wait',
+    'Falling deeper every single day',
+    'You make love look effortless',
+    'My soul recognized yours first',
+    'The best part of my every day',
+    'You are my kind of forever',
+    'Every laugh of yours stays with me',
+    'Nothing shines brighter than you',
+    'I love the way you look at me',
+    'With you, time feels too short',
+    'You are my warmest memory',
+    'Always rooting for your smile',
+    'My favorite place is near you',
+    'You bring light into every room',
+    'One glance from you is enough',
+    'Still amazed that you are mine',
+    'You make my heart feel weightless',
+    'I treasure every second with you',
+    'Even your shadow feels like home',
+    'You are endlessly easy to love',
+    'My forever starts in your eyes',
+    'Every word of yours means everything',
+    'I could look at you forever',
+    'You are sweeter than every dream',
+    'My heart smiles when you do',
+    'Always yours, in every season',
+    'You turned my world into warmth',
+    'Every detail of you is art',
+    'So grateful our paths crossed',
+    'You are my favorite reason',
+    'No distance dims what I feel',
+    'My whole heart belongs to you',
+    'You make every day worth waiting',
+    'Still smiling just thinking of you',
+    'You are the poetry I never wrote',
+    'Everything good reminds me of you',
+    'A lifetime of us sounds perfect',
+    'You are my quiet little miracle',
+    'I fall for your eyes every time',
+    'With you, nothing feels missing',
+    'My heart beats softer near you',
+    'You are my favorite kind of light',
+    'Every wish I make has you in it',
+    'Only you know how my heart sounds',
+    'Even in dreams, I find you',
+    'You make my life feel complete',
+    'Forever grateful for your love',
+    'You are the warmth in my winter',
+    'Nothing compares to holding you',
+    'My happiest place is beside you',
+    'You are pure grace and warmth',
+    'Every tomorrow looks bright with you',
+    'I love you more than yesterday',
+    'You are my heart in human form',
+    'Always proud to call you mine',
+    'You make the smallest moments big',
+    'My heart never gets tired of you',
+    'You are my sweetest coincidence',
+    'Every glance feels brand new',
+    'No words match how much I care',
+    'You are the light behind my eyes',
+    'Always gentle, always you',
+    'My heart still races for you',
+    'You are all the love I ever wanted',
+    'Every day with you is a gift',
+    'Yours now, yours always',
+    'You are my favorite forever',
+    'Simply, endlessly, deeply yours'
   ];
 
   const PHRASE = 'i love you ';
@@ -346,7 +453,7 @@
         const img = await loadImage(item.src);
         cached.push({
           id: item.id,
-          label: item.label || EXTRA_ROMANTIC_LINES[0],
+          label: item.label || ROMANTIC_LINES[0],
           src: item.src,
           img,
           isCustom: true,
@@ -386,10 +493,35 @@
     });
   }
 
+  let currentLineIdx = 0;
+
+  function pickRandomLineIdx() {
+    if (ROMANTIC_LINES.length <= 1) return 0;
+    let next = Math.floor(Math.random() * ROMANTIC_LINES.length);
+    if (next === currentLineIdx) {
+      next = (next + 1 + Math.floor(Math.random() * (ROMANTIC_LINES.length - 1))) % ROMANTIC_LINES.length;
+    }
+    return next;
+  }
+
+  function showRandomRomanticLine(animate = true) {
+    if (!labelEl) return;
+    currentLineIdx = pickRandomLineIdx();
+    const nextText = ROMANTIC_LINES[currentLineIdx];
+    if (!animate) {
+      labelEl.textContent = nextText;
+      return;
+    }
+    labelEl.classList.add('fading');
+    setTimeout(() => {
+      labelEl.textContent = nextText;
+      labelEl.classList.remove('fading');
+    }, 280);
+  }
+
   function updatePortraitHeader(idx) {
     const p = state.portraits[idx];
     if (!p) return;
-    labelEl.textContent = p.label;
     btnRemove.classList.toggle('hidden', !p.isCustom);
     const thumbs = stripEl.querySelectorAll('.thumb-btn');
     thumbs.forEach((el, i) => {
@@ -1048,8 +1180,7 @@
     for (const file of files) {
       try {
         const { src, img } = await compressImageForCache(file);
-        const lineIdx = (state.portraits.length - PORTRAITS.length) % EXTRA_ROMANTIC_LINES.length;
-        const romanticLabel = EXTRA_ROMANTIC_LINES[Math.max(0, lineIdx)];
+        const romanticLabel = ROMANTIC_LINES[Math.floor(Math.random() * ROMANTIC_LINES.length)];
         const record = {
           id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           label: romanticLabel,
@@ -1140,6 +1271,9 @@
   (async () => {
     updateLoveCounter();
     setInterval(updateLoveCounter, 1000);
+    showRandomRomanticLine(false);
+    // Change romantic line randomly every 4.5s (max 5s)
+    setInterval(() => showRandomRomanticLine(true), 4500);
     computeGridMetrics();
     await initPortraits();
     loadCurrentPortrait(true);
