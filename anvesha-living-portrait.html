@@ -234,6 +234,82 @@ body {
   color: rgba(11, 11, 14, 0.55);
 }
 
+.day-pill.milestone {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #0b0b0e;
+  font-weight: 600;
+}
+
+.milestone-banner {
+  pointer-events: auto;
+  margin-top: 4px;
+  width: min(310px, 82vw);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0b0b0e;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+  text-align: left;
+  animation: popIn 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.milestone-banner.hidden {
+  display: none;
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.milestone-body {
+  min-width: 0;
+}
+
+.milestone-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8f473a;
+  margin-bottom: 2px;
+}
+
+.milestone-line {
+  font-family: "New York", "Iowan Old Style", Georgia, serif;
+  font-size: 12.5px;
+  font-style: italic;
+  line-height: 1.3;
+  color: #0b0b0e;
+}
+
+.milestone-close {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(11, 11, 14, 0.07);
+  color: rgba(11, 11, 14, 0.62);
+  font-size: 15px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
 .tool-btn {
   width: 34px;
   height: 34px;
@@ -479,8 +555,17 @@ body {
               <div class="pop-eyebrow">Propose Day</div>
               <div class="pop-date">18 November 2026</div>
               <div id="pop-live" class="pop-live">12 days · 00h 00m 00s IST</div>
-              <div class="pop-note">Counting every moment since then</div>
+              <div id="pop-note" class="pop-note">Counting every moment since then</div>
             </div>
+          </div>
+
+          <!-- Appears only on monthly / yearly anniversary days (18th in IST) -->
+          <div id="milestone-banner" class="milestone-banner hidden" role="status" aria-live="polite">
+            <div class="milestone-body">
+              <div id="milestone-title" class="milestone-title">1 Month Together</div>
+              <div id="milestone-line" class="milestone-line">One whole month of loving you.</div>
+            </div>
+            <button id="milestone-close" class="milestone-close" type="button" aria-label="Dismiss reminder">×</button>
           </div>
         </div>
 
@@ -715,6 +800,11 @@ window.EMBEDDED_PORTRAITS = {"4316140A-7135-4D72-A9FE-65826D973A9C_1_105_c.jpeg"
   const dayWrapEl = document.getElementById('day-wrap');
   const dayPopoverEl = document.getElementById('day-popover');
   const popLiveEl = document.getElementById('pop-live');
+  const popNoteEl = document.getElementById('pop-note');
+  const milestoneBannerEl = document.getElementById('milestone-banner');
+  const milestoneTitleEl = document.getElementById('milestone-title');
+  const milestoneLineEl = document.getElementById('milestone-line');
+  const milestoneCloseEl = document.getElementById('milestone-close');
   const stripEl = document.getElementById('portrait-strip');
   const btnAuto = document.getElementById('btn-auto');
   const iconPause = document.getElementById('icon-pause');
@@ -1743,9 +1833,85 @@ window.EMBEDDED_PORTRAITS = {"4316140A-7135-4D72-A9FE-65826D973A9C_1_105_c.jpeg"
     dayPopoverEl.setAttribute('aria-hidden', open ? 'false' : 'true');
   }
 
+  const YEAR_MILESTONE_LINES = [
+    '365 days of choosing you, and a lifetime more to go.',
+    'Another whole year of falling deeper in love with you.',
+    'Every year with you is my favorite chapter yet.',
+    'Years pass, and you are still my favorite hello.'
+  ];
+
+  const MONTH_MILESTONE_LINES = [
+    'One whole month of loving you, and every moment still feels brand new.',
+    'Another month with you, another month I fell even harder.',
+    'Every month beside you makes my world softer and warmer.',
+    'Still smiling like day one, just loving you even more.',
+    'Six months of us, and you still take my breath away.',
+    'Month after month, you remain my favorite place to be.'
+  ];
+
+  let milestoneDismissedKey = null;
+
+  function getIstMilestone(nowMs = Date.now()) {
+    if (nowMs < PROPOSE_DATE_IST_MS) return null;
+    // IST is fixed UTC+05:30 with no daylight saving
+    const ist = new Date(nowMs + 5.5 * 3600 * 1000);
+    const y = ist.getUTCFullYear();
+    const m = ist.getUTCMonth() + 1;
+    const d = ist.getUTCDate();
+    if (d !== 18) return null;
+
+    const totalMonths = (y - 2026) * 12 + (m - 11);
+    if (totalMonths < 1) return null;
+
+    const years = Math.floor(totalMonths / 12);
+    const remMonths = totalMonths % 12;
+    const dateKey = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+    if (remMonths === 0) {
+      const ordYear = formatOrdinal(years);
+      return {
+        key: dateKey,
+        badge: `${ordYear} Anniversary`,
+        title: `Happy ${ordYear} Anniversary`,
+        line: YEAR_MILESTONE_LINES[(years - 1) % YEAR_MILESTONE_LINES.length]
+      };
+    }
+
+    if (years >= 1) {
+      const yLabel = `${years} ${years === 1 ? 'Year' : 'Years'}`;
+      const mLabel = `${remMonths} ${remMonths === 1 ? 'Month' : 'Months'}`;
+      return {
+        key: dateKey,
+        badge: `${yLabel} · ${mLabel}`,
+        title: `${yLabel} & ${mLabel} Together`,
+        line: MONTH_MILESTONE_LINES[totalMonths % MONTH_MILESTONE_LINES.length]
+      };
+    }
+
+    if (totalMonths === 6) {
+      return {
+        key: dateKey,
+        badge: '6 Months',
+        title: 'Happy 6 Months Together',
+        line: 'Half a year of us, and you still take my breath away.'
+      };
+    }
+
+    const mWord = totalMonths === 1 ? 'Month' : 'Months';
+    return {
+      key: dateKey,
+      badge: `${totalMonths} ${mWord}`,
+      title: `Happy ${totalMonths} ${mWord} Together`,
+      line: totalMonths === 1
+        ? MONTH_MILESTONE_LINES[0]
+        : MONTH_MILESTONE_LINES[(totalMonths - 1) % MONTH_MILESTONE_LINES.length]
+    };
+  }
+
   function updateLoveCounter() {
     if (!counterEl) return;
-    const diffMs = Math.max(0, Date.now() - PROPOSE_DATE_IST_MS);
+    const nowMs = Date.now();
+    const diffMs = Math.max(0, nowMs - PROPOSE_DATE_IST_MS);
     const totalSec = Math.floor(diffMs / 1000);
     const days = Math.floor(totalSec / 86400);
     const hours = Math.floor((totalSec % 86400) / 3600);
@@ -1753,10 +1919,38 @@ window.EMBEDDED_PORTRAITS = {"4316140A-7135-4D72-A9FE-65826D973A9C_1_105_c.jpeg"
     const secs = totalSec % 60;
     const pad = (n) => String(n).padStart(2, '0');
     const dayWord = days === 1 ? 'day' : 'days';
-    counterEl.textContent = `Day ${formatOrdinal(days)}`;
+    const milestone = getIstMilestone(nowMs);
+
+    counterEl.textContent = milestone
+      ? `Day ${formatOrdinal(days)} · ${milestone.badge}`
+      : `Day ${formatOrdinal(days)}`;
+    counterEl.classList.toggle('milestone', Boolean(milestone));
+
     if (popLiveEl) {
       popLiveEl.textContent = `${days} ${dayWord} · ${pad(hours)}h ${pad(mins)}m ${pad(secs)}s IST`;
     }
+    if (popNoteEl) {
+      popNoteEl.textContent = milestone ? milestone.line : 'Counting every moment since then';
+    }
+
+    if (milestoneBannerEl && milestoneTitleEl && milestoneLineEl) {
+      if (milestone && milestoneDismissedKey !== milestone.key) {
+        milestoneTitleEl.textContent = milestone.title;
+        milestoneLineEl.textContent = milestone.line;
+        milestoneBannerEl.classList.remove('hidden');
+      } else {
+        milestoneBannerEl.classList.add('hidden');
+      }
+    }
+  }
+
+  if (milestoneCloseEl && milestoneBannerEl) {
+    milestoneCloseEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const m = getIstMilestone();
+      milestoneDismissedKey = m ? m.key : 'dismissed';
+      milestoneBannerEl.classList.add('hidden');
+    });
   }
 
   if (dayWrapEl && counterEl) {
