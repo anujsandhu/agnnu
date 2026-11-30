@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>I Love You</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+  <main id="app" class="app">
+    <canvas id="ascii-canvas" aria-label="Living I love you portrait"></canvas>
+
+    <!-- Minimal sticky top bar -->
+    <header id="top-hud" class="hud top-hud">
+      <div class="top-row">
+        <div class="top-left">
+          <button id="btn-auto" class="tool-btn active" type="button" title="Pause auto-cycle" aria-label="Toggle auto-cycle">
+            <svg id="icon-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="7" y="5.5" width="3.5" height="13" rx="1.4" />
+              <rect x="13.5" y="5.5" width="3.5" height="13" rx="1.4" />
+            </svg>
+            <svg id="icon-play" class="hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M8 5.8c0-.9 1-1.45 1.78-.98l9.3 5.58a1.15 1.15 0 0 1 0 1.98l-9.3 5.58A1.15 1.15 0 0 1 8 16.98V5.8Z" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="top-center">
+          <span id="portrait-label" class="meta-title">My favorite view in every light</span>
+          <div class="day-wrap" id="day-wrap">
+            <button id="love-counter" class="day-pill" type="button" aria-expanded="false" aria-haspopup="dialog">
+              Day 12th
+            </button>
+
+            <div id="day-popover" class="day-popover" role="dialog" aria-label="Propose Day Details" aria-hidden="true">
+              <div class="pop-eyebrow">Propose Day</div>
+              <div class="pop-date">18 November 2026</div>
+              <div id="pop-live" class="pop-live">12 days · 00h 00m 00s IST</div>
+              <div class="pop-note">Counting every moment since then</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="top-actions">
+          <button id="btn-remove" class="tool-btn hidden" type="button" title="Remove saved photo" aria-label="Remove saved photo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4.5 7h15M9.5 7V4.5h5V7m-7.5 0v11.5a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5V7" />
+            </svg>
+          </button>
+          <button id="btn-save" class="tool-btn" type="button" title="Save snapshot" aria-label="Save snapshot">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 4.5v10m0 0-3.75-3.75M12 14.5l3.75-3.75M5.5 18.5h13" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Unified, sticky, non-scrollable bottom console -->
+    <footer id="bottom-hud" class="hud bottom-hud">
+      <div class="console">
+        <div id="portrait-strip" class="filmstrip" role="tablist" aria-label="Portraits"></div>
+
+        <div class="console-divider" aria-hidden="true"></div>
+
+        <div class="console-controls">
+          <div class="segmented" id="motion-chips" role="group" aria-label="Motion">
+            <button class="seg-btn active" data-motion="breathe" type="button">Breathe</button>
+            <button class="seg-btn" data-motion="shimmer" type="button">Wave</button>
+            <button class="seg-btn" data-motion="particles" type="button">Drift</button>
+            <button class="seg-btn" data-motion="rain" type="button">Rain</button>
+          </div>
+
+          <div class="bottom-action-row">
+            <div class="mode-switch" id="mode-chips" role="group" aria-label="Portrait style">
+              <button class="mode-btn active" data-mode="phrase" type="button">i love you</button>
+              <button class="mode-btn" data-mode="emoji" type="button">Emojis</button>
+            </div>
+
+            <label class="make-more-btn" title="Add photos to create and save more living portraits">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              <span>Make More</span>
+              <input id="file-input" type="file" accept="image/*" multiple hidden />
+            </label>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "anvesha-living-ascii-portrait",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mobile-first living ASCII portrait web app",
+  "scripts": {
+    "start": "node server.mjs",
+    "build": "node build.mjs",
+    "dev": "node build.mjs && node server.mjs"
+  }
+}
