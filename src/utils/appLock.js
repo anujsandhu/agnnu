@@ -134,7 +134,7 @@ export async function enableBiometricLock() {
   const credential = await navigator.credentials.create({
     publicKey: {
       challenge: randomChallenge(),
-      rp: { name: 'I Love You' },
+      rp: { name: 'Agnnu' },
       user: {
         id: userId,
         name: 'anvesha',

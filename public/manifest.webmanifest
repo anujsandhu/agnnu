@@ -1,7 +1,7 @@
 {
-  "name": "I Love You",
-  "short_name": "I Love You",
-  "description": "Living portrait made of i love you and hearts",
+  "name": "Agnnu",
+  "short_name": "Agnnu",
+  "description": "Agnnu — private couple space & living portrait app",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -1146,7 +1146,7 @@ export default function App() {
         if (blob) {
           const file = new File([blob], filename, { type: 'image/png' });
           if (navigator.canShare({ files: [file] })) {
-            await navigator.share({ files: [file], title: 'I Love You' });
+            await navigator.share({ files: [file], title: 'Agnnu' });
             return;
           }
         }

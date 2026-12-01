@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">I Love You</string>
-    <string name="title_activity_main">I Love You</string>
+    <string name="app_name">Agnnu</string>
+    <string name="title_activity_main">Agnnu</string>
     <string name="package_name">com.anvesha.iloveyou</string>
     <string name="custom_url_scheme">com.anvesha.iloveyou</string>
 </resources>
