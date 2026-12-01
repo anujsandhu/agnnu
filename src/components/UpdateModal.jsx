@@ -131,9 +131,16 @@ export default function UpdateModal({
               {notes}
             </div>
 
-            <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-[11.5px] font-medium text-emerald-500">
-              <CheckCircle className="h-4 w-4 shrink-0" weight="fill" />
-              <span>Your old version stays compatible and keeps syncing smoothly.</span>
+            <div className="mb-4 space-y-2">
+              <div className="flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-[11.5px] font-medium text-emerald-500">
+                <CheckCircle className="h-4 w-4 shrink-0" weight="fill" />
+                <span>Your old version stays compatible and keeps syncing smoothly.</span>
+              </div>
+              {isNative && (
+                <p className="m-0 px-1 text-[11px] leading-snug text-[var(--text-muted)]">
+                  If Android&apos;s Advanced Protection blocks direct APK downloads, disable it in Security settings, install via ADB/USB, or open the web app in Chrome → Install app.
+                </p>
+              )}
             </div>
 
             <div className="flex flex-col gap-2">
