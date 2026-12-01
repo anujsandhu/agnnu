@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   BellRinging,
@@ -11,10 +11,11 @@ import {
   SunHorizon,
   X
 } from '@phosphor-icons/react';
-import confetti from 'canvas-confetti';
+import { launchConfetti } from '../utils/confetti.js';
 import AvatarChip from './AvatarChip.jsx';
-import CameraCaptureModal from './CameraCaptureModal.jsx';
 import { SkeletonBlock } from './Skeletons.jsx';
+
+const CameraCaptureModal = lazy(() => import('./CameraCaptureModal.jsx'));
 import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
 import { sendCouplePing, submitDailyCheckin } from '../services/firestore.js';
 import { compressImageForCache } from '../utils/imageCache.js';
@@ -140,7 +141,7 @@ export default function DailyCheckinView({
         })
       ]);
 
-      confetti({
+      launchConfetti({
         particleCount: 32,
         spread: 60,
         origin: { y: 0.35 },
@@ -495,16 +496,20 @@ export default function DailyCheckinView({
       </div>
 
       {/* In-App Camera for Morning / Evening Check-In */}
-      <CameraCaptureModal
-        open={Boolean(cameraSlot)}
-        title={cameraSlot === 'morning' ? 'Morning check-in photo' : 'Evening photo check-in'}
-        onClose={() => setCameraSlot(null)}
-        onCapture={(file) => {
-          const slot = cameraSlot || activeSlot;
-          return handleUploadPhoto(slot, file);
-        }}
-        haptic={haptic}
-      />
+      {Boolean(cameraSlot) && (
+        <Suspense fallback={null}>
+          <CameraCaptureModal
+            open={Boolean(cameraSlot)}
+            title={cameraSlot === 'morning' ? 'Morning check-in photo' : 'Evening photo check-in'}
+            onClose={() => setCameraSlot(null)}
+            onCapture={(file) => {
+              const slot = cameraSlot || activeSlot;
+              return handleUploadPhoto(slot, file);
+            }}
+            haptic={haptic}
+          />
+        </Suspense>
+      )}
 
       {/* Lightbox */}
       <AnimatePresence>

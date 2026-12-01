@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowsOutSimple,
@@ -19,8 +19,9 @@ import {
 import { getIstDateKey } from '../utils/istTime.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
 import AvatarChip from './AvatarChip.jsx';
-import PortraitCanvas from './PortraitCanvas.jsx';
 import { SkeletonBlock } from './Skeletons.jsx';
+
+const PortraitCanvas = lazy(() => import('./PortraitCanvas.jsx'));
 
 function AlbumPhotoTile({ photo, safeSrc, onClick }) {
   const [loaded, setLoaded] = useState(() => Boolean(photo.img?.complete));
@@ -284,14 +285,23 @@ export default function AlbumView({
             <SkeletonBlock className="aspect-[4/4.35] max-h-[430px] w-full rounded-[26px] border border-[var(--border-subtle)] md:min-h-[370px]" />
           ) : featuredPortrait ? (
             <div className="relative aspect-[4/4.35] max-h-[430px] w-full overflow-hidden rounded-[26px] border border-[var(--border-strong)] bg-[#080305] shadow-[var(--shadow-strong)] md:aspect-[4/3.6]">
-              <PortraitCanvas
-                contained
-                portraits={portraits}
-                currentIndex={featuredIndex}
-                motion="breathe"
-                renderMode={heroRenderMode}
-                autoMorph={false}
-              />
+              {!featuredPortrait.img && sanitizeImageUrl(featuredPortrait.src) && (
+                <img
+                  src={sanitizeImageUrl(featuredPortrait.src)}
+                  alt={featuredPortrait.label || 'Picture of the day'}
+                  className="absolute inset-0 h-full w-full object-cover opacity-55"
+                />
+              )}
+              <Suspense fallback={null}>
+                <PortraitCanvas
+                  contained
+                  portraits={portraits}
+                  currentIndex={featuredIndex}
+                  motion="breathe"
+                  renderMode={heroRenderMode}
+                  autoMorph={false}
+                />
+              </Suspense>
 
               <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/80 via-black/30 to-transparent p-3.5">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-3 py-1 text-[11px] font-semibold text-white">

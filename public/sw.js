@@ -1,4 +1,4 @@
-const CACHE_NAME = 'iloveyou-app-v2';
+const CACHE_NAME = 'iloveyou-app-v3';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -12,37 +12,35 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+async function fetchAndCache(request) {
+  const res = await fetch(request);
+  if (res && res.ok) {
+    const copy = res.clone();
+    caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+  }
+  return res;
+}
+
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  const isStaticMedia = /\.(jpeg|jpg|png|webp)$/i.test(url.pathname);
-  if (isStaticMedia) {
+  // Immutable hashed Vite bundles (/assets/*) & static media: Cache-First for instant startup
+  const isImmutableAsset = url.pathname.startsWith('/assets/');
+  const isStaticMedia = /\.(jpeg|jpg|png|webp|svg|woff2)$/i.test(url.pathname);
+  if (isImmutableAsset || isStaticMedia) {
     event.respondWith(
-      caches.match(event.request).then((cached) => {
-        if (cached) return cached;
-        return fetch(event.request).then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-          }
-          return res;
-        });
-      })
+      caches.match(event.request).then((cached) => cached || fetchAndCache(event.request))
     );
     return;
   }
 
+  // Navigation / HTML shell: fast Stale-While-Revalidate (returns cached shell immediately, updates in background)
   event.respondWith(
-    fetch(event.request)
-      .then((res) => {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-        }
-        return res;
-      })
-      .catch(() => caches.match(event.request))
+    caches.match(event.request).then((cached) => {
+      const networkPromise = fetchAndCache(event.request).catch(() => cached);
+      return cached || networkPromise;
+    })
   );
 });

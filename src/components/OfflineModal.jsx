@@ -1,0 +1,106 @@
+import { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowsClockwise, WifiSlash, X } from '@phosphor-icons/react';
+
+export default function OfflineModal({ open, onRetry, onDismiss, haptic }) {
+  const [checking, setChecking] = useState(false);
+  const [statusMsg, setStatusMsg] = useState('');
+
+  const handleRetry = async () => {
+    haptic?.(10);
+    setChecking(true);
+    setStatusMsg('');
+    try {
+      const ok = await onRetry?.();
+      if (!ok) {
+        setStatusMsg('Still offline — check Wi-Fi or mobile data');
+      }
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4"
+        >
+          <motion.section
+            initial={{ scale: 0.94, opacity: 0, y: 8 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={{ scale: 0.95, opacity: 0, y: 6 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="offline-modal-title"
+            className="app-card-strong relative w-full max-w-sm p-6 text-center text-[var(--text-primary)]"
+          >
+            {onDismiss && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptic?.(6);
+                  onDismiss();
+                }}
+                aria-label="Continue offline"
+                className="absolute top-3.5 right-3.5 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-muted)] active:scale-95"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+
+            <div className="mx-auto mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent)]/15 text-[var(--accent)]">
+              <WifiSlash className="h-7 w-7" weight="duotone" />
+            </div>
+
+            <h2
+              id="offline-modal-title"
+              className="font-editorial m-0 text-[22px] font-medium italic tracking-tight text-[var(--text-primary)]"
+            >
+              Please connect the internet
+            </h2>
+            <p className="m-0 mt-1.5 text-[13px] leading-relaxed text-[var(--text-muted)]">
+              Turn on Wi-Fi or mobile data to sync live messages, daily photos, and alarms with each other.
+            </p>
+
+            {statusMsg && (
+              <div className="mt-3 rounded-xl border border-rose-500/25 bg-rose-500/12 px-3 py-2 text-[12px] font-medium text-rose-400">
+                {statusMsg}
+              </div>
+            )}
+
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                type="button"
+                disabled={checking}
+                onClick={handleRetry}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] text-[13px] font-semibold text-[var(--accent-ink)] shadow-sm active:scale-[0.985] disabled:opacity-65"
+              >
+                <ArrowsClockwise className={`h-4 w-4 ${checking ? 'animate-spin' : ''}`} weight="bold" />
+                <span>{checking ? 'Checking connection…' : 'Try again'}</span>
+              </button>
+
+              {onDismiss && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic?.(5);
+                    onDismiss();
+                  }}
+                  className="app-well flex h-10 w-full items-center justify-center text-[12.5px] font-medium text-[var(--text-muted)] active:scale-[0.985]"
+                >
+                  Continue offline
+                </button>
+              )}
+            </div>
+          </motion.section>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

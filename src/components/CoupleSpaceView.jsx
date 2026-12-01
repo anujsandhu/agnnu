@@ -21,7 +21,7 @@ import {
   Trash,
   Vibrate
 } from '@phosphor-icons/react';
-import confetti from 'canvas-confetti';
+import { launchConfetti } from '../utils/confetti.js';
 import AvatarChip from './AvatarChip.jsx';
 import { SkeletonBlock } from './Skeletons.jsx';
 import {
@@ -191,7 +191,7 @@ export default function CoupleSpaceView({
   const handleSendPing = async (ping) => {
     haptic?.(12);
     flashSent(`Sent ${ping.emoji}`);
-    confetti({
+    launchConfetti({
       particleCount: 28,
       spread: 55,
       origin: { y: 0.35 },
@@ -215,7 +215,7 @@ export default function CoupleSpaceView({
     const text = whisperDraft;
     setWhisperDraft('');
     setWhisperRevealed(false);
-    confetti({
+    launchConfetti({
       particleCount: 24,
       spread: 50,
       origin: { y: 0.4 },

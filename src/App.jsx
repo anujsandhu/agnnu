@@ -11,14 +11,17 @@ import {
   Plus,
   Trash,
   WarningCircle,
+  WifiSlash,
   X
 } from '@phosphor-icons/react';
-import confetti from 'canvas-confetti';
-import PortraitCanvas from './components/PortraitCanvas.jsx';
 import AppLock from './components/AppLock.jsx';
 import { TabSuspenseFallback } from './components/Skeletons.jsx';
+import { launchConfetti } from './utils/confetti.js';
+import { getNavigatorOnline, probeInternetConnection } from './utils/network.js';
 import { sanitizeImageUrl } from './utils/sanitizeUrl.js';
 
+const PortraitCanvas = lazy(() => import('./components/PortraitCanvas.jsx'));
+const OfflineModal = lazy(() => import('./components/OfflineModal.jsx'));
 const AlbumView = lazy(() => import('./components/AlbumView.jsx'));
 const DailyCheckinView = lazy(() => import('./components/DailyCheckinView.jsx'));
 const CoupleSpaceView = lazy(() => import('./components/CoupleSpaceView.jsx'));
@@ -315,9 +318,18 @@ export default function App() {
   });
   const [permsChecked, setPermsChecked] = useState(false);
 
-  const [portraits, setPortraits] = useState([]);
+  const [isOnline, setIsOnline] = useState(getNavigatorOnline);
+  const [offlineDismissed, setOfflineDismissed] = useState(false);
+
+  const builtInInitial = BUILT_IN_PORTRAITS.map((p) => ({
+    ...p,
+    src: p.file,
+    img: null,
+    isCustom: false,
+    uploadedBy: 'featured'
+  }));
+  const [portraits, setPortraits] = useState(builtInInitial);
   const [portraitsLoading, setPortraitsLoading] = useState(true);
-  const [ready, setReady] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [portraitCamOpen, setPortraitCamOpen] = useState(false);
   const pendingCamCaptionRef = useRef('');
@@ -706,19 +718,65 @@ export default function App() {
     syncScheduledReminders(occasions);
   }, [notifEnabled, specialDates]);
 
-  // Load built-in portraits once + subscribe live to Firestore & IndexedDB custom album photos
+  // Track real online / offline state so the offline modal prompts right away when disconnected
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleOnline = () => {
+      setIsOnline(true);
+      setOfflineDismissed(false);
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      setOfflineDismissed(false);
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    if (!getNavigatorOnline()) {
+      setIsOnline(false);
+    }
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  const handleRetryInternet = useCallback(async () => {
+    const ok = await probeInternetConnection();
+    if (ok) {
+      setIsOnline(true);
+      setOfflineDismissed(false);
+    }
+    return ok;
+  }, []);
+
+  // Load portraits progressively (never blocking initial render or waiting on all remote images)
   useEffect(() => {
     let alive = true;
     let unsubPortraits = () => {};
+    let idlePreloadTimer = null;
+
+    const ensureImageDecoded = async (url) => {
+      if (!url) return null;
+      const cached = loadedImgsRef.current.get(url);
+      if (cached) return cached;
+      try {
+        const img = await loadImage(url);
+        loadedImgsRef.current.set(url, img);
+        return img;
+      } catch {
+        return null;
+      }
+    };
 
     const syncMergedPortraits = async (remoteRaw) => {
       if (!builtInPortraitsRef.current.length) {
-        builtInPortraitsRef.current = await Promise.all(
-          BUILT_IN_PORTRAITS.map(async (p) => {
-            const img = await loadImage(p.file);
-            return { ...p, src: p.file, img, isCustom: false, uploadedBy: 'featured' };
-          })
-        );
+        builtInPortraitsRef.current = BUILT_IN_PORTRAITS.map((p) => ({
+          ...p,
+          src: p.file,
+          img: loadedImgsRef.current.get(p.file) || null,
+          isCustom: false,
+          uploadedBy: 'featured'
+        }));
       }
 
       const localRaw = await loadCachedPortraits().catch(() => []);
@@ -735,40 +793,42 @@ export default function App() {
         (a, b) => (a.createdAt || 0) - (b.createdAt || 0)
       );
 
-      const customPortraits = (
-        await Promise.all(
-          customEntries.map(async (item) => {
-            if (!item.sourceUrl) return null;
-            try {
-              let img = loadedImgsRef.current.get(item.sourceUrl);
-              if (!img) {
-                img = await loadImage(item.sourceUrl);
-                loadedImgsRef.current.set(item.sourceUrl, img);
-              }
-              return {
-                id: item.id,
-                label: item.label || ROMANTIC_LINES[0],
-                caption: item.caption || '',
-                uploadedBy: item.uploadedBy || 'anuj',
-                liked: Boolean(item.liked),
-                createdAt: item.createdAt || 0,
-                src: item.sourceUrl,
-                cloudinaryPublicId: item.cloudinaryPublicId || null,
-                img,
-                isCustom: true,
-                focal: item.focal || { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.72 }
-              };
-            } catch {
-              return null;
-            }
-          })
-        )
-      ).filter(Boolean);
+      const customPortraits = customEntries
+        .filter((item) => Boolean(item.sourceUrl))
+        .map((item) => ({
+          id: item.id,
+          label: item.label || ROMANTIC_LINES[0],
+          caption: item.caption || '',
+          uploadedBy: item.uploadedBy || 'anuj',
+          liked: Boolean(item.liked),
+          createdAt: item.createdAt || 0,
+          src: item.sourceUrl,
+          cloudinaryPublicId: item.cloudinaryPublicId || null,
+          img: loadedImgsRef.current.get(item.sourceUrl) || null,
+          isCustom: true,
+          focal: item.focal || { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.72 }
+        }));
 
       if (!alive) return;
-      setPortraits([...builtInPortraitsRef.current, ...customPortraits]);
+      const mergedList = [...builtInPortraitsRef.current, ...customPortraits];
+      setPortraits(mergedList);
       setPortraitsLoading(false);
-      setReady(true);
+
+      // Eagerly decode ONLY the Picture-of-the-Day portrait so canvas paints fast without stalling other views
+      const todayKey = getIstDateKey();
+      const todaysCustom = mergedList.find(
+        (p) => p.isCustom && p.createdAt && getIstDateKey(new Date(p.createdAt)) === todayKey
+      );
+      const featuredFallback = mergedList[Math.abs(istStatus?.days || 0) % Math.max(1, mergedList.length)];
+      const heroTarget = todaysCustom || featuredFallback;
+      if (heroTarget && !heroTarget.img) {
+        ensureImageDecoded(heroTarget.src).then((img) => {
+          if (!alive || !img) return;
+          setPortraits((prev) =>
+            prev.map((p) => (p.src === heroTarget.src && !p.img ? { ...p, img } : p))
+          );
+        });
+      }
     };
 
     syncMergedPortraits([]).then(() => {
@@ -776,18 +836,66 @@ export default function App() {
       unsubPortraits = subscribeFirestorePortraits((remoteRaw) => {
         syncMergedPortraits(remoteRaw);
       });
+      idlePreloadTimer = setTimeout(() => {
+        BUILT_IN_PORTRAITS.forEach((p) => {
+          ensureImageDecoded(p.file).then((img) => {
+            if (!alive || !img) return;
+            setPortraits((prev) =>
+              prev.map((item) => (item.src === p.file && !item.img ? { ...item, img } : item))
+            );
+          });
+        });
+      }, 800);
     });
 
     return () => {
       alive = false;
+      clearTimeout(idlePreloadTimer);
       unsubPortraits?.();
     };
   }, []);
 
+  // Ensure the active Living Portrait image is decoded whenever the user selects or advances it
   useEffect(() => {
-    const id = setInterval(() => setIstStatus(getIstStatus()), 1000);
+    const active = portraits[currentIndex];
+    if (!active || active.img || !active.src) return;
+    let alive = true;
+    const cached = loadedImgsRef.current.get(active.src);
+    if (cached) {
+      setPortraits((prev) => prev.map((p, idx) => (idx === currentIndex ? { ...p, img: cached } : p)));
+      return undefined;
+    }
+    loadImage(active.src)
+      .then((img) => {
+        loadedImgsRef.current.set(active.src, img);
+        if (!alive) return;
+        setPortraits((prev) => prev.map((p) => (p.src === active.src && !p.img ? { ...p, img } : p)));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [portraits, currentIndex]);
+
+  useEffect(() => {
+    const tickSeconds = activeTab === 'portrait' && homeMode === 'living' && popoverOpen;
+    const intervalMs = tickSeconds ? 1000 : 30_000;
+    const id = setInterval(() => {
+      const next = getIstStatus();
+      setIstStatus((prev) => {
+        if (
+          !tickSeconds &&
+          prev.dayLabel === next.dayLabel &&
+          prev.greeting?.title === next.greeting?.title &&
+          prev.milestone?.key === next.milestone?.key
+        ) {
+          return prev;
+        }
+        return next;
+      });
+    }, intervalMs);
     return () => clearInterval(id);
-  }, []);
+  }, [activeTab, homeMode, popoverOpen]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -805,7 +913,7 @@ export default function App() {
     const m = istStatus.milestone;
     if (!lockState.locked && m && confettiFiredRef.current !== m.key) {
       confettiFiredRef.current = m.key;
-      confetti({
+      launchConfetti({
         particleCount: 45,
         spread: 65,
         origin: { y: 0.25 },
@@ -1205,9 +1313,7 @@ export default function App() {
       data-theme={resolvedTheme}
       onTouchStart={handleViewportTouchStart}
       onTouchEnd={handleViewportTouchEnd}
-      className={`fixed inset-0 overflow-hidden transition-opacity duration-500 ${
-        ready ? 'opacity-100' : 'opacity-0'
-      }`}
+      className="fixed inset-0 overflow-hidden opacity-100"
       style={{ backgroundColor: resolvedTheme === 'light' ? '#fff7f9' : '#080306' }}
     >
       {/* Per-Device Whole-App High-Quality Photo & Theme Wallpaper Layer */}
@@ -1318,15 +1424,17 @@ export default function App() {
       {/* Tab 1B: Living Portrait */}
       {activeTab === 'portrait' && homeMode === 'living' && (
         <>
-          <PortraitCanvas
-            ref={canvasApiRef}
-            portraits={portraits}
-            currentIndex={currentIndex}
-            motion={motionMode}
-            renderMode={renderMode}
-            autoMorph={autoMorph && !lockState.locked && !portraitCamOpen}
-            onAutoAdvance={handleAutoAdvance}
-          />
+          <Suspense fallback={null}>
+            <PortraitCanvas
+              ref={canvasApiRef}
+              portraits={portraits}
+              currentIndex={currentIndex}
+              motion={motionMode}
+              renderMode={renderMode}
+              autoMorph={autoMorph && !lockState.locked && !portraitCamOpen}
+              onAutoAdvance={handleAutoAdvance}
+            />
+          </Suspense>
 
           <header
             className="pointer-events-none fixed inset-x-0 top-0 z-10 flex justify-center bg-gradient-to-b from-black/85 via-black/45 to-transparent px-3.5 pb-4"
@@ -1797,6 +1905,34 @@ export default function App() {
             haptic={haptic}
           />
         </Suspense>
+      )}
+
+      {/* Offline / No-Internet Popup */}
+      {!isOnline && !offlineDismissed && (
+        <Suspense fallback={null}>
+          <OfflineModal
+            open
+            onRetry={handleRetryInternet}
+            onDismiss={() => setOfflineDismissed(true)}
+            haptic={haptic}
+          />
+        </Suspense>
+      )}
+
+      {/* Persistent Offline Reminder Pill if Dismissed */}
+      {!isOnline && offlineDismissed && (
+        <button
+          type="button"
+          onClick={() => {
+            haptic(8);
+            setOfflineDismissed(false);
+          }}
+          className="fixed left-1/2 z-40 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-rose-500/35 bg-[var(--surface-card-strong)] px-3.5 py-1.5 text-[11.5px] font-semibold text-rose-400 shadow-[var(--shadow-strong)] active:scale-95"
+          style={{ top: 'calc(env(safe-area-inset-top, 10px) + 56px)' }}
+        >
+          <WifiSlash className="h-3.5 w-3.5 shrink-0" weight="bold" />
+          <span>Offline · Please connect the internet</span>
+        </button>
       )}
 
       {/* Solid Flagship Bottom Dock with Gliding Pill & Pull-Up Quick Tray */}
