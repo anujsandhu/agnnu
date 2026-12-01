@@ -1,0 +1,373 @@
+import { useCallback, useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
+import { Delete, Fingerprint, Lock, ShieldCheck } from 'lucide-react';
+import {
+  disableBiometricLock,
+  enableBiometricLock,
+  hasBiometricEnabled,
+  hashPin,
+  isBiometricSupported,
+  setLocalPinHash,
+  unlockWithBiometric,
+  verifyPin
+} from '../utils/appLock.js';
+import { saveRemoteLockHash } from '../services/firestore.js';
+
+const KEYPAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'bio', '0', 'del'];
+
+const haptic = (ms = 8) => {
+  if (navigator.vibrate) {
+    try {
+      navigator.vibrate(ms);
+    } catch {
+      // Ignore
+    }
+  }
+};
+
+export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChange }) {
+  // Modes: 'setup' -> 'confirm' -> ('bio-offer') | 'unlock' | 'verify-old'
+  const [stage, setStage] = useState(initialMode === 'change' ? 'verify-old' : initialMode);
+  const [pin, setPin] = useState('');
+  const [draftPin, setDraftPin] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [shakeTick, setShakeTick] = useState(0);
+  const [bioAvailable, setBioAvailable] = useState(false);
+  const [bioEnabled, setBioEnabled] = useState(() => hasBiometricEnabled());
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    isBiometricSupported().then((ok) => {
+      if (alive) setBioAvailable(ok);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const triggerError = useCallback((msg) => {
+    haptic(28);
+    setErrorMsg(msg);
+    setShakeTick((t) => t + 1);
+    setTimeout(() => setPin(''), 280);
+  }, []);
+
+  const tryBiometricUnlock = useCallback(async () => {
+    if (!bioAvailable || !bioEnabled || busy) return;
+    setBusy(true);
+    setErrorMsg('');
+    try {
+      const ok = await unlockWithBiometric();
+      if (ok) {
+        haptic(10);
+        onUnlock?.();
+      }
+    } catch {
+      setErrorMsg('Fingerprint cancelled — enter PIN');
+    } finally {
+      setBusy(false);
+    }
+  }, [bioAvailable, bioEnabled, busy, onUnlock]);
+
+  // Auto-prompt fingerprint on unlock screen when enabled
+  useEffect(() => {
+    if (stage === 'unlock' && bioAvailable && bioEnabled) {
+      const id = setTimeout(() => {
+        tryBiometricUnlock();
+      }, 260);
+      return () => clearTimeout(id);
+    }
+    return undefined;
+  }, [stage, bioAvailable, bioEnabled, tryBiometricUnlock]);
+
+  const handleCompletePin = useCallback(
+    async (completed) => {
+      setBusy(true);
+      try {
+        if (stage === 'setup') {
+          setDraftPin(completed);
+          setPin('');
+          setErrorMsg('');
+          setStage('confirm');
+          return;
+        }
+
+        if (stage === 'confirm') {
+          if (completed !== draftPin) {
+            triggerError("PINs didn't match — try again");
+            setDraftPin('');
+            setStage('setup');
+            return;
+          }
+          const hashed = await hashPin(completed);
+          setLocalPinHash(hashed);
+          saveRemoteLockHash(hashed).catch(() => {});
+          haptic(12);
+          if (bioAvailable && !bioEnabled) {
+            setPin('');
+            setStage('bio-offer');
+          } else {
+            onUnlock?.();
+          }
+          return;
+        }
+
+        if (stage === 'verify-old') {
+          const valid = await verifyPin(completed);
+          if (!valid) {
+            triggerError('Wrong current PIN');
+            return;
+          }
+          setPin('');
+          setErrorMsg('');
+          setStage('setup');
+          return;
+        }
+
+        if (stage === 'unlock') {
+          const valid = await verifyPin(completed);
+          if (!valid) {
+            triggerError('Incorrect PIN');
+            return;
+          }
+          haptic(10);
+          onUnlock?.();
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [stage, draftPin, bioAvailable, bioEnabled, onUnlock, triggerError]
+  );
+
+  const pressDigit = (d) => {
+    if (busy || pin.length >= 4) return;
+    haptic(6);
+    setErrorMsg('');
+    const next = pin + d;
+    setPin(next);
+    if (next.length === 4) {
+      setTimeout(() => handleCompletePin(next), 90);
+    }
+  };
+
+  const handleBackspace = () => {
+    if (busy || !pin.length) return;
+    haptic(4);
+    setPin((p) => p.slice(0, -1));
+  };
+
+  const handleEnableBio = async () => {
+    setBusy(true);
+    setErrorMsg('');
+    try {
+      await enableBiometricLock();
+      setBioEnabled(true);
+      haptic(12);
+      onUnlock?.();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Fingerprint setup skipped');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleBioInUnlock = async () => {
+    if (bioEnabled) {
+      disableBiometricLock();
+      setBioEnabled(false);
+      setErrorMsg('Fingerprint lock turned off');
+    } else {
+      await handleEnableBio();
+    }
+  };
+
+  const titleText =
+    stage === 'setup'
+      ? 'Create a 4-Digit PIN'
+      : stage === 'confirm'
+        ? 'Confirm Your PIN'
+        : stage === 'verify-old'
+          ? 'Enter Current PIN'
+          : stage === 'bio-offer'
+            ? 'Enable Fingerprint Unlock'
+            : 'Locked for Anvesha';
+
+  const subtitleText =
+    stage === 'setup'
+      ? 'Keep this private space protected on your phone'
+      : stage === 'confirm'
+        ? 'Re-enter your 4-digit passcode'
+        : stage === 'verify-old'
+          ? 'Verify your current PIN to set a new one'
+          : stage === 'bio-offer'
+            ? 'Unlock faster with your Android fingerprint or face'
+            : 'Enter your 4-digit PIN to open';
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-black px-6 text-white"
+      style={{
+        paddingTop: 'calc(env(safe-area-inset-top, 16px) + 42px)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom, 16px) + 28px)'
+      }}
+    >
+      {/* Header */}
+      <div className="flex flex-col items-center text-center">
+        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-white/8 text-[#eab6aa]">
+          {stage === 'bio-offer' ? <Fingerprint className="h-6 w-6" /> : stage === 'setup' || stage === 'confirm' ? <ShieldCheck className="h-6 w-6" /> : <Lock className="h-5 w-5" />}
+        </div>
+
+        <h1 className="font-editorial text-[22px] font-medium italic tracking-tight text-white">
+          {titleText}
+        </h1>
+        <p className="mt-1.5 max-w-[260px] text-[12.5px] leading-relaxed text-white/55">
+          {subtitleText}
+        </p>
+
+        {stage !== 'bio-offer' && (
+          <motion.div
+            key={shakeTick}
+            animate={shakeTick > 0 ? { x: [0, -10, 10, -7, 7, 0] } : undefined}
+            transition={{ duration: 0.35 }}
+            className="mt-7 flex items-center gap-4"
+            aria-label="Passcode progress"
+          >
+            {[0, 1, 2, 3].map((i) => {
+              const filled = i < pin.length;
+              return (
+                <span
+                  key={i}
+                  className={`h-3.5 w-3.5 rounded-full border transition-all duration-150 ${
+                    filled
+                      ? 'scale-110 border-[#eab6aa] bg-[#eab6aa] shadow-[0_0_12px_rgba(234,182,170,0.55)]'
+                      : 'border-white/30 bg-transparent'
+                  }`}
+                />
+              );
+            })}
+          </motion.div>
+        )}
+
+        <div className="mt-4 min-h-[18px] text-[12px] font-medium text-[#f4978e]">
+          {errorMsg}
+        </div>
+      </div>
+
+      {/* Biometric Offer Stage vs Keypad */}
+      {stage === 'bio-offer' ? (
+        <div className="flex w-full max-w-[300px] flex-col gap-3">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleEnableBio}
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white text-[14px] font-semibold text-[#0b0b0e] active:scale-[0.98]"
+          >
+            <Fingerprint className="h-5 w-5" />
+            <span>Use Fingerprint</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onUnlock?.()}
+            className="h-11 w-full rounded-2xl border border-white/15 bg-white/5 text-[13px] font-medium text-white/80 active:scale-[0.98]"
+          >
+            Skip for Now
+          </button>
+        </div>
+      ) : (
+        <div className="flex w-full max-w-[290px] flex-col items-center gap-5">
+          <div className="grid w-full grid-cols-3 gap-3.5">
+            {KEYPAD.map((key) => {
+              if (key === 'bio') {
+                const showBioBtn = stage === 'unlock' && bioAvailable && bioEnabled;
+                return (
+                  <div key="bio" className="flex items-center justify-center">
+                    {showBioBtn && (
+                      <motion.button
+                        whileTap={{ scale: 0.9 }}
+                        type="button"
+                        onClick={tryBiometricUnlock}
+                        aria-label="Unlock with fingerprint"
+                        className="flex h-[68px] w-[68px] items-center justify-center rounded-full border border-white/15 bg-white/8 text-[#eab6aa]"
+                      >
+                        <Fingerprint className="h-6 w-6" />
+                      </motion.button>
+                    )}
+                  </div>
+                );
+              }
+
+              if (key === 'del') {
+                return (
+                  <div key="del" className="flex items-center justify-center">
+                    <motion.button
+                      whileTap={{ scale: 0.9 }}
+                      type="button"
+                      onClick={handleBackspace}
+                      aria-label="Delete digit"
+                      className="flex h-[68px] w-[68px] items-center justify-center rounded-full text-white/70 active:bg-white/10"
+                    >
+                      <Delete className="h-5 w-5" />
+                    </motion.button>
+                  </div>
+                );
+              }
+
+              return (
+                <div key={key} className="flex items-center justify-center">
+                  <motion.button
+                    whileTap={{ scale: 0.92, backgroundColor: 'rgba(255,255,255,0.22)' }}
+                    type="button"
+                    onClick={() => pressDigit(key)}
+                    className="flex h-[68px] w-[68px] items-center justify-center rounded-full border border-white/12 bg-white/[0.07] text-[24px] font-medium text-white"
+                  >
+                    {key}
+                  </motion.button>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-5 text-[12px] text-white/50">
+            {stage === 'unlock' && bioAvailable && !bioEnabled && (
+              <button type="button" onClick={handleToggleBioInUnlock} className="underline underline-offset-4">
+                Enable Fingerprint
+              </button>
+            )}
+            {stage === 'unlock' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPin('');
+                  setErrorMsg('');
+                  setStage('verify-old');
+                }}
+                className="underline underline-offset-4"
+              >
+                Change PIN
+              </button>
+            )}
+            {(stage === 'verify-old' || initialMode === 'change') && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (initialMode === 'change' && onCancelChange) {
+                    onCancelChange();
+                  } else {
+                    setPin('');
+                    setErrorMsg('');
+                    setStage('unlock');
+                  }
+                }}
+                className="underline underline-offset-4"
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

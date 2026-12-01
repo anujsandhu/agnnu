@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Download, Pause, Play, Plus, Trash2, X } from 'lucide-react';
+import { Download, Loader2, Lock, Pause, Play, Plus, Trash2, X } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import PortraitCanvas from './components/PortraitCanvas.jsx';
+import AppLock from './components/AppLock.jsx';
 import { BUILT_IN_PORTRAITS, ROMANTIC_LINES } from './data/portraits.js';
 import { getIstStatus } from './utils/istTime.js';
 import {
@@ -12,6 +13,15 @@ import {
   loadImage,
   savePortraitToCache
 } from './utils/imageCache.js';
+import { isCloudinaryConfigured, uploadToCloudinary } from './services/cloudinary.js';
+import {
+  deleteFirestorePortrait,
+  fetchFirestorePortraits,
+  fetchRemoteLockHash,
+  isFirebaseConfigured,
+  saveFirestorePortrait
+} from './services/firestore.js';
+import { hasStoredPin, setLocalPinHash } from './utils/appLock.js';
 
 const MOTIONS = [
   { id: 'breathe', label: 'Breathe' },
@@ -30,7 +40,7 @@ const haptic = (ms = 8) => {
     try {
       navigator.vibrate(ms);
     } catch {
-      // Ignore unsupported environments
+      // Ignore
     }
   }
 };
@@ -40,9 +50,16 @@ export default function App() {
   const dayWrapRef = useRef(null);
   const swipeStartRef = useRef({ x: 0, y: 0 });
   const confettiFiredRef = useRef(null);
+  const hiddenAtRef = useRef(0);
 
+  const [lockState, setLockState] = useState(() => ({
+    checked: hasStoredPin(),
+    locked: true,
+    mode: hasStoredPin() ? 'unlock' : 'setup'
+  }));
   const [portraits, setPortraits] = useState([]);
   const [ready, setReady] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [motionMode, setMotionMode] = useState('breathe');
   const [renderMode, setRenderMode] = useState('phrase');
@@ -52,7 +69,46 @@ export default function App() {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [dismissedMilestoneKey, setDismissedMilestoneKey] = useState(null);
 
-  // Load built-in + IndexedDB cached custom portraits
+  // Sync remote Firestore lock hash on startup if local PIN isn't set yet
+  useEffect(() => {
+    if (lockState.checked) return undefined;
+    let alive = true;
+    (async () => {
+      try {
+        const remoteHash = await fetchRemoteLockHash();
+        if (!alive) return;
+        if (remoteHash) {
+          setLocalPinHash(remoteHash);
+          setLockState({ checked: true, locked: true, mode: 'unlock' });
+        } else {
+          setLockState({ checked: true, locked: true, mode: 'setup' });
+        }
+      } catch {
+        if (alive) setLockState({ checked: true, locked: true, mode: 'setup' });
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [lockState.checked]);
+
+  // Auto-lock when returning from background after > 5s
+  useEffect(() => {
+    const onVisChange = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAtRef.current = Date.now();
+      } else if (document.visibilityState === 'visible' && hasStoredPin()) {
+        if (hiddenAtRef.current && Date.now() - hiddenAtRef.current > 5000) {
+          setLockState({ checked: true, locked: true, mode: 'unlock' });
+        }
+        hiddenAtRef.current = 0;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => document.removeEventListener('visibilitychange', onVisChange);
+  }, []);
+
+  // Load built-in + Firestore + IndexedDB cached custom portraits
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -63,26 +119,44 @@ export default function App() {
         })
       );
 
-      const cachedRaw = await loadCachedPortraits();
-      const cached = [];
-      for (const item of cachedRaw) {
+      const [remoteRaw, localRaw] = await Promise.all([
+        fetchFirestorePortraits().catch(() => []),
+        loadCachedPortraits().catch(() => [])
+      ]);
+
+      // Merge Firestore & local IndexedDB records cleanly (Firestore takes priority by id)
+      const mergedMap = new Map();
+      for (const item of localRaw) {
+        mergedMap.set(item.id, { ...item, sourceUrl: item.src });
+      }
+      for (const item of remoteRaw) {
+        mergedMap.set(item.id, { ...item, sourceUrl: item.imageUrl });
+      }
+
+      const customEntries = Array.from(mergedMap.values()).sort(
+        (a, b) => (a.createdAt || 0) - (b.createdAt || 0)
+      );
+
+      const customPortraits = [];
+      for (const item of customEntries) {
         try {
-          const img = await loadImage(item.src);
-          cached.push({
+          const img = await loadImage(item.sourceUrl);
+          customPortraits.push({
             id: item.id,
             label: item.label || ROMANTIC_LINES[0],
-            src: item.src,
+            src: item.sourceUrl,
+            cloudinaryPublicId: item.cloudinaryPublicId || null,
             img,
             isCustom: true,
-            focal: { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.72 }
+            focal: item.focal || { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.72 }
           });
         } catch {
-          // Skip corrupted entries
+          // Skip unavailable entries
         }
       }
 
       if (!alive) return;
-      setPortraits([...builtIn, ...cached]);
+      setPortraits([...builtIn, ...customPortraits]);
       setReady(true);
     })();
     return () => {
@@ -90,15 +164,13 @@ export default function App() {
     };
   }, []);
 
-  // Live IST counter (updates every second)
+  // Live IST counter
   useEffect(() => {
-    const id = setInterval(() => {
-      setIstStatus(getIstStatus());
-    }, 1000);
+    const id = setInterval(() => setIstStatus(getIstStatus()), 1000);
     return () => clearInterval(id);
   }, []);
 
-  // Random romantic line rotation (every 4.5s, under 5s max)
+  // Random romantic line every 4.5s
   useEffect(() => {
     const id = setInterval(() => {
       setLineIndex((prev) => {
@@ -111,10 +183,10 @@ export default function App() {
     return () => clearInterval(id);
   }, []);
 
-  // Gentle confetti burst once per milestone day
+  // Confetti burst on unlocked milestone days
   useEffect(() => {
     const m = istStatus.milestone;
-    if (m && confettiFiredRef.current !== m.key) {
+    if (!lockState.locked && m && confettiFiredRef.current !== m.key) {
       confettiFiredRef.current = m.key;
       confetti({
         particleCount: 45,
@@ -123,9 +195,8 @@ export default function App() {
         colors: ['#eab6aa', '#ffffff', '#f48fb1', '#ffd6cc']
       });
     }
-  }, [istStatus.milestone]);
+  }, [istStatus.milestone, lockState.locked]);
 
-  // Close Propose Day popover on outside tap
   useEffect(() => {
     if (!popoverOpen) return undefined;
     const onDown = (e) => {
@@ -173,7 +244,10 @@ export default function App() {
   const handleRemoveCustom = async () => {
     if (!activePortrait?.isCustom) return;
     haptic(10);
-    await deletePortraitFromCache(activePortrait.id);
+    await Promise.all([
+      deletePortraitFromCache(activePortrait.id).catch(() => {}),
+      deleteFirestorePortrait(activePortrait.id).catch(() => {})
+    ]);
     setPortraits((prev) => {
       const next = prev.filter((p) => p.id !== activePortrait.id);
       setCurrentIndex((idx) => Math.max(0, Math.min(idx, next.length - 1)));
@@ -186,33 +260,66 @@ export default function App() {
     e.target.value = '';
     if (!files.length) return;
     haptic(10);
+    setUploading(true);
     const added = [];
-    for (const file of files) {
-      try {
-        const { src, img } = await compressImageForCache(file);
-        const record = {
-          id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          label: ROMANTIC_LINES[Math.floor(Math.random() * ROMANTIC_LINES.length)],
-          src,
-          createdAt: Date.now()
-        };
-        await savePortraitToCache(record);
-        added.push({
-          ...record,
-          img,
-          isCustom: true,
-          focal: { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.72 }
-        });
-      } catch (err) {
-        console.error('Failed to cache custom image', err);
+
+    try {
+      for (const file of files) {
+        try {
+          const { src: localDataUrl, img: localImg } = await compressImageForCache(file);
+          const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          const label = ROMANTIC_LINES[Math.floor(Math.random() * ROMANTIC_LINES.length)];
+          const createdAt = Date.now();
+          let finalUrl = localDataUrl;
+          let finalImg = localImg;
+          let cloudinaryPublicId = null;
+
+          if (isCloudinaryConfigured()) {
+            try {
+              const cloudRes = await uploadToCloudinary(localDataUrl);
+              finalUrl = cloudRes.secureUrl;
+              cloudinaryPublicId = cloudRes.publicId;
+              finalImg = await loadImage(finalUrl);
+            } catch (err) {
+              console.warn('Cloudinary upload failed, keeping local cache:', err);
+            }
+          }
+
+          // Save locally for fast offline loading + sync metadata to Firestore when configured
+          await savePortraitToCache({ id, label, src: localDataUrl, cloudinaryPublicId, createdAt });
+          if (isFirebaseConfigured()) {
+            await saveFirestorePortrait({
+              id,
+              label,
+              imageUrl: finalUrl,
+              cloudinaryPublicId,
+              createdAt
+            }).catch((err) => console.warn('Firestore save failed:', err));
+          }
+
+          added.push({
+            id,
+            label,
+            src: finalUrl,
+            cloudinaryPublicId,
+            img: finalImg,
+            isCustom: true,
+            focal: { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.72 }
+          });
+        } catch (err) {
+          console.error('Failed to process added image', err);
+        }
       }
-    }
-    if (added.length) {
-      setPortraits((prev) => {
-        const firstNew = prev.length;
-        setCurrentIndex(firstNew);
-        return [...prev, ...added];
-      });
+
+      if (added.length) {
+        setPortraits((prev) => {
+          const firstNew = prev.length;
+          setCurrentIndex(firstNew);
+          return [...prev, ...added];
+        });
+      }
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -228,7 +335,7 @@ export default function App() {
         currentIndex={currentIndex}
         motion={motionMode}
         renderMode={renderMode}
-        autoMorph={autoMorph}
+        autoMorph={autoMorph && !lockState.locked}
         onAutoAdvance={handleAutoAdvance}
       />
 
@@ -238,8 +345,8 @@ export default function App() {
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 10px)' }}
       >
         <div className="grid w-full max-w-[460px] grid-cols-[1fr_auto_1fr] items-start gap-2.5">
-          {/* Left: Play / Pause */}
-          <div className="pointer-events-auto flex items-center justify-self-start pt-0.5">
+          {/* Left: Play/Pause + Lock Now */}
+          <div className="pointer-events-auto flex items-center gap-1.5 justify-self-start pt-0.5">
             <motion.button
               whileTap={{ scale: 0.9 }}
               type="button"
@@ -257,6 +364,20 @@ export default function App() {
             >
               {autoMorph ? <Pause className="h-3.5 w-3.5 fill-current" /> : <Play className="h-3.5 w-3.5 fill-current pl-0.5" />}
             </motion.button>
+
+            <motion.button
+              whileTap={{ scale: 0.9 }}
+              type="button"
+              onClick={() => {
+                haptic(8);
+                setLockState({ checked: true, locked: true, mode: hasStoredPin() ? 'unlock' : 'setup' });
+              }}
+              title="Lock app"
+              aria-label="Lock app"
+              className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/90"
+            >
+              <Lock className="h-3.5 w-3.5" />
+            </motion.button>
           </div>
 
           {/* Center: Rotating Romantic Line + Day Badge + Milestone Card */}
@@ -269,7 +390,7 @@ export default function App() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -3 }}
                   transition={{ duration: 0.28 }}
-                  className="font-editorial max-w-[235px] text-center text-[14.5px] font-medium italic leading-snug text-white/95"
+                  className="font-editorial max-w-[215px] text-center text-[14px] font-medium italic leading-snug text-white/95"
                 >
                   {ROMANTIC_LINES[lineIndex]}
                 </motion.span>
@@ -330,7 +451,6 @@ export default function App() {
               </AnimatePresence>
             </div>
 
-            {/* Milestone Card — visible ONLY on the 18th in IST */}
             <AnimatePresence>
               {showMilestoneBanner && (
                 <motion.div
@@ -413,7 +533,6 @@ export default function App() {
           }}
           className="pointer-events-auto flex w-full max-w-[440px] flex-col gap-2.5 rounded-2xl border border-white/95 bg-white p-2.5 text-[#0b0b0e] shadow-[0_14px_36px_rgba(0,0,0,0.58)]"
         >
-          {/* Portrait Thumbnails */}
           <div className="flex w-full flex-wrap items-center justify-center gap-2 px-0.5 py-0.5" role="tablist" aria-label="Portraits">
             {portraits.map((p, idx) => {
               const isActive = idx === currentIndex;
@@ -450,7 +569,6 @@ export default function App() {
 
           <div className="h-px w-full bg-black/8" aria-hidden="true" />
 
-          {/* Motion Segmented Control */}
           <div className="grid grid-cols-4 rounded-[10px] bg-[#f0f0f4] p-[3px]" role="group" aria-label="Motion">
             {MOTIONS.map((m) => {
               const active = motionMode === m.id;
@@ -479,7 +597,6 @@ export default function App() {
             })}
           </div>
 
-          {/* Mode Toggle + Make More */}
           <div className="grid w-full grid-cols-[1.15fr_1fr] gap-2">
             <div className="grid grid-cols-2 rounded-[10px] bg-[#f0f0f4] p-[3px]" role="group" aria-label="Portrait style">
               {MODES.map((m) => {
@@ -511,16 +628,45 @@ export default function App() {
 
             <motion.label
               whileTap={{ scale: 0.97 }}
-              title="Add photos to create and save more living portraits"
-              className="inline-flex h-[35px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[#0b0b0e] px-2.5 text-[12px] font-semibold tracking-wide text-white whitespace-nowrap transition-colors active:bg-[#222228]"
+              title="Add photos to upload and save more living portraits"
+              className={`inline-flex h-[35px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[#0b0b0e] px-2.5 text-[12px] font-semibold tracking-wide text-white whitespace-nowrap transition-colors active:bg-[#222228] ${
+                uploading ? 'pointer-events-none opacity-75' : ''
+              }`}
             >
-              <Plus className="h-3.5 w-3.5 stroke-[2.2]" />
-              <span>Make More</span>
-              <input type="file" accept="image/*" multiple hidden onChange={handleAddFiles} />
+              {uploading ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="h-3.5 w-3.5 stroke-[2.2]" />
+                  <span>Make More</span>
+                </>
+              )}
+              <input type="file" accept="image/*" multiple hidden disabled={uploading} onChange={handleAddFiles} />
             </motion.label>
           </div>
         </div>
       </footer>
+
+      {/* App Lock Overlay */}
+      <AnimatePresence>
+        {lockState.checked && lockState.locked && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+            className="fixed inset-0 z-50"
+          >
+            <AppLock
+              initialMode={lockState.mode}
+              onUnlock={() => setLockState({ checked: true, locked: false, mode: 'unlock' })}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </main>
   );
 }

@@ -5,6 +5,9 @@ const LS_FALLBACK_KEY = 'living_portrait_cache_fallback_v1';
 export function loadImage(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    if (/^https?:\/\//i.test(src)) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => resolve(img);
     img.onerror = reject;
     img.src = src;
