@@ -7,7 +7,6 @@ import {
   Heart,
   House,
   Images,
-  LockSimple,
   Pause,
   Play,
   Plus,
@@ -1149,7 +1148,6 @@ export default function App() {
             onToggleLike={handleTogglePhotoLike}
             onSetWallpaper={handleSetAlbumWallpaper}
             onDeletePhoto={handleRemovePhoto}
-            onLock={triggerLock}
             haptic={haptic}
           />
         </Suspense>
@@ -1291,17 +1289,6 @@ export default function App() {
                     className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white/90 backdrop-blur-md"
                   >
                     <DownloadSimple className="h-3.5 w-3.5" />
-                  </motion.button>
-
-                  <motion.button
-                    whileTap={{ scale: 0.9 }}
-                    type="button"
-                    onClick={triggerLock}
-                    title="Lock app"
-                    aria-label="Lock app"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white/90 backdrop-blur-md"
-                  >
-                    <LockSimple className="h-3.5 w-3.5" />
                   </motion.button>
                 </div>
               </div>
@@ -1517,7 +1504,6 @@ export default function App() {
               onSwitchMe={openIdentityPicker}
               checkins={checkins}
               onSaveDailyToAlbum={handleSaveDailyToAlbum}
-              onLock={triggerLock}
               haptic={haptic}
             />
           )}

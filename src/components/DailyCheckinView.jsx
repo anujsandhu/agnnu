@@ -7,7 +7,6 @@ import {
   CircleNotch,
   Fire,
   Images,
-  LockSimple,
   MoonStars,
   SunHorizon,
   X
@@ -52,7 +51,6 @@ export default function DailyCheckinView({
   onSwitchMe,
   checkins,
   onSaveDailyToAlbum,
-  onLock,
   haptic
 }) {
   const [noteDraft, setNoteDraft] = useState('');
@@ -213,14 +211,6 @@ export default function DailyCheckinView({
                 isPartner={me === 'anvesha'}
               />
               <span>{myName}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onLock}
-              aria-label="Lock app"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)] active:scale-95"
-            >
-              <LockSimple className="h-4 w-4" />
             </button>
           </div>
         </div>

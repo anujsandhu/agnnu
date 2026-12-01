@@ -8,7 +8,6 @@ import {
   DownloadSimple,
   Image as ImageIcon,
   Images,
-  LockSimple,
   Panorama,
   Sparkle,
   Trash,
@@ -29,7 +28,6 @@ export default function AlbumView({
   onPlayPortrait,
   onSetWallpaper,
   onDeletePhoto,
-  onLock,
   haptic
 }) {
   const [filter, setFilter] = useState('all');
@@ -190,15 +188,6 @@ export default function AlbumView({
             >
               <Sparkle className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
               <span className="hidden sm:inline">Living</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onLock}
-              aria-label="Lock app"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)] active:scale-95"
-            >
-              <LockSimple className="h-4 w-4" />
             </button>
           </div>
         </div>

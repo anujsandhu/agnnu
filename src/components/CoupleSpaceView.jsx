@@ -489,14 +489,6 @@ export default function CoupleSpaceView({
               />
               <span>{myDisplayName}</span>
             </button>
-            <button
-              type="button"
-              onClick={onLock}
-              aria-label="Lock app"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)] active:scale-95"
-            >
-              <LockSimple className="h-4 w-4" weight="regular" />
-            </button>
           </div>
         </div>
       </header>
@@ -809,7 +801,19 @@ export default function CoupleSpaceView({
             </div>
 
             <div className="mt-2 flex items-center justify-between gap-2">
-              <p className="m-0 text-[11px] text-[var(--text-muted)]">Auto-lock timer</p>
+              <div className="flex items-center gap-2">
+                <p className="m-0 text-[11px] text-[var(--text-muted)]">Auto-lock timer</p>
+                {onLock && (
+                  <button
+                    type="button"
+                    onClick={onLock}
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  >
+                    <LockSimple className="h-3 w-3" weight="regular" />
+                    <span>Lock</span>
+                  </button>
+                )}
+              </div>
               <div className="grid grid-cols-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--input-bg)] p-0.5 text-[10.5px]">
                 {[
                   { mins: 0, label: 'Off' },
