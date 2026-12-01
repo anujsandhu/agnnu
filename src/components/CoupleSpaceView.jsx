@@ -35,6 +35,7 @@ import {
   updatePartnerMood
 } from '../services/firestore.js';
 import { primeAlarmAudio, startAlarmFeedback } from '../utils/alarmAudio.js';
+import { getTypingContextLabel, isTypingFresh, useTypingReporter } from '../utils/typingIndicator.js';
 import { DARK_ROMANCE_PINGS } from '../data/themesAndWallpapers.js';
 import {
   ALARM_MODE_META,
@@ -113,6 +114,11 @@ export default function CoupleSpaceView({
   };
   const myDisplayName = myProfile.displayName || (me === 'anuj' ? 'Anuj' : 'Anvesha');
   const partnerName = partnerProfile.displayName || (me === 'anuj' ? 'Anvesha' : 'Anuj');
+  const partnerTypingEntry = coupleState?.typing?.[partnerKey];
+  const partnerTyping = isTypingFresh(partnerTypingEntry);
+  const alarmTyping = useTypingReporter(me, 'alarm');
+  const whisperTyping = useTypingReporter(me, 'whisper');
+  const noteTyping = useTypingReporter(me, 'note');
 
   useEffect(() => {
     const unsubBucket = subscribeBucketList((items) => {
@@ -321,10 +327,16 @@ export default function CoupleSpaceView({
                   {istStatus.greeting.title}, {myDisplayName}
                 </h2>
                 <p className="m-0 mt-0.5 text-[12px] text-[var(--text-muted)]">
-                  {coupleState?.presence?.[partnerKey]?.online &&
-                  Date.now() - (coupleState?.presence?.[partnerKey]?.lastSeenAt || 0) < 90_000
-                    ? `${partnerName} is online now · ${coupleState.presence[partnerKey].platform || 'Device'}`
-                    : istStatus.greeting.subtitle}
+                  {partnerTyping ? (
+                    <span className="font-medium text-emerald-500">
+                      {partnerName} · {getTypingContextLabel(partnerTypingEntry?.target)}
+                    </span>
+                  ) : coupleState?.presence?.[partnerKey]?.online &&
+                    Date.now() - (coupleState?.presence?.[partnerKey]?.lastSeenAt || 0) < 90_000 ? (
+                    `${partnerName} is online now · ${coupleState.presence[partnerKey].platform || 'Device'}`
+                  ) : (
+                    istStatus.greeting.subtitle
+                  )}
                 </p>
               </div>
               {sentBadge && (
@@ -438,11 +450,22 @@ export default function CoupleSpaceView({
               </p>
             )}
 
-            <form onSubmit={handleSaveWhisper} className="flex items-center gap-2">
+            <form
+              onSubmit={(e) => {
+                whisperTyping.stopTyping();
+                handleSaveWhisper(e);
+              }}
+              className="flex items-center gap-2"
+            >
               <input
                 type="text"
                 value={whisperDraft}
-                onChange={(e) => setWhisperDraft(e.target.value)}
+                onChange={(e) => {
+                  setWhisperDraft(e.target.value);
+                  if (e.target.value.trim()) whisperTyping.notifyTyping();
+                  else whisperTyping.stopTyping();
+                }}
+                onBlur={whisperTyping.stopTyping}
                 placeholder="Write a secret whisper…"
                 className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[12px] placeholder:opacity-55 focus:outline-none select-text"
               />
@@ -519,6 +542,7 @@ export default function CoupleSpaceView({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                alarmTyping.stopTyping();
                 handleSendAlarm();
               }}
               className="mt-2.5 flex items-center gap-2"
@@ -526,7 +550,12 @@ export default function CoupleSpaceView({
               <input
                 type="text"
                 value={alarmDraft}
-                onChange={(e) => setAlarmDraft(e.target.value)}
+                onChange={(e) => {
+                  setAlarmDraft(e.target.value);
+                  if (e.target.value.trim()) alarmTyping.notifyTyping();
+                  else alarmTyping.stopTyping();
+                }}
+                onBlur={alarmTyping.stopTyping}
                 placeholder={`Alarm message for ${partnerName}…`}
                 className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
               />
@@ -843,11 +872,22 @@ export default function CoupleSpaceView({
               Love notes
             </h2>
 
-            <form onSubmit={handleAddNote} className="mb-3 flex flex-col gap-2">
+            <form
+              onSubmit={(e) => {
+                noteTyping.stopTyping();
+                handleAddNote(e);
+              }}
+              className="mb-3 flex flex-col gap-2"
+            >
               <textarea
                 rows={2}
                 value={newNoteText}
-                onChange={(e) => setNewNoteText(e.target.value)}
+                onChange={(e) => {
+                  setNewNoteText(e.target.value);
+                  if (e.target.value.trim()) noteTyping.notifyTyping();
+                  else noteTyping.stopTyping();
+                }}
+                onBlur={noteTyping.stopTyping}
                 placeholder={`Leave a note from ${me === 'anuj' ? 'Anuj' : 'Anvesha'}…`}
                 className="w-full resize-none rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-2.5 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
               />

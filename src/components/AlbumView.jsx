@@ -32,6 +32,7 @@ import { sendCoupleAlarm, sendCouplePing } from '../services/firestore.js';
 import { primeAlarmAudio } from '../utils/alarmAudio.js';
 import { getIstDateKey } from '../utils/istTime.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
+import { isTypingFresh, useTypingReporter } from '../utils/typingIndicator.js';
 import AvatarChip from './AvatarChip.jsx';
 import PortraitCanvas from './PortraitCanvas.jsx';
 import { SkeletonBlock } from './Skeletons.jsx';
@@ -116,6 +117,8 @@ export default function AlbumView({
   const partnerOnline =
     Boolean(coupleState?.presence?.[partnerKey]?.online) &&
     Date.now() - (coupleState?.presence?.[partnerKey]?.lastSeenAt || 0) < 90_000;
+  const partnerTyping = isTypingFresh(coupleState?.typing?.[partnerKey]);
+  const { notifyTyping, stopTyping } = useTypingReporter(me, 'alarm');
   const partnerMood = coupleState?.moods?.[partnerKey] || 'Happy 😊';
   const anujName = profiles?.anuj?.displayName || 'Anuj';
   const anveshaName = profiles?.anvesha?.displayName || 'Anvesha';
@@ -436,7 +439,13 @@ export default function AlbumView({
                     {partnerDisplayName} · {partnerMood}
                   </div>
                   <div className="truncate text-[10.5px] text-[var(--text-muted)]">
-                    {partnerOnline ? 'Online now' : istStatus?.greeting?.title || 'Thinking of you'}
+                    {partnerTyping ? (
+                      <span className="font-medium text-emerald-500">Typing…</span>
+                    ) : partnerOnline ? (
+                      'Online now'
+                    ) : (
+                      istStatus?.greeting?.title || 'Thinking of you'
+                    )}
                     {liveDistanceText ? ` · ${liveDistanceText}` : ''}
                   </div>
                 </div>
@@ -547,6 +556,7 @@ export default function AlbumView({
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
+                    stopTyping();
                     handleQuickAlarm();
                   }}
                   className="mt-1.5 flex items-center gap-1.5"
@@ -554,7 +564,12 @@ export default function AlbumView({
                   <input
                     type="text"
                     value={alarmDraft}
-                    onChange={(e) => setAlarmDraft(e.target.value)}
+                    onChange={(e) => {
+                      setAlarmDraft(e.target.value);
+                      if (e.target.value.trim()) notifyTyping();
+                      else stopTyping();
+                    }}
+                    onBlur={stopTyping}
                     placeholder={`Buzz ${partnerDisplayName}…`}
                     className="h-8 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
                   />

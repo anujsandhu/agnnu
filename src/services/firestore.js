@@ -277,7 +277,11 @@ const DEFAULT_COUPLE_STATE = {
     createdAt: Date.parse('2026-11-18T23:30:00+05:30')
   },
   lastPing: null,
-  activeAlarm: null
+  activeAlarm: null,
+  typing: {
+    anuj: null,
+    anvesha: null
+  }
 };
 
 function mergeCoupleState(liveData, signalData) {
@@ -296,6 +300,11 @@ function mergeCoupleState(liveData, signalData) {
       ...DEFAULT_COUPLE_STATE.presence,
       ...(safeLive.presence || {}),
       ...(safeSig.presence || {})
+    },
+    typing: {
+      ...DEFAULT_COUPLE_STATE.typing,
+      ...(safeLive.typing || {}),
+      ...(safeSig.typing || {})
     },
     lastPing: safeSig.lastPing !== undefined ? safeSig.lastPing : safeLive.lastPing ?? null,
     activeAlarm: safeSig.activeAlarm !== undefined ? safeSig.activeAlarm : safeLive.activeAlarm ?? null,
@@ -404,6 +413,24 @@ export async function updatePartnerPresence(who, presencePayload) {
     return;
   }
   await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), { presence: { [who]: presencePayload } }, { merge: true });
+}
+
+export async function updatePartnerTyping(who, active, target = 'message') {
+  const payload = {
+    active: Boolean(active),
+    target: active ? target : '',
+    at: Date.now()
+  };
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    writeLocal(LOCAL_KEYS.couple, {
+      ...cur,
+      typing: { ...(cur.typing || {}), [who]: payload }
+    });
+    return;
+  }
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), { typing: { [who]: payload } }, { merge: true });
 }
 
 export async function updatePartnerProfile(who, patch) {

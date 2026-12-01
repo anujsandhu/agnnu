@@ -24,6 +24,7 @@ import {
   updatePartnerMood
 } from '../services/firestore.js';
 import { primeAlarmAudio } from '../utils/alarmAudio.js';
+import { getTypingContextLabel, isTypingFresh, useTypingReporter } from '../utils/typingIndicator.js';
 import AvatarChip from './AvatarChip.jsx';
 
 const MODE_ICON = {
@@ -58,6 +59,9 @@ export default function QuickTraySheet({
   const partnerOnline =
     Boolean(coupleState?.presence?.[partnerKey]?.online) &&
     Date.now() - (coupleState?.presence?.[partnerKey]?.lastSeenAt || 0) < 90_000;
+  const partnerTypingEntry = coupleState?.typing?.[partnerKey];
+  const partnerTyping = isTypingFresh(partnerTypingEntry);
+  const { notifyTyping, stopTyping } = useTypingReporter(me, 'alarm');
   const myMood = coupleState?.moods?.[me] || 'Happy 😊';
 
   const flash = (msg) => {
@@ -154,9 +158,11 @@ export default function QuickTraySheet({
                   <div className="truncate text-[11px] text-[var(--text-muted)]">
                     {feedback
                       ? 'Delivered live'
-                      : partnerOnline
-                        ? 'Online right now'
-                        : istStatus?.greeting?.title || 'Thinking of you'}
+                      : partnerTyping
+                        ? getTypingContextLabel(partnerTypingEntry?.target)
+                        : partnerOnline
+                          ? 'Online right now'
+                          : istStatus?.greeting?.title || 'Thinking of you'}
                   </div>
                 </div>
               </div>
@@ -263,6 +269,7 @@ export default function QuickTraySheet({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
+                  stopTyping();
                   handleBuzz();
                 }}
                 className="flex items-center gap-1.5"
@@ -270,7 +277,12 @@ export default function QuickTraySheet({
                 <input
                   type="text"
                   value={alarmDraft}
-                  onChange={(e) => setAlarmDraft(e.target.value)}
+                  onChange={(e) => {
+                    setAlarmDraft(e.target.value);
+                    if (e.target.value.trim()) notifyTyping();
+                    else stopTyping();
+                  }}
+                  onBlur={stopTyping}
                   placeholder={`Buzz ${partnerName}…`}
                   className="h-8 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[11.5px] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
                 />

@@ -67,13 +67,16 @@ import {
 } from './utils/istTime.js';
 import {
   checkMandatoryPermissions,
+  clearTypingNotification,
   getNotificationsPref,
   requestNotificationAccess,
   setNotificationsPref,
   showAlarmNotification,
   showInstantNotification,
+  showTypingNotification,
   syncScheduledReminders
 } from './utils/notifications.js';
+import { getTypingContextLabel, isTypingFresh } from './utils/typingIndicator.js';
 
 const MOTIONS = [
   { id: 'breathe', label: 'Breathe' },
@@ -223,6 +226,8 @@ export default function App() {
   const hiddenAtRef = useRef(0);
   const lastPingIdRef = useRef(null);
   const lastAlarmIdRef = useRef(null);
+  const lastTypingAtRef = useRef(null);
+  const lastTypingPushAtRef = useRef(0);
   const stopAlarmRef = useRef(null);
   const lastCheckinAtRef = useRef(0);
   const activeTabRef = useRef('portrait');
@@ -298,6 +303,7 @@ export default function App() {
   const [locationError, setLocationError] = useState('');
   const [notifEnabled, setNotifEnabled] = useState(() => getNotificationsPref());
   const [pingToast, setPingToast] = useState(null);
+  const [partnerTyping, setPartnerTyping] = useState(null);
   const [incomingAlarm, setIncomingAlarm] = useState(null);
   const [checkins, setCheckins] = useState([]);
   const [checkinsLoading, setCheckinsLoading] = useState(true);
@@ -562,6 +568,25 @@ export default function App() {
           showAlarmNotification(`${senderName} is buzzing you`, alarm.message, alarm.mode || 'both');
         }
       }
+
+      const partnerKey = currentMe === 'anuj' ? 'anvesha' : 'anuj';
+      const pt = next?.typing?.[partnerKey];
+      const firstTypingLoad = lastTypingAtRef.current === null;
+      if (isTypingFresh(pt)) {
+        const isNewEvent = pt.at !== lastTypingAtRef.current;
+        lastTypingAtRef.current = pt.at;
+        setPartnerTyping({ who: partnerKey, target: pt.target, at: pt.at });
+        if (!firstTypingLoad && isNewEvent && Date.now() - lastTypingPushAtRef.current >= 10_000) {
+          lastTypingPushAtRef.current = Date.now();
+          const partnerName = next?.profiles?.[partnerKey]?.displayName || (partnerKey === 'anuj' ? 'Anuj' : 'Anvesha');
+          haptic(6);
+          showTypingNotification(partnerName, getTypingContextLabel(pt.target));
+        }
+      } else {
+        if (firstTypingLoad) lastTypingAtRef.current = 0;
+        setPartnerTyping(null);
+        clearTypingNotification();
+      }
     });
 
     const unsubCheckins = subscribeDailyCheckins((days) => {
@@ -604,6 +629,17 @@ export default function App() {
       unsubDates?.();
     };
   }, []);
+
+  useEffect(() => {
+    if (!partnerTyping) return undefined;
+    const id = setInterval(() => {
+      if (!isTypingFresh(partnerTyping)) {
+        setPartnerTyping(null);
+        clearTypingNotification();
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [partnerTyping]);
 
   // Check mandatory permissions (Camera, Location, Notifications) and auto-enable GPS & alerts
   const refreshPermissions = useCallback(async () => {
@@ -1205,6 +1241,26 @@ export default function App() {
                 : 'rgba(7, 7, 11, 0.58)'
         }}
       />
+      {/* Live Partner Typing Push Pill (when partner is actively typing) */}
+      <AnimatePresence>
+        {partnerTyping && !pingToast && !lockState.locked && (
+          <motion.div
+            initial={{ opacity: 0, y: -14, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -10, scale: 0.95 }}
+            className="pointer-events-none fixed left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-3.5 py-1.5 text-[11.5px] font-semibold text-[var(--text-primary)] shadow-lg"
+            style={{ top: 'calc(env(safe-area-inset-top, 10px) + 52px)' }}
+          >
+            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+            <span>
+              {coupleState?.profiles?.[partnerTyping.who]?.displayName ||
+                (partnerTyping.who === 'anuj' ? 'Anuj' : 'Anvesha')}{' '}
+              is typing…
+            </span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Live Touch Ping Toast */}
       <AnimatePresence>
         {pingToast && !lockState.locked && (

@@ -1,6 +1,7 @@
 import { LocalNotifications } from '@capacitor/local-notifications';
 
 const NOTIF_PREF_KEY = 'anvesha_notifications_enabled_v1';
+const TYPING_NOTIF_ID = 4001;
 
 const isCapacitorNative = () => Boolean(window.Capacitor?.isNativePlatform?.());
 
@@ -155,6 +156,81 @@ export async function showInstantNotification(title, body) {
     new Notification(title, { body, icon: '/icon-192.png' });
   } catch {
     // Ignore browser notification blocks
+  }
+}
+
+export async function showTypingNotification(senderName, contextLabel = 'Typing a message…') {
+  const title = `${senderName} is typing…`;
+  if (isCapacitorNative()) {
+    try {
+      const perm = await LocalNotifications.checkPermissions();
+      if (perm.display !== 'granted') return;
+      await LocalNotifications.createChannel({
+        id: 'anvesha_typing_live',
+        name: 'Live Typing Status',
+        description: 'Shows when your partner is typing right now',
+        importance: 3,
+        visibility: 1,
+        vibration: false
+      });
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: TYPING_NOTIF_ID,
+            title,
+            body: contextLabel,
+            channelId: 'anvesha_typing_live',
+            autoCancel: true,
+            schedule: { at: new Date(Date.now() + 120) }
+          }
+        ]
+      });
+    } catch {
+      // Ignore native scheduling errors
+    }
+    return;
+  }
+
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg?.showNotification) {
+      await reg.showNotification(title, {
+        body: contextLabel,
+        icon: '/icon-192.png',
+        badge: '/icon-192.png',
+        tag: 'anvesha-typing',
+        renotify: false,
+        silent: true
+      });
+      return;
+    }
+    new Notification(title, {
+      body: contextLabel,
+      icon: '/icon-192.png',
+      tag: 'anvesha-typing',
+      silent: true
+    });
+  } catch {
+    // Ignore browser notification blocks
+  }
+}
+
+export async function clearTypingNotification() {
+  if (isCapacitorNative()) {
+    try {
+      await LocalNotifications.cancel({ notifications: [{ id: TYPING_NOTIF_ID }] });
+    } catch {
+      // Ignore
+    }
+    return;
+  }
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    const list = await reg?.getNotifications?.({ tag: 'anvesha-typing' });
+    list?.forEach((n) => n.close());
+  } catch {
+    // Ignore
   }
 }
 

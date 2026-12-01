@@ -20,6 +20,7 @@ import { sendCouplePing, submitDailyCheckin } from '../services/firestore.js';
 import { compressImageForCache } from '../utils/imageCache.js';
 import { getCurrentCheckinSlot, getIstDateKey } from '../utils/istTime.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
+import { useTypingReporter } from '../utils/typingIndicator.js';
 
 function formatClockIst(ts) {
   if (!ts) return '';
@@ -61,6 +62,7 @@ export default function DailyCheckinView({
   const [cameraSlot, setCameraSlot] = useState(null); // 'morning' | 'evening' | null
   const [lightboxPhoto, setLightboxPhoto] = useState(null);
   const [toast, setToast] = useState('');
+  const { notifyTyping, stopTyping } = useTypingReporter(me, 'daily');
 
   const todayKey = getIstDateKey();
   const activeSlot = getCurrentCheckinSlot();
@@ -270,7 +272,12 @@ export default function DailyCheckinView({
               <input
                 type="text"
                 value={noteDraft}
-                onChange={(e) => setNoteDraft(e.target.value)}
+                onChange={(e) => {
+                  setNoteDraft(e.target.value);
+                  if (e.target.value.trim()) notifyTyping();
+                  else stopTyping();
+                }}
+                onBlur={stopTyping}
                 placeholder={`Short note for your ${activeSlot} photo…`}
                 className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
               />
