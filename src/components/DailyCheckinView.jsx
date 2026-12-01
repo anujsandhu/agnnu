@@ -240,7 +240,7 @@ export default function DailyCheckinView({
       >
         <div className="mx-auto w-full max-w-5xl space-y-4">
           {/* Today's Mandatory Task Banner + Instant Action */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-4 shadow-md backdrop-blur-xl">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-4 shadow-md">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="font-editorial m-0 text-[18px] font-medium italic text-[var(--text-primary)]">
@@ -327,7 +327,7 @@ export default function DailyCheckinView({
               return (
                 <div
                   key={slot.id}
-                  className={`rounded-2xl border bg-[var(--surface-card)] p-4 backdrop-blur-xl ${
+                  className={`rounded-2xl border bg-[var(--surface-card)] p-4 ${
                     isCurrentWindow ? 'border-[var(--accent)]/45' : 'border-[var(--border-subtle)]'
                   }`}
                 >
@@ -425,7 +425,7 @@ export default function DailyCheckinView({
 
           {/* Past Days Check-In Log */}
           {historyDays.length > 0 && (
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 backdrop-blur-xl">
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
               <h3 className="m-0 mb-3 text-[14px] font-semibold text-[var(--text-primary)]">
                 Recent days
               </h3>

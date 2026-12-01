@@ -386,7 +386,7 @@ export default function AlbumView({
           )}
 
           {/* Quick Hub: Partner Status, Quick Messages & One-Click Alarm */}
-          <div className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.08)] backdrop-blur-xl md:p-4">
+          <div className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.08)] md:p-4">
             <div className="mb-2.5 flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
                 <div className="relative shrink-0">

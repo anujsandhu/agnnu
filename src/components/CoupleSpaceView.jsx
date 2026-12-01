@@ -305,7 +305,7 @@ export default function CoupleSpaceView({
       >
         <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-3.5 md:grid-cols-2 md:items-start md:gap-4 lg:grid-cols-3">
           {/* Greeting + Live Distance Status */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-4 shadow-[0_8px_28px_rgba(0,0,0,0.08)] backdrop-blur-xl">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-4 shadow-[0_8px_28px_rgba(0,0,0,0.08)]">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="font-editorial m-0 text-[19px] font-medium italic text-[var(--text-primary)]">
@@ -378,7 +378,7 @@ export default function CoupleSpaceView({
 
           {/* Secret Sealed Whisper */}
           <div
-            className="rounded-2xl border border-[var(--border-subtle)] p-4 backdrop-blur-xl"
+            className="rounded-2xl border border-[var(--border-subtle)] p-4"
             style={{ background: 'var(--surface-whisper)', color: 'var(--text-whisper)' }}
           >
             <div className="mb-2.5 flex items-center justify-between">
@@ -448,7 +448,7 @@ export default function CoupleSpaceView({
           </div>
 
           {/* One-Click Couple Alarm / Buzzer */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 backdrop-blur-xl">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
             <div className="mb-2.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Alarm className="h-4 w-4 text-[var(--accent)]" weight="duotone" />
@@ -532,7 +532,7 @@ export default function CoupleSpaceView({
           </div>
 
           {/* Quick Notes */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 backdrop-blur-xl">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
             <h2 className="m-0 mb-2.5 text-[14px] font-semibold text-[var(--text-primary)]">
               Quick notes
             </h2>
@@ -552,7 +552,7 @@ export default function CoupleSpaceView({
           </div>
 
           {/* Special Days */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 backdrop-blur-xl">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
             <h2 className="m-0 mb-2.5 text-[14px] font-semibold text-[var(--text-primary)]">
               Special days
             </h2>
@@ -632,7 +632,7 @@ export default function CoupleSpaceView({
           </div>
 
           {/* Moods & Pings */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 backdrop-blur-xl">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
             <div className="mb-2.5 flex items-center justify-between">
               <h2 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
                 Mood &amp; pings
@@ -708,7 +708,7 @@ export default function CoupleSpaceView({
           </div>
 
           {/* Daily Question */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 backdrop-blur-xl">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
             <div className="mb-1 text-[11px] font-medium text-[var(--accent)]">Daily question</div>
             <p className="font-editorial m-0 mb-3 text-[15px] italic text-[var(--text-primary)]">
               {dailyPrompt.question}
@@ -746,7 +746,7 @@ export default function CoupleSpaceView({
           </div>
 
           {/* Bucket List */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 backdrop-blur-xl">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
             <div className="mb-2.5 flex items-center justify-between">
               <h2 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
                 Bucket list
@@ -822,7 +822,7 @@ export default function CoupleSpaceView({
           </div>
 
           {/* Love Notes */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 backdrop-blur-xl">
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
             <h2 className="m-0 mb-2.5 text-[14px] font-semibold text-[var(--text-primary)]">
               Love notes
             </h2>

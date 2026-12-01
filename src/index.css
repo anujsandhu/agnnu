@@ -83,4 +83,5 @@
 .overflow-y-auto {
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
+  contain: layout style;
 }

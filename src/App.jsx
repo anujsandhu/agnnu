@@ -1222,7 +1222,8 @@ export default function App() {
             initial="enter"
             animate="center"
             exit="exit"
-            transition={{ type: 'spring', stiffness: 420, damping: 36, mass: 0.78 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 38, mass: 0.65 }}
+            style={{ willChange: 'transform, opacity' }}
             className="h-full w-full"
           >
             <Suspense fallback={null}>

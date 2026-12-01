@@ -60,7 +60,9 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
-    const ctx = canvas.getContext('2d', { alpha: true });
+    const ctx =
+      canvas.getContext('2d', { alpha: true, desynchronized: true }) ||
+      canvas.getContext('2d', { alpha: true });
 
     const sampleCanvas = document.createElement('canvas');
     const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
@@ -68,6 +70,8 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
     const backdropCtx = backdropCanvas.getContext('2d');
     const targetBackdropCanvas = document.createElement('canvas');
     const targetBackdropCtx = targetBackdropCanvas.getContext('2d');
+    const auraCanvas = document.createElement('canvas');
+    const auraCtx = auraCanvas.getContext('2d');
 
     let baseHeartCanvas = null;
     const tintedHeartSprites = new Map();
@@ -199,6 +203,20 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
 
       eng.cols = Math.max(32, Math.floor(eng.width / eng.cellW));
       eng.rows = Math.max(40, Math.floor(eng.height / eng.cellH));
+
+      // Pre-render radial vignette aura once on resize to avoid per-frame gradient allocation
+      auraCanvas.width = Math.max(1, eng.width);
+      auraCanvas.height = Math.max(1, eng.height);
+      const auraCy = isContained ? eng.height * 0.5 : eng.height * 0.36;
+      const auraR = Math.max(eng.width, eng.height) * 0.58;
+      const auraGrad = auraCtx.createRadialGradient(eng.width * 0.5, auraCy, auraR * 0.14, eng.width * 0.5, auraCy, auraR);
+      auraGrad.addColorStop(0, 'rgba(5, 2, 4, 0.78)');
+      auraGrad.addColorStop(0.65, 'rgba(5, 2, 4, 0.42)');
+      auraGrad.addColorStop(1, 'rgba(5, 2, 4, 0)');
+      auraCtx.clearRect(0, 0, auraCanvas.width, auraCanvas.height);
+      auraCtx.fillStyle = auraGrad;
+      auraCtx.fillRect(0, 0, auraCanvas.width, auraCanvas.height);
+
       initRainAndDust();
     };
 
@@ -434,8 +452,12 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
     loadPortrait(true);
 
     let rafId = 0;
+    let lastFrameAt = performance.now();
     const renderFrame = (now) => {
       rafId = requestAnimationFrame(renderFrame);
+      const dt = clamp((now - lastFrameAt) * 0.001, 0.001, 0.05);
+      const dt60 = dt * 60;
+      lastFrameAt = now;
       const { portraits: list, motion: curMotion, renderMode: curMode, autoMorph: isAuto, onAutoAdvance: advance } = propsRef.current;
       if (!list.length || !eng.cells.length) return;
 
@@ -479,20 +501,15 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
       const centerX = eng.width * 0.5;
       const centerY = isContained ? eng.height * 0.5 : eng.height * 0.36;
 
-      // Soft dark vignette aura behind portrait ensures crisp readability over any shared wallpaper
-      const auraR = Math.max(eng.boxRect.w, eng.boxRect.h) * 0.68 || Math.min(eng.width, eng.height) * 0.55;
-      const aura = ctx.createRadialGradient(centerX, centerY, auraR * 0.15, centerX, centerY, auraR);
-      aura.addColorStop(0, 'rgba(5, 2, 4, 0.78)');
-      aura.addColorStop(0.65, 'rgba(5, 2, 4, 0.42)');
-      aura.addColorStop(1, 'rgba(5, 2, 4, 0)');
-      ctx.fillStyle = aura;
-      ctx.fillRect(0, 0, eng.width, eng.height);
+      if (auraCanvas.width > 0 && auraCanvas.height > 0) {
+        ctx.drawImage(auraCanvas, 0, 0, eng.width, eng.height);
+      }
 
       const isRain = curMotion === 'rain';
       if (isRain) {
         for (let c = 0; c < eng.rainDrops.length; c++) {
           const drop = eng.rainDrops[c];
-          drop.y += drop.speed * 0.016;
+          drop.y += drop.speed * dt;
           if (drop.y - drop.len > eng.rows) {
             drop.y = -Math.random() * 14;
             drop.speed = 14 + Math.random() * 26;
@@ -598,8 +615,9 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
         }
 
         if (lum < 0.025 && rainBoost < 0.05 && morphSpark < 0.05) {
-          cell.ox *= 0.88;
-          cell.oy *= 0.88;
+          const decay = Math.pow(0.88, dt60);
+          cell.ox *= decay;
+          cell.oy *= decay;
           continue;
         }
 
@@ -618,8 +636,8 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
             const force = influence * influence;
             touchBoost = force * 0.34;
             const push = curMotion === 'particles' ? 14 : 5.5;
-            cell.vx += (pdx / pdist) * force * push * 0.28 + eng.pointer.vx * force * 0.08;
-            cell.vy += (pdy / pdist) * force * push * 0.28 + eng.pointer.vy * force * 0.08;
+            cell.vx += ((pdx / pdist) * force * push * 0.28 + eng.pointer.vx * force * 0.08) * dt60;
+            cell.vy += ((pdy / pdist) * force * push * 0.28 + eng.pointer.vy * force * 0.08) * dt60;
           }
         }
 
@@ -635,8 +653,8 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
               const fade = Math.max(0, 1 - age / 1.5);
               pulseBoost += band * fade * 0.42;
               if (dist > 0.01) {
-                cell.vx += ((drawX - pulse.x) / dist) * band * fade * 1.4;
-                cell.vy += ((drawY - pulse.y) / dist) * band * fade * 1.4;
+                cell.vx += ((drawX - pulse.x) / dist) * band * fade * 1.4 * dt60;
+                cell.vy += ((drawY - pulse.y) / dist) * band * fade * 1.4 * dt60;
               }
             }
           }
@@ -645,19 +663,21 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
         if (curMotion === 'particles') {
           const driftX = Math.sin(t * 1.4 + cell.phase * 12 + cell.row * 0.11) * 1.4 * (1 - lum * 0.6);
           const driftY = Math.cos(t * 1.2 + cell.phase * 9 + cell.col * 0.13) * 1.4 * (1 - lum * 0.6);
-          cell.vx += (driftX - cell.ox) * 0.085;
-          cell.vy += (driftY - cell.oy) * 0.085;
-          cell.vx *= 0.82;
-          cell.vy *= 0.82;
+          cell.vx += (driftX - cell.ox) * 0.085 * dt60;
+          cell.vy += (driftY - cell.oy) * 0.085 * dt60;
+          const damp = Math.pow(0.82, dt60);
+          cell.vx *= damp;
+          cell.vy *= damp;
         } else {
-          cell.vx += -cell.ox * 0.14;
-          cell.vy += -cell.oy * 0.14;
-          cell.vx *= 0.76;
-          cell.vy *= 0.76;
+          cell.vx += -cell.ox * 0.14 * dt60;
+          cell.vy += -cell.oy * 0.14 * dt60;
+          const damp = Math.pow(0.76, dt60);
+          cell.vx *= damp;
+          cell.vy *= damp;
         }
 
-        cell.ox += cell.vx;
-        cell.oy += cell.vy;
+        cell.ox += cell.vx * dt60;
+        cell.oy += cell.vy * dt60;
         drawX += cell.ox;
         drawY += cell.oy;
 
@@ -694,8 +714,8 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
       ctx.fillStyle = 'rgba(255, 226, 214, 0.28)';
       for (let i = 0; i < eng.ambientDust.length; i++) {
         const d = eng.ambientDust[i];
-        d.y += d.vy * 0.016;
-        d.x += (d.vx + Math.sin(t + d.phase) * 4) * 0.016;
+        d.y += d.vy * dt;
+        d.x += (d.vx + Math.sin(t + d.phase) * 4) * dt;
         if (d.y < -12) {
           d.y = eng.height + 10;
           d.x = Math.random() * eng.width;
