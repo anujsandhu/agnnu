@@ -56,44 +56,31 @@ import {
   THEME_OPTIONS
 } from '../data/themesAndWallpapers.js';
 import {
+  ALARM_MODE_META,
+  ALARM_QUICK_MSGS,
+  getSavedAlarmMode,
+  MOODS,
+  PINGS,
+  QUICK_NOTES,
+  saveAlarmMode
+} from '../data/quickActions.js';
+import {
   formatDistanceLabel,
   getTodaysQuestion,
   getUpcomingOccasions,
   haversineDistanceKm
 } from '../utils/istTime.js';
 
-const MOODS = ['Happy 😊', 'Missing you 🤍', 'Sleepy 🌙', 'Need hugs 🫂', 'Thinking of u ✨', 'Obsessed 🖤'];
+const ALARM_MODE_ICONS = {
+  both: Alarm,
+  vibrate: Vibrate,
+  ring: SpeakerHigh
+};
 
-const PINGS = [
-  { id: 'miss', label: 'Miss You', emoji: '🤍' },
-  { id: 'hug', label: 'Hug', emoji: '🫂' },
-  { id: 'kiss', label: 'Kiss', emoji: '❤️' },
-  { id: 'date', label: 'Date', emoji: '✨' }
-];
-
-const QUICK_NOTES = [
-  { label: 'Good morning ☀️', text: 'Good morning jaan ☀️🤍 Have the sweetest day!' },
-  { label: 'Miss you 🤍', text: 'Missing you so much right now 🤍' },
-  { label: 'Ate yet? 🍽️', text: 'Did you eat properly? Take care of yourself ❤️' },
-  { label: 'Reached safely?', text: 'Text me once you reach safely 🤍' },
-  { label: 'Call me 📞', text: 'Free for a quick call? Wanna hear your voice 📞✨' },
-  { label: 'Good night 🌙', text: 'Good night jaan 🌙🤍 Sweet dreams, love you!' }
-];
-
-const ALARM_MODES = [
-  { id: 'both', label: 'Vibrate + Ring', Icon: Alarm },
-  { id: 'vibrate', label: 'Vibrate', Icon: Vibrate },
-  { id: 'ring', label: 'Ring', Icon: SpeakerHigh }
-];
-
-const ALARM_QUICK_MSGS = [
-  'Wake up! ⏰',
-  'Call me now 📞',
-  'Send daily photo 📸',
-  'Missing you ❤️',
-  'Look at your phone ✨',
-  'Come online fast 🤍'
-];
+const ALARM_MODES = ALARM_MODE_META.map((item) => ({
+  ...item,
+  Icon: ALARM_MODE_ICONS[item.id]
+}));
 
 function formatRelative(ts) {
   if (!ts) return '';
@@ -146,14 +133,7 @@ export default function CoupleSpaceView({
   const [partnerUserDraft, setPartnerUserDraft] = useState('');
   const [profileError, setProfileError] = useState('');
   const [profileMsg, setProfileMsg] = useState('');
-  const [alarmMode, setAlarmMode] = useState(() => {
-    try {
-      const saved = localStorage.getItem('anvesha_alarm_mode_v1');
-      return ['both', 'vibrate', 'ring'].includes(saved) ? saved : 'both';
-    } catch {
-      return 'both';
-    }
-  });
+  const [alarmMode, setAlarmMode] = useState(getSavedAlarmMode);
   const [alarmDraft, setAlarmDraft] = useState('');
   const [alarmStatus, setAlarmStatus] = useState('');
   const [sentBadge, setSentBadge] = useState('');
@@ -433,11 +413,7 @@ export default function CoupleSpaceView({
     haptic?.(6);
     primeAlarmAudio();
     setAlarmMode(mode);
-    try {
-      localStorage.setItem('anvesha_alarm_mode_v1', mode);
-    } catch {
-      // Ignore
-    }
+    saveAlarmMode(mode);
   };
 
   const handleAddOccasion = async (e) => {

@@ -1133,11 +1133,18 @@ export default function App() {
             portraits={portraits}
             me={me}
             profiles={coupleState?.profiles}
+            coupleState={coupleState}
             onSwitchMe={openIdentityPicker}
             homeMode={homeMode}
             onChangeHomeMode={handleChangeHomeMode}
             istStatus={istStatus}
             liveDistanceText={liveDistanceText}
+            myCurrentSlotMissing={myCurrentSlotMissing}
+            currentSlot={currentSlot}
+            onOpenDaily={() => {
+              setActiveTab('checkin');
+              setUnreadCheckin(false);
+            }}
             uploading={uploading}
             onUploadFiles={processPortraitFiles}
             onOpenCamera={(cap) => {
