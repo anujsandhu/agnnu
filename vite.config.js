@@ -1,8 +1,17 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+const gradleBuild = readFileSync(new URL('./android/app/build.gradle', import.meta.url), 'utf8');
+const buildCode = Number(gradleBuild.match(/versionCode\s+(\d+)/)?.[1] || 2);
+
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version || '2.1.0'),
+    __APP_BUILD__: JSON.stringify(buildCode)
+  },
   plugins: [react(), tailwindcss()],
   build: {
     target: 'es2020',

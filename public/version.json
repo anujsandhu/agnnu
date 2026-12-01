@@ -1,0 +1,8 @@
+{
+  "version": "2.1.0",
+  "build": 2,
+  "minCompatibleVersion": "1.0.0",
+  "releasedAt": "2026-12-01T19:25:44.061Z",
+  "notes": "Faster loading, offline alert popup, auto-updates, and full backward compatibility.",
+  "apkUrl": ""
+}

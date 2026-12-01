@@ -1,12 +1,12 @@
 {
   "name": "anvesha-living-ascii-portrait",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "Mobile-first living i love you & heart emoji portrait PWA",
   "scripts": {
-    "dev": "node scripts/generate-icons.mjs && vite --host",
-    "build": "node scripts/generate-icons.mjs && vite build",
+    "dev": "node scripts/generate-icons.mjs && node scripts/generate-version.mjs && vite --host",
+    "build": "node scripts/generate-icons.mjs && node scripts/generate-version.mjs && vite build",
     "preview": "vite preview --host --port 4173",
     "start": "vite preview --host --port 4173",
     "cap:sync": "npm run build && npx cap sync android",

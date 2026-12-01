@@ -4,6 +4,12 @@ self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
@@ -25,6 +31,11 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Never serve cached update manifest or service worker script
+  if (url.pathname === '/version.json' || url.pathname === '/sw.js') {
+    return;
+  }
 
   // Immutable hashed Vite bundles (/assets/*) & static media: Cache-First for instant startup
   const isImmutableAsset = url.pathname.startsWith('/assets/');

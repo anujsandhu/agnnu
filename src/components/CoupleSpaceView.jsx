@@ -570,7 +570,7 @@ export default function CoupleSpaceView({
                       ? `— ${secretWhisper.from === 'anuj' ? 'Anuj' : 'Anvesha'}`
                       : `From ${secretWhisper.from === 'anuj' ? 'Anuj' : 'Anvesha'} · Tap to unseal`}
                   </span>
-                  <span>{formatRelative(secretWhisper.at)}</span>
+                  <span>{formatRelative(secretWhisper.at || secretWhisper.createdAt)}</span>
                 </div>
               </button>
             ) : (

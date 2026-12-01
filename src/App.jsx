@@ -9,6 +9,7 @@ import {
   Pause,
   Play,
   Plus,
+  Sparkle,
   Trash,
   WarningCircle,
   WifiSlash,
@@ -16,12 +17,24 @@ import {
 } from '@phosphor-icons/react';
 import AppLock from './components/AppLock.jsx';
 import { TabSuspenseFallback } from './components/Skeletons.jsx';
+import {
+  applyWebUpdateNow,
+  fetchRemoteVersionManifest,
+  getAutoUpdatePref,
+  getDismissedUpdateKey,
+  isNativeAppPlatform,
+  isUpdateNewer,
+  setAutoUpdatePref,
+  setDismissedUpdateKey,
+  subscribeWebServiceWorkerUpdates
+} from './utils/appUpdater.js';
 import { launchConfetti } from './utils/confetti.js';
 import { getNavigatorOnline, probeInternetConnection } from './utils/network.js';
 import { sanitizeImageUrl } from './utils/sanitizeUrl.js';
 
 const PortraitCanvas = lazy(() => import('./components/PortraitCanvas.jsx'));
 const OfflineModal = lazy(() => import('./components/OfflineModal.jsx'));
+const UpdateModal = lazy(() => import('./components/UpdateModal.jsx'));
 const AlbumView = lazy(() => import('./components/AlbumView.jsx'));
 const DailyCheckinView = lazy(() => import('./components/DailyCheckinView.jsx'));
 const CoupleSpaceView = lazy(() => import('./components/CoupleSpaceView.jsx'));
@@ -49,6 +62,7 @@ import {
   isFirebaseConfigured,
   normalizeUsername,
   saveFirestorePortrait,
+  subscribeAppRelease,
   subscribeCoupleState,
   subscribeDailyCheckins,
   subscribeFirestorePortraits,
@@ -320,6 +334,9 @@ export default function App() {
 
   const [isOnline, setIsOnline] = useState(getNavigatorOnline);
   const [offlineDismissed, setOfflineDismissed] = useState(false);
+  const [autoUpdate, setAutoUpdate] = useState(getAutoUpdatePref);
+  const [availableUpdate, setAvailableUpdate] = useState(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
 
   const builtInInitial = BUILT_IN_PORTRAITS.map((p) => ({
     ...p,
@@ -748,6 +765,93 @@ export default function App() {
     }
     return ok;
   }, []);
+
+  const surfaceAvailableUpdate = useCallback((nextInfo, { manual = false } = {}) => {
+    if (!isUpdateNewer(nextInfo)) return false;
+    setAvailableUpdate((prev) => ({ ...(prev || {}), ...nextInfo }));
+    const key = `${nextInfo.version || 'sw'}-${nextInfo.build || '0'}`;
+    if (manual || getDismissedUpdateKey() !== key) {
+      setUpdateModalOpen(true);
+    }
+    return true;
+  }, []);
+
+  const checkForUpdates = useCallback(
+    async ({ manual = false } = {}) => {
+      const manifest = await fetchRemoteVersionManifest();
+      if (manifest && surfaceAvailableUpdate(manifest, { manual })) {
+        return { available: true, info: manifest };
+      }
+      if (availableUpdate && isUpdateNewer(availableUpdate)) {
+        if (manual) setUpdateModalOpen(true);
+        return { available: true, info: availableUpdate };
+      }
+      return { available: false, info: manifest };
+    },
+    [availableUpdate, surfaceAvailableUpdate]
+  );
+
+  // Auto-check SW & remote version manifest cleanly without blocking UI
+  useEffect(() => {
+    let alive = true;
+    const unsubSw = subscribeWebServiceWorkerUpdates((registration) => {
+      if (!alive) return;
+      surfaceAvailableUpdate({
+        swWaiting: true,
+        registration,
+        notes: 'A new app update is ready to activate cleanly.'
+      });
+    });
+
+    const unsubRelease = subscribeAppRelease((release) => {
+      if (!alive || !release) return;
+      surfaceAvailableUpdate(release);
+    });
+
+    const timer = setTimeout(() => {
+      if (alive && getNavigatorOnline()) {
+        fetchRemoteVersionManifest().then((manifest) => {
+          if (alive && manifest) surfaceAvailableUpdate(manifest);
+        });
+      }
+    }, 1500);
+
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      unsubSw?.();
+      unsubRelease?.();
+    };
+  }, [surfaceAvailableUpdate]);
+
+  const handleToggleAutoUpdate = useCallback(() => {
+    setAutoUpdate((prev) => {
+      const next = !prev;
+      setAutoUpdatePref(next);
+      return next;
+    });
+  }, []);
+
+  const handleApplyUpdate = useCallback(async () => {
+    if (isNativeAppPlatform()) {
+      const targetUrl =
+        availableUpdate?.apkUrl ||
+        availableUpdate?.webUrl ||
+        (import.meta.env.VITE_WEB_APP_URL || '').trim();
+      if (targetUrl && typeof window !== 'undefined') {
+        window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      }
+      return;
+    }
+    await applyWebUpdateNow(availableUpdate?.registration);
+  }, [availableUpdate]);
+
+  const handleDismissUpdate = useCallback(() => {
+    setUpdateModalOpen(false);
+    if (availableUpdate) {
+      setDismissedUpdateKey(`${availableUpdate.version || 'sw'}-${availableUpdate.build || '0'}`);
+    }
+  }, [availableUpdate]);
 
   // Load portraits progressively (never blocking initial render or waiting on all remote images)
   useEffect(() => {
@@ -1860,6 +1964,11 @@ export default function App() {
             autoLockMins={autoLockMins}
             onChangeAutoLockMins={handleChangeAutoLockMins}
             onLock={triggerLock}
+            autoUpdate={autoUpdate}
+            onToggleAutoUpdate={handleToggleAutoUpdate}
+            availableUpdate={availableUpdate}
+            onCheckUpdates={() => checkForUpdates({ manual: true })}
+            onOpenUpdateModal={() => setUpdateModalOpen(true)}
             onSwitchIdentity={openIdentityPicker}
             onClose={() => setProfileSettingsOpen(false)}
             haptic={haptic}
@@ -1932,6 +2041,38 @@ export default function App() {
         >
           <WifiSlash className="h-3.5 w-3.5 shrink-0" weight="bold" />
           <span>Offline · Please connect the internet</span>
+        </button>
+      )}
+
+      {/* In-App Update Available Modal */}
+      {!lockState.locked && updateModalOpen && availableUpdate && (
+        <Suspense fallback={null}>
+          <UpdateModal
+            open={updateModalOpen}
+            updateInfo={availableUpdate}
+            autoUpdate={autoUpdate}
+            onUpdateNow={handleApplyUpdate}
+            onLater={handleDismissUpdate}
+            haptic={haptic}
+          />
+        </Suspense>
+      )}
+
+      {/* Compact In-App Update Pill when Deferred */}
+      {!lockState.locked && isOnline && availableUpdate && !updateModalOpen && (
+        <button
+          type="button"
+          onClick={() => {
+            haptic(8);
+            setUpdateModalOpen(true);
+          }}
+          className="fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-[var(--accent)]/40 bg-[var(--surface-card-strong)] px-3.5 py-1.5 text-[11.5px] font-semibold text-[var(--accent)] shadow-[var(--shadow-strong)] active:scale-95"
+          style={{ top: 'calc(env(safe-area-inset-top, 10px) + 56px)' }}
+        >
+          <Sparkle className="h-3.5 w-3.5 shrink-0" weight="fill" />
+          <span>
+            Update {availableUpdate.version ? `v${availableUpdate.version}` : 'available'} · Tap to update
+          </span>
         </button>
       )}
 

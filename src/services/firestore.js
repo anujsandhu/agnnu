@@ -58,6 +58,7 @@ const OCCASIONS_COL = 'specialDates';
 const LOCK_DOC_PATH = ['appSettings', 'lock'];
 const COUPLE_DOC_PATH = ['appSettings', 'coupleLive'];
 const COUPLE_SIGNAL_DOC_PATH = ['appSettings', 'coupleSignals'];
+const APP_RELEASE_DOC_PATH = ['appSettings', 'appRelease'];
 
 // Local persistence + cross-tab BroadcastChannel fallback when Firebase isn't configured yet
 const LOCAL_KEYS = {
@@ -284,35 +285,48 @@ const DEFAULT_COUPLE_STATE = {
   }
 };
 
+function pickNewerEntry(sigEntry, liveEntry, tsKey) {
+  if (!sigEntry) return liveEntry ?? null;
+  if (!liveEntry) return sigEntry;
+  return (sigEntry[tsKey] || 0) >= (liveEntry[tsKey] || 0) ? sigEntry : liveEntry;
+}
+
+function pickNewerPartnerMap(sigMap, liveMap, tsKey) {
+  const keys = ['anuj', 'anvesha'];
+  const out = {};
+  for (const k of keys) {
+    out[k] = pickNewerEntry(sigMap?.[k], liveMap?.[k], tsKey);
+  }
+  return out;
+}
+
 function mergeCoupleState(liveData, signalData) {
   const safeLive = liveData || {};
   const safeSig = signalData || {};
+  const sigAlarmCleared = safeSig.activeAlarm === null && (safeSig.activeAlarmClearedAt || 0) >= (safeLive.activeAlarm?.at || 0);
+  const activeAlarm = sigAlarmCleared
+    ? null
+    : pickNewerEntry(safeSig.activeAlarm, safeLive.activeAlarm, 'at');
+
   return {
     ...DEFAULT_COUPLE_STATE,
     ...safeLive,
     moods: { ...DEFAULT_COUPLE_STATE.moods, ...(safeLive.moods || {}), ...(safeSig.moods || {}) },
-    locations: {
-      ...DEFAULT_COUPLE_STATE.locations,
-      ...(safeLive.locations || {}),
-      ...(safeSig.locations || {})
-    },
-    presence: {
-      ...DEFAULT_COUPLE_STATE.presence,
-      ...(safeLive.presence || {}),
-      ...(safeSig.presence || {})
-    },
-    typing: {
-      ...DEFAULT_COUPLE_STATE.typing,
-      ...(safeLive.typing || {}),
-      ...(safeSig.typing || {})
-    },
-    lastPing: safeSig.lastPing !== undefined ? safeSig.lastPing : safeLive.lastPing ?? null,
-    activeAlarm: safeSig.activeAlarm !== undefined ? safeSig.activeAlarm : safeLive.activeAlarm ?? null,
+    locations: pickNewerPartnerMap(safeSig.locations, safeLive.locations, 'updatedAt'),
+    presence: pickNewerPartnerMap(safeSig.presence, safeLive.presence, 'lastSeenAt'),
+    typing: pickNewerPartnerMap(safeSig.typing, safeLive.typing, 'at'),
+    lastPing: pickNewerEntry(safeSig.lastPing, safeLive.lastPing, 'at'),
+    activeAlarm,
     profiles: {
       anuj: { ...DEFAULT_COUPLE_STATE.profiles.anuj, ...(safeLive.profiles?.anuj || {}) },
       anvesha: { ...DEFAULT_COUPLE_STATE.profiles.anvesha, ...(safeLive.profiles?.anvesha || {}) }
     }
   };
+}
+
+function mirrorSignalToLegacy(db, patch) {
+  // Keep older installed builds on coupleLive synced in background with zero latency penalty
+  setDoc(doc(db, ...COUPLE_DOC_PATH), patch, { merge: true }).catch(() => {});
 }
 
 export function normalizeUsername(raw = '') {
@@ -386,7 +400,9 @@ export async function updatePartnerMood(who, mood) {
     });
     return;
   }
-  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), { moods: { [who]: mood } }, { merge: true });
+  const patch = { moods: { [who]: mood } };
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+  mirrorSignalToLegacy(db, patch);
 }
 
 export async function updatePartnerLocation(who, locationPayload) {
@@ -399,7 +415,9 @@ export async function updatePartnerLocation(who, locationPayload) {
     });
     return;
   }
-  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), { locations: { [who]: locationPayload } }, { merge: true });
+  const patch = { locations: { [who]: locationPayload } };
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+  mirrorSignalToLegacy(db, patch);
 }
 
 export async function updatePartnerPresence(who, presencePayload) {
@@ -412,7 +430,9 @@ export async function updatePartnerPresence(who, presencePayload) {
     });
     return;
   }
-  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), { presence: { [who]: presencePayload } }, { merge: true });
+  const patch = { presence: { [who]: presencePayload } };
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+  mirrorSignalToLegacy(db, patch);
 }
 
 export async function updatePartnerTyping(who, active, target = 'message') {
@@ -490,7 +510,9 @@ export async function sendCouplePing(from, kind) {
     writeLocal(LOCAL_KEYS.couple, { ...cur, lastPing: ping });
     return ping;
   }
-  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), { lastPing: ping }, { merge: true });
+  const patch = { lastPing: ping };
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+  mirrorSignalToLegacy(db, patch);
   return ping;
 }
 
@@ -509,7 +531,9 @@ export async function sendCoupleAlarm({ from, fromName, message, mode = 'both' }
     writeLocal(LOCAL_KEYS.couple, { ...cur, activeAlarm: alarm });
     return alarm;
   }
-  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), { activeAlarm: alarm }, { merge: true });
+  const patch = { activeAlarm: alarm };
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+  mirrorSignalToLegacy(db, patch);
   return alarm;
 }
 
@@ -520,7 +544,13 @@ export async function clearCoupleAlarm() {
     writeLocal(LOCAL_KEYS.couple, { ...cur, activeAlarm: null });
     return;
   }
-  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), { activeAlarm: null }, { merge: true });
+  const now = Date.now();
+  await setDoc(
+    doc(db, ...COUPLE_SIGNAL_DOC_PATH),
+    { activeAlarm: null, activeAlarmClearedAt: now },
+    { merge: true }
+  );
+  mirrorSignalToLegacy(db, { activeAlarm: null });
 }
 
 export async function updateSharedWallpaper(wallpaper) {
@@ -713,4 +743,17 @@ export async function deleteSpecialDate(id) {
     return;
   }
   await deleteDoc(doc(db, OCCASIONS_COL, id));
+}
+
+// ---------- App Release & In-App Update Metadata ----------
+export function subscribeAppRelease(cb) {
+  const db = getDb();
+  if (!db) return () => {};
+  return onSnapshot(
+    doc(db, ...APP_RELEASE_DOC_PATH),
+    (snap) => {
+      cb(snap.exists() ? snap.data() : null);
+    },
+    () => {}
+  );
 }
