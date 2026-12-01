@@ -71,15 +71,31 @@ export default function IdentityPickerModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 md:items-center"
+          onClick={!required ? onClose : undefined}
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 md:items-center md:p-4"
         >
           <motion.div
-            initial={{ opacity: 0, y: 20, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 16, scale: 0.97 }}
-            transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-            className="w-full max-w-md rounded-3xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-5 text-[var(--text-primary)] shadow-2xl"
+            initial={{ y: '100%', opacity: 0.9 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: '100%', opacity: 0.85 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 36, mass: 0.85 }}
+            drag={!required ? 'y' : false}
+            dragConstraints={{ top: 0, bottom: 260 }}
+            dragElastic={{ top: 0.05, bottom: 0.45 }}
+            onDragEnd={(_, info) => {
+              if (!required && (info.offset.y > 80 || info.velocity.y > 380)) {
+                haptic?.(6);
+                onClose();
+              }
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-t-3xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-5 pt-3 pb-[calc(env(safe-area-inset-bottom,12px)+20px)] text-[var(--text-primary)] shadow-2xl md:rounded-3xl md:p-5"
           >
+            {!required && (
+              <div className="mb-3 flex justify-center md:hidden">
+                <span className="h-1 w-10 rounded-full bg-[var(--text-muted)]/35" />
+              </div>
+            )}
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>
                 <h2 className="font-editorial m-0 text-[22px] font-medium italic text-[var(--text-primary)]">

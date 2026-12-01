@@ -25,6 +25,7 @@ const CameraCaptureModal = lazy(() => import('./components/CameraCaptureModal.js
 const IdentityPickerModal = lazy(() => import('./components/IdentityPickerModal.jsx'));
 const PermissionGateModal = lazy(() => import('./components/PermissionGateModal.jsx'));
 const AlarmOverlayModal = lazy(() => import('./components/AlarmOverlayModal.jsx'));
+const QuickTraySheet = lazy(() => import('./components/QuickTraySheet.jsx'));
 import { BUILT_IN_PORTRAITS, ROMANTIC_LINES } from './data/portraits.js';
 import { BUILT_IN_WALLPAPERS, DARK_ROMANCE_LINES, DEFAULT_WALLPAPER } from './data/themesAndWallpapers.js';
 import { getIstStatus } from './utils/istTime.js';
@@ -89,6 +90,12 @@ const TABS = [
   { id: 'portrait', label: 'Album', Icon: Images },
   { id: 'couple', label: 'Us', Icon: Heart }
 ];
+
+const TAB_SLIDE_VARIANTS = {
+  enter: (dir) => ({ x: dir >= 0 ? 52 : -52, opacity: 0.35 }),
+  center: { x: 0, opacity: 1 },
+  exit: (dir) => ({ x: dir >= 0 ? -52 : 52, opacity: 0 })
+};
 
 const ME_STORAGE_KEY = 'anvesha_active_partner_v1';
 const DEVICE_ID_STORAGE_KEY = 'anvesha_device_id_v1';
@@ -219,6 +226,8 @@ export default function App() {
   const activeTabRef = useRef('portrait');
   const meRef = useRef('anuj');
   const lastLocSentRef = useRef({ lat: 0, lng: 0, at: 0 });
+  const tabSwipeRef = useRef({ x: 0, y: 0, blocked: false });
+  const navPullRef = useRef({ y: 0 });
 
   const [autoLockMins, setAutoLockMins] = useState(getSavedAutoLockMins);
   const [lockState, setLockState] = useState(() => ({
@@ -227,6 +236,8 @@ export default function App() {
     mode: 'unlock'
   }));
   const [activeTab, setActiveTab] = useState('portrait');
+  const [tabDirection, setTabDirection] = useState(0);
+  const [quickTrayOpen, setQuickTrayOpen] = useState(false);
   const [me, setMe] = useState(() => {
     try {
       return localStorage.getItem(ME_STORAGE_KEY) === 'anvesha' ? 'anvesha' : 'anuj';
@@ -1095,9 +1106,58 @@ export default function App() {
   const todayCheckinDoc = checkins.find((d) => d.dateKey === todayIstKey);
   const myCurrentSlotMissing = !todayCheckinDoc?.[currentSlot]?.[me]?.imageUrl;
 
+  const switchToTab = useCallback((nextTab) => {
+    setActiveTab((prev) => {
+      if (prev === nextTab) return prev;
+      const prevIdx = TABS.findIndex((t) => t.id === prev);
+      const nextIdx = TABS.findIndex((t) => t.id === nextTab);
+      setTabDirection(nextIdx >= prevIdx ? 1 : -1);
+      return nextTab;
+    });
+    if (nextTab === 'checkin') setUnreadCheckin(false);
+  }, []);
+
+  const handleViewportTouchStart = (e) => {
+    if (
+      e.touches.length !== 1 ||
+      lockState.locked ||
+      identityPickerOpen ||
+      quickTrayOpen ||
+      portraitCamOpen ||
+      incomingAlarm ||
+      (activeTab === 'portrait' && homeMode === 'living')
+    ) {
+      tabSwipeRef.current = { x: 0, y: 0, blocked: true };
+      return;
+    }
+    const target = e.target;
+    const blocked = Boolean(
+      target?.closest?.('.overflow-x-auto, input, textarea, select, canvas, [data-no-tab-swipe]')
+    );
+    tabSwipeRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, blocked };
+  };
+
+  const handleViewportTouchEnd = (e) => {
+    const start = tabSwipeRef.current;
+    if (start.blocked || e.changedTouches.length !== 1) return;
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) < 62 || Math.abs(dx) < Math.abs(dy) * 1.65) return;
+
+    const curIdx = TABS.findIndex((t) => t.id === activeTab);
+    if (curIdx < 0) return;
+    const nextIdx = dx < 0 ? curIdx + 1 : curIdx - 1;
+    if (nextIdx >= 0 && nextIdx < TABS.length) {
+      haptic(8);
+      switchToTab(TABS[nextIdx].id);
+    }
+  };
+
   return (
     <main
       data-theme={resolvedTheme}
+      onTouchStart={handleViewportTouchStart}
+      onTouchEnd={handleViewportTouchEnd}
       className={`fixed inset-0 overflow-hidden transition-opacity duration-500 ${
         ready ? 'opacity-100' : 'opacity-0'
       }`}
@@ -1149,39 +1209,48 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Tab 1A: Home Shared Photo Album */}
-      {activeTab === 'portrait' && homeMode === 'album' && (
-        <Suspense fallback={null}>
-          <AlbumView
-            portraits={portraits}
-            me={me}
-            profiles={coupleState?.profiles}
-            coupleState={coupleState}
-            onSwitchMe={openIdentityPicker}
-            homeMode={homeMode}
-            onChangeHomeMode={handleChangeHomeMode}
-            istStatus={istStatus}
-            liveDistanceText={liveDistanceText}
-            myCurrentSlotMissing={myCurrentSlotMissing}
-            currentSlot={currentSlot}
-            onOpenDaily={() => {
-              setActiveTab('checkin');
-              setUnreadCheckin(false);
-            }}
-            uploading={uploading}
-            onUploadFiles={processPortraitFiles}
-            onOpenCamera={(cap) => {
-              pendingCamCaptionRef.current = cap || '';
-              setPortraitCamOpen(true);
-            }}
-            onPlayPortrait={handlePlayPortrait}
-            onToggleLike={handleTogglePhotoLike}
-            onSetWallpaper={handleSetAlbumWallpaper}
-            onDeletePhoto={handleRemovePhoto}
-            haptic={haptic}
-          />
-        </Suspense>
-      )}
+      {/* Directional Touch-Slide Views (Flutter PageView feel) */}
+      <TabErrorBoundary resetKey={activeTab}>
+        <AnimatePresence mode="popLayout" initial={false} custom={tabDirection}>
+          <motion.div
+            key={activeTab === 'portrait' ? `portrait-${homeMode}` : activeTab}
+            custom={tabDirection}
+            variants={TAB_SLIDE_VARIANTS}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ type: 'spring', stiffness: 420, damping: 36, mass: 0.78 }}
+            className="h-full w-full"
+          >
+            <Suspense fallback={null}>
+              {/* Tab 1A: Home Shared Photo Album */}
+              {activeTab === 'portrait' && homeMode === 'album' && (
+                <AlbumView
+                  portraits={portraits}
+                  me={me}
+                  profiles={coupleState?.profiles}
+                  coupleState={coupleState}
+                  onSwitchMe={openIdentityPicker}
+                  homeMode={homeMode}
+                  onChangeHomeMode={handleChangeHomeMode}
+                  istStatus={istStatus}
+                  liveDistanceText={liveDistanceText}
+                  myCurrentSlotMissing={myCurrentSlotMissing}
+                  currentSlot={currentSlot}
+                  onOpenDaily={() => switchToTab('checkin')}
+                  uploading={uploading}
+                  onUploadFiles={processPortraitFiles}
+                  onOpenCamera={(cap) => {
+                    pendingCamCaptionRef.current = cap || '';
+                    setPortraitCamOpen(true);
+                  }}
+                  onPlayPortrait={handlePlayPortrait}
+                  onToggleLike={handleTogglePhotoLike}
+                  onSetWallpaper={handleSetAlbumWallpaper}
+                  onDeletePhoto={handleRemovePhoto}
+                  haptic={haptic}
+                />
+              )}
 
       {/* Tab 1B: Living Portrait */}
       {activeTab === 'portrait' && homeMode === 'living' && (
@@ -1524,47 +1593,47 @@ export default function App() {
         </>
       )}
 
-      {/* Tab 2 & Tab 3 (lazy-loaded for fast initial open) */}
-      <TabErrorBoundary resetKey={activeTab}>
-        <Suspense fallback={null}>
-          {activeTab === 'checkin' && (
-            <DailyCheckinView
-              me={me}
-              profiles={coupleState?.profiles}
-              onSwitchMe={openIdentityPicker}
-              checkins={checkins}
-              onSaveDailyToAlbum={handleSaveDailyToAlbum}
-              haptic={haptic}
-            />
-          )}
+              {/* Tab 2 & Tab 3 */}
+              {activeTab === 'checkin' && (
+                <DailyCheckinView
+                  me={me}
+                  profiles={coupleState?.profiles}
+                  onSwitchMe={openIdentityPicker}
+                  checkins={checkins}
+                  onSaveDailyToAlbum={handleSaveDailyToAlbum}
+                  haptic={haptic}
+                />
+              )}
 
-          {activeTab === 'couple' && (
-            <CoupleSpaceView
-              me={me}
-              onSwitchMe={openIdentityPicker}
-              coupleState={coupleState}
-              portraits={portraits}
-              specialDates={specialDates}
-              istStatus={istStatus}
-              sharingLocation={sharingLocation}
-              locationError={locationError}
-              onToggleLocation={handleToggleLocation}
-              notifEnabled={notifEnabled}
-              onToggleNotif={handleToggleNotif}
-              themePref={themePref}
-              onChangeTheme={handleChangeTheme}
-              deviceWallpaper={deviceWallpaper}
-              onChangeWallpaper={handleChangeWallpaper}
-              bgStyle={bgStyle}
-              onChangeBgStyle={handleChangeBgStyle}
-              autoLockMins={autoLockMins}
-              onChangeAutoLockMins={handleChangeAutoLockMins}
-              resolvedTheme={resolvedTheme}
-              onLock={triggerLock}
-              haptic={haptic}
-            />
-          )}
-        </Suspense>
+              {activeTab === 'couple' && (
+                <CoupleSpaceView
+                  me={me}
+                  onSwitchMe={openIdentityPicker}
+                  coupleState={coupleState}
+                  portraits={portraits}
+                  specialDates={specialDates}
+                  istStatus={istStatus}
+                  sharingLocation={sharingLocation}
+                  locationError={locationError}
+                  onToggleLocation={handleToggleLocation}
+                  notifEnabled={notifEnabled}
+                  onToggleNotif={handleToggleNotif}
+                  themePref={themePref}
+                  onChangeTheme={handleChangeTheme}
+                  deviceWallpaper={deviceWallpaper}
+                  onChangeWallpaper={handleChangeWallpaper}
+                  bgStyle={bgStyle}
+                  onChangeBgStyle={handleChangeBgStyle}
+                  autoLockMins={autoLockMins}
+                  onChangeAutoLockMins={handleChangeAutoLockMins}
+                  resolvedTheme={resolvedTheme}
+                  onLock={triggerLock}
+                  haptic={haptic}
+                />
+              )}
+            </Suspense>
+          </motion.div>
+        </AnimatePresence>
       </TabErrorBoundary>
 
       {/* Mandatory Daily Morning/Evening Photo In-App Alert Banner */}
@@ -1573,16 +1642,37 @@ export default function App() {
           type="button"
           onClick={() => {
             haptic(8);
-            setActiveTab('checkin');
-            setUnreadCheckin(false);
+            switchToTab('checkin');
           }}
-          className="fixed left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--accent)] px-4 py-1.5 text-[11.5px] font-semibold text-[var(--accent-ink)] shadow-lg backdrop-blur-md active:scale-95 bottom-[calc(env(safe-area-inset-bottom,0px)+64px)] md:bottom-[84px]"
+          className="fixed left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--accent)] px-4 py-1.5 text-[11.5px] font-semibold text-[var(--accent-ink)] shadow-lg active:scale-95 bottom-[calc(env(safe-area-inset-bottom,0px)+68px)] md:bottom-[90px]"
         >
           <WarningCircle className="h-4 w-4 shrink-0" weight="fill" />
           <span className="whitespace-nowrap">
             {currentSlot === 'morning' ? 'Morning photo required · Tap to click' : 'Evening photo required · Tap to click'}
           </span>
         </button>
+      )}
+
+      {/* Flutter-Style Draggable Quick Tray Sheet (Swipe up from bottom bar or tap handle) */}
+      {!lockState.locked && (
+        <Suspense fallback={null}>
+          <QuickTraySheet
+            open={quickTrayOpen}
+            me={me}
+            coupleState={coupleState}
+            istStatus={istStatus}
+            myCurrentSlotMissing={myCurrentSlotMissing}
+            currentSlot={currentSlot}
+            onClose={() => setQuickTrayOpen(false)}
+            onOpenDaily={() => switchToTab('checkin')}
+            onOpenLiving={() => {
+              switchToTab('portrait');
+              handleChangeHomeMode('living');
+            }}
+            onSwitchMe={openIdentityPicker}
+            haptic={haptic}
+          />
+        </Suspense>
       )}
 
       {/* Device Identity Picker Modal */}
@@ -1625,46 +1715,66 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Responsive 3-Tab Bottom Bar (Mobile docked, Laptop floating pill dock) */}
+      {/* Flutter-Like Bottom Dock with Gliding Pill & Pull-Up Quick Tray */}
       <nav
         aria-label="Primary navigation"
-        className="fixed inset-x-0 bottom-0 z-20 flex justify-center border-t border-[var(--border-subtle)] bg-[var(--surface-nav)] backdrop-blur-lg transition-all duration-300 md:inset-x-auto md:bottom-4 md:left-1/2 md:w-[440px] md:-translate-x-1/2 md:rounded-2xl md:border md:shadow-2xl"
+        onTouchStart={(e) => {
+          if (e.touches.length === 1) navPullRef.current = { y: e.touches[0].clientY };
+        }}
+        onTouchEnd={(e) => {
+          if (e.changedTouches.length !== 1) return;
+          const dy = e.changedTouches[0].clientY - navPullRef.current.y;
+          if (dy < -28) {
+            haptic(10);
+            setQuickTrayOpen(true);
+          }
+        }}
+        className="fixed inset-x-0 bottom-0 z-20 flex flex-col items-center border-t border-[var(--border-subtle)] bg-[var(--surface-nav)] backdrop-blur-lg transition-all duration-300 md:inset-x-auto md:bottom-4 md:left-1/2 md:w-[440px] md:-translate-x-1/2 md:rounded-2xl md:border md:shadow-2xl"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
-        <div className="grid h-[56px] w-full max-w-[460px] grid-cols-3">
+        <button
+          type="button"
+          onClick={() => {
+            haptic(8);
+            setQuickTrayOpen((v) => !v);
+          }}
+          aria-label="Open quick action tray"
+          className="flex h-3.5 w-full items-center justify-center pt-1"
+        >
+          <span className="h-1 w-9 rounded-full bg-[var(--text-muted)]/35 transition-colors hover:bg-[var(--accent)]" />
+        </button>
+        <div className="grid h-[54px] w-full max-w-[460px] grid-cols-3">
           {TABS.map(({ id, label, Icon }) => {
             const active = activeTab === id;
-            const isCenter = id === 'portrait';
             const showDot = id === 'checkin' && (unreadCheckin || myCurrentSlotMissing);
             return (
-              <button
+              <motion.button
                 key={id}
+                whileTap={{ scale: 0.92 }}
                 type="button"
                 onClick={() => {
                   haptic(6);
-                  setActiveTab(id);
-                  if (id === 'checkin') setUnreadCheckin(false);
+                  switchToTab(id);
                 }}
                 className={`relative flex flex-col items-center justify-center gap-0.5 transition-colors ${
                   active ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
                 }`}
               >
-                <div
-                  className={`relative inline-flex items-center justify-center ${
-                    isCenter
-                      ? `rounded-full px-3.5 py-0.5 transition-colors ${
-                          active ? 'bg-[var(--accent)]/14' : ''
-                        }`
-                      : ''
-                  }`}
-                >
-                  <Icon className="h-[20px] w-[20px]" weight={active ? 'fill' : 'regular'} />
+                <div className="relative flex h-7 w-12 items-center justify-center">
+                  {active && (
+                    <motion.span
+                      layoutId="flutter-nav-pill"
+                      transition={{ type: 'spring', stiffness: 480, damping: 34 }}
+                      className="absolute inset-0 rounded-full bg-[var(--accent)]/16"
+                    />
+                  )}
+                  <Icon className="relative z-10 h-[20px] w-[20px]" weight={active ? 'fill' : 'regular'} />
                   {showDot && (
-                    <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-[var(--accent)]" />
+                    <span className="absolute top-0.5 right-2.5 z-10 h-2 w-2 rounded-full bg-[var(--accent)]" />
                   )}
                 </div>
                 <span className="text-[10.5px] font-medium tracking-wide">{label}</span>
-              </button>
+              </motion.button>
             );
           })}
         </div>

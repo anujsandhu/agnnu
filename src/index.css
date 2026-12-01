@@ -79,3 +79,8 @@
   font-family: "SF Mono", Menlo, Monaco, monospace;
   font-variant-numeric: tabular-nums;
 }
+
+.overflow-y-auto {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
