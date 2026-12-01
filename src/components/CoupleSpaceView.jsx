@@ -864,7 +864,7 @@ export default function CoupleSpaceView({
                         wp.isDark || wp.imageUrl ? 'text-white/95 drop-shadow-sm' : 'text-[#2b141b]/85'
                       }`}
                     >
-                      {wp.name.split(' ')[0]}
+                      {wp.name}
                     </span>
                   </button>
                 );

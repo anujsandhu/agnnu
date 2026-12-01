@@ -1088,7 +1088,7 @@ export default function App() {
         style={
           bgImageUrl
             ? {
-                backgroundImage: `url(${bgImageUrl})`,
+                backgroundImage: `url("${bgImageUrl}")`,
                 backgroundSize: 'cover',
                 backgroundPosition: 'center'
               }

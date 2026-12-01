@@ -52,6 +52,76 @@ export const BUILT_IN_WALLPAPERS = [
     preview: 'url(/9FA1FFF1-75A8-406F-BD5C-2A57695A122A_1_105_c.jpeg) 66% 42%/cover no-repeat'
   },
   {
+    id: 'unsplash-starry-peaks',
+    name: 'Starry Peaks',
+    category: 'Unsplash',
+    isDark: true,
+    imageUrl: 'https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1600&q=85',
+    background: '#080c17',
+    preview:
+      'url("https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=400&q=75") center/cover no-repeat'
+  },
+  {
+    id: 'unsplash-aurora',
+    name: 'Aurora',
+    category: 'Unsplash',
+    isDark: true,
+    imageUrl: 'https://images.unsplash.com/photo-1491466424936-e304919aada7?auto=format&fit=crop&w=1600&q=85',
+    background: '#061214',
+    preview:
+      'url("https://images.unsplash.com/photo-1491466424936-e304919aada7?auto=format&fit=crop&w=400&q=75") center/cover no-repeat'
+  },
+  {
+    id: 'unsplash-moonlit',
+    name: 'Moonlit',
+    category: 'Unsplash',
+    isDark: true,
+    imageUrl: 'https://images.unsplash.com/photo-1514897575457-c4db467cf78e?auto=format&fit=crop&w=1600&q=85',
+    background: '#090914',
+    preview:
+      'url("https://images.unsplash.com/photo-1514897575457-c4db467cf78e?auto=format&fit=crop&w=400&q=75") center/cover no-repeat'
+  },
+  {
+    id: 'unsplash-dark-rose',
+    name: 'Dark Rose',
+    category: 'Unsplash',
+    isDark: true,
+    imageUrl: 'https://images.unsplash.com/photo-1503135935062-b7d1f5a0690f?auto=format&fit=crop&w=1600&q=85',
+    background: '#160409',
+    preview:
+      'url("https://images.unsplash.com/photo-1503135935062-b7d1f5a0690f?auto=format&fit=crop&w=400&q=75") center/cover no-repeat'
+  },
+  {
+    id: 'unsplash-sakura',
+    name: 'Sakura',
+    category: 'Unsplash',
+    isDark: false,
+    imageUrl: 'https://images.unsplash.com/photo-1522383225653-ed111181a951?auto=format&fit=crop&w=1600&q=85',
+    background: '#2b131c',
+    preview:
+      'url("https://images.unsplash.com/photo-1522383225653-ed111181a951?auto=format&fit=crop&w=400&q=75") center/cover no-repeat'
+  },
+  {
+    id: 'unsplash-pastel-sky',
+    name: 'Pastel Sky',
+    category: 'Unsplash',
+    isDark: false,
+    imageUrl: 'https://images.unsplash.com/photo-1503455637927-730bce8583c0?auto=format&fit=crop&w=1600&q=85',
+    background: '#291722',
+    preview:
+      'url("https://images.unsplash.com/photo-1503455637927-730bce8583c0?auto=format&fit=crop&w=400&q=75") center/cover no-repeat'
+  },
+  {
+    id: 'unsplash-rain-bokeh',
+    name: 'Rain Bokeh',
+    category: 'Unsplash',
+    isDark: true,
+    imageUrl: 'https://images.unsplash.com/photo-1499184949561-704bad5f6cd6?auto=format&fit=crop&w=1600&q=85',
+    background: '#0b0a10',
+    preview:
+      'url("https://images.unsplash.com/photo-1499184949561-704bad5f6cd6?auto=format&fit=crop&w=400&q=75") center/cover no-repeat'
+  },
+  {
     id: 'velvet-crimson',
     name: 'Velvet',
     category: 'Dark Romance',
