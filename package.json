@@ -10,10 +10,12 @@
     "preview": "vite preview --host --port 4173",
     "start": "vite preview --host --port 4173",
     "cap:sync": "npm run build && npx cap sync android",
-    "cap:open": "npx cap open android"
+    "cap:open": "npx cap open android",
+    "android:apk": "npm run cap:sync && cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home ./gradlew assembleDebug"
   },
   "dependencies": {
     "@capacitor/core": "^9.0.0",
+    "@capacitor/local-notifications": "^9.0.0",
     "canvas-confetti": "^1.9.4",
     "firebase": "^13.4.0",
     "framer-motion": "^12.38.0",

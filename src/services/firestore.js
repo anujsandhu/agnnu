@@ -41,6 +41,7 @@ const PORTRAITS_COL = 'portraits';
 const MESSAGES_COL = 'messages';
 const BUCKET_COL = 'bucketList';
 const NOTES_COL = 'loveNotes';
+const OCCASIONS_COL = 'specialDates';
 const LOCK_DOC_PATH = ['appSettings', 'lock'];
 const COUPLE_DOC_PATH = ['appSettings', 'coupleLive'];
 
@@ -49,6 +50,7 @@ const LOCAL_KEYS = {
   messages: 'anvesha_chat_messages_v1',
   bucket: 'anvesha_bucket_list_v1',
   notes: 'anvesha_love_notes_v1',
+  occasions: 'anvesha_special_dates_v1',
   couple: 'anvesha_couple_state_v1'
 };
 
@@ -206,12 +208,17 @@ export async function deleteChatMessage(id) {
   await deleteDoc(doc(db, MESSAGES_COL, id));
 }
 
-// ---------- Couple Mood & Live Touch Pings ----------
+// ---------- Couple Mood, Live Touch Pings, Live Locations & Daily Answers ----------
 const DEFAULT_COUPLE_STATE = {
   moods: {
-    anuj: 'Missing you',
-    anvesha: 'Happy'
+    anuj: 'Missing you 🤍',
+    anvesha: 'Happy 😊'
   },
+  locations: {
+    anuj: null,
+    anvesha: null
+  },
+  dailyAnswers: {},
   lastPing: null
 };
 
@@ -239,6 +246,42 @@ export async function updatePartnerMood(who, mood) {
     return;
   }
   await setDoc(doc(db, ...COUPLE_DOC_PATH), { moods: { [who]: mood } }, { merge: true });
+}
+
+export async function updatePartnerLocation(who, locationPayload) {
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    writeLocal(LOCAL_KEYS.couple, {
+      ...cur,
+      locations: { ...(cur.locations || {}), [who]: locationPayload }
+    });
+    return;
+  }
+  await setDoc(doc(db, ...COUPLE_DOC_PATH), { locations: { [who]: locationPayload } }, { merge: true });
+}
+
+export async function saveDailyAnswer(dayKey, who, answer) {
+  const clean = answer.trim();
+  if (!clean) return;
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    const prevDay = cur.dailyAnswers?.[dayKey] || {};
+    writeLocal(LOCAL_KEYS.couple, {
+      ...cur,
+      dailyAnswers: {
+        ...(cur.dailyAnswers || {}),
+        [dayKey]: { ...prevDay, [who]: clean }
+      }
+    });
+    return;
+  }
+  await setDoc(
+    doc(db, ...COUPLE_DOC_PATH),
+    { dailyAnswers: { [dayKey]: { [who]: clean } } },
+    { merge: true }
+  );
 }
 
 export async function sendCouplePing(from, kind) {
@@ -370,4 +413,46 @@ export async function deleteLoveNote(id) {
     return;
   }
   await deleteDoc(doc(db, NOTES_COL, id));
+}
+
+// ---------- Custom Special Occasions ----------
+export function subscribeSpecialDates(cb) {
+  const db = getDb();
+  if (!db) return subscribeLocal(LOCAL_KEYS.occasions, [], cb);
+
+  const q = query(collection(db, OCCASIONS_COL), orderBy('createdAt', 'asc'));
+  return onSnapshot(
+    q,
+    (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+    () => cb(readLocal(LOCAL_KEYS.occasions, []))
+  );
+}
+
+export async function addSpecialDate({ title, month, day, emoji = '💝' }) {
+  const item = {
+    id: `occ-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    title: title.trim(),
+    month: Number(month),
+    day: Number(day),
+    emoji,
+    createdAt: Date.now()
+  };
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.occasions, []);
+    writeLocal(LOCAL_KEYS.occasions, [...cur, item]);
+    return item;
+  }
+  await setDoc(doc(db, OCCASIONS_COL, item.id), item);
+  return item;
+}
+
+export async function deleteSpecialDate(id) {
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.occasions, []).filter((x) => x.id !== id);
+    writeLocal(LOCAL_KEYS.occasions, cur);
+    return;
+  }
+  await deleteDoc(doc(db, OCCASIONS_COL, id));
 }

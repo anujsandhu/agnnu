@@ -23,9 +23,19 @@ import {
   isFirebaseConfigured,
   saveFirestorePortrait,
   subscribeCoupleState,
-  subscribeMessages
+  subscribeMessages,
+  subscribeSpecialDates,
+  updatePartnerLocation
 } from './services/firestore.js';
 import { hasStoredPin, setLocalPinHash } from './utils/appLock.js';
+import { formatDistanceLabel, getUpcomingOccasions, haversineDistanceKm } from './utils/istTime.js';
+import {
+  getNotificationsPref,
+  requestNotificationAccess,
+  setNotificationsPref,
+  showInstantNotification,
+  syncScheduledReminders
+} from './utils/notifications.js';
 
 const MOTIONS = [
   { id: 'breathe', label: 'Breathe' },
@@ -79,7 +89,11 @@ export default function App() {
       return 'anuj';
     }
   });
-  const [coupleState, setCoupleState] = useState({ moods: {}, lastPing: null });
+  const [coupleState, setCoupleState] = useState({ moods: {}, locations: {}, dailyAnswers: {}, lastPing: null });
+  const [specialDates, setSpecialDates] = useState([]);
+  const [sharingLocation, setSharingLocation] = useState(false);
+  const [locationError, setLocationError] = useState('');
+  const [notifEnabled, setNotifEnabled] = useState(() => getNotificationsPref());
   const [pingToast, setPingToast] = useState(null);
   const [unreadChat, setUnreadChat] = useState(false);
 
@@ -144,7 +158,7 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisChange);
   }, []);
 
-  // Subscribe to live couple state (moods + touch pings) and chat unread badge
+  // Subscribe to live couple state, special dates, and chat messages (+ push notifications)
   useEffect(() => {
     const unsubCouple = subscribeCoupleState((next) => {
       setCoupleState(next);
@@ -155,23 +169,73 @@ export default function App() {
         if (!firstLoad && Date.now() - lp.at < 30000) {
           setPingToast(lp);
           haptic(15);
+          if (lp.from !== me) {
+            const senderName = lp.from === 'anuj' ? 'Anuj' : 'Anvesha';
+            showInstantNotification(`${senderName} sent love`, lp.kind);
+          }
           setTimeout(() => setPingToast(null), 4000);
         }
       }
     });
 
     const unsubMsgs = subscribeMessages((list) => {
-      if (lastMsgCountRef.current > 0 && list.length > lastMsgCountRef.current && activeTab !== 'chat') {
-        setUnreadChat(true);
+      if (lastMsgCountRef.current > 0 && list.length > lastMsgCountRef.current) {
+        const newest = list[list.length - 1];
+        if (activeTab !== 'chat') setUnreadChat(true);
+        if (newest && newest.sender !== me) {
+          const senderName = newest.sender === 'anuj' ? 'Anuj' : 'Anvesha';
+          showInstantNotification(`New message from ${senderName}`, newest.text || 'Sent a photo 📸');
+        }
       }
       lastMsgCountRef.current = list.length;
+    });
+
+    const unsubDates = subscribeSpecialDates((dates) => {
+      setSpecialDates(dates);
     });
 
     return () => {
       unsubCouple?.();
       unsubMsgs?.();
+      unsubDates?.();
     };
-  }, [activeTab]);
+  }, [activeTab, me]);
+
+  // Live GPS location watcher when user toggles Share GPS on
+  useEffect(() => {
+    if (!sharingLocation) return undefined;
+    if (!navigator.geolocation) {
+      setLocationError('GPS is not supported on this device');
+      setSharingLocation(false);
+      return undefined;
+    }
+
+    setLocationError('');
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        setLocationError('');
+        updatePartnerLocation(me, {
+          lat: Number(pos.coords.latitude.toFixed(5)),
+          lng: Number(pos.coords.longitude.toFixed(5)),
+          updatedAt: Date.now()
+        }).catch(() => {});
+      },
+      (err) => {
+        setLocationError(err?.message || 'Location permission denied');
+        setSharingLocation(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 15000, timeout: 15000 }
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [sharingLocation, me]);
+
+  // Keep native scheduled daily Morning/Night & Special Occasion alarms synced
+  useEffect(() => {
+    if (!notifEnabled) return;
+    const occasions = getUpcomingOccasions(specialDates);
+    syncScheduledReminders(occasions);
+  }, [notifEnabled, specialDates]);
 
   // Load built-in + Firestore + IndexedDB cached custom portraits
   useEffect(() => {
@@ -274,10 +338,42 @@ export default function App() {
   }, [portraits.length]);
 
   const activePortrait = portraits[currentIndex];
-  const milestone = istStatus.milestone;
-  const showMilestoneBanner = Boolean(milestone && dismissedMilestoneKey !== milestone.key);
   const partnerKey = me === 'anuj' ? 'anvesha' : 'anuj';
   const partnerMood = coupleState?.moods?.[partnerKey] || '';
+  const todayOccasion = getUpcomingOccasions(specialDates).find((o) => o.isToday);
+  const milestone = istStatus.milestone || (todayOccasion ? {
+    key: todayOccasion.id,
+    title: `${todayOccasion.emoji} ${todayOccasion.title}`,
+    line: todayOccasion.line
+  } : null);
+  const showMilestoneBanner = Boolean(milestone && dismissedMilestoneKey !== milestone.key);
+
+  const myLoc = coupleState?.locations?.[me];
+  const partnerLoc = coupleState?.locations?.[partnerKey];
+  const liveDistanceText = (myLoc?.lat && partnerLoc?.lat)
+    ? formatDistanceLabel(haversineDistanceKm(myLoc.lat, myLoc.lng, partnerLoc.lat, partnerLoc.lng))
+    : null;
+
+  const handleToggleLocation = () => {
+    haptic(8);
+    setLocationError('');
+    setSharingLocation((v) => !v);
+  };
+
+  const handleToggleNotif = async () => {
+    haptic(8);
+    if (notifEnabled) {
+      setNotificationsPref(false);
+      setNotifEnabled(false);
+      return;
+    }
+    const granted = await requestNotificationAccess();
+    setNotifEnabled(granted);
+    if (granted) {
+      await syncScheduledReminders(getUpcomingOccasions(specialDates));
+      await showInstantNotification('Alerts Enabled ❤️', 'Morning, night, chat, and special day alerts are ready');
+    }
+  };
 
   const triggerLock = () => {
     haptic(8);
@@ -498,7 +594,7 @@ export default function App() {
                         : 'border-white/15 bg-white/10 text-white/90'
                     }`}
                   >
-                    {istStatus.dayLabel}
+                    {liveDistanceText ? `${istStatus.dayLabel} · ${liveDistanceText}` : istStatus.dayLabel}
                   </motion.button>
 
                   <AnimatePresence>
@@ -741,13 +837,19 @@ export default function App() {
         />
       )}
 
-      {/* Tab 3: Couple Space (Pings, Moods, Bucket List, Love Notes) */}
+      {/* Tab 3: Couple Space (Live Location, Morning/Night, Occasions, Quick Msgs, Bucket List, Notes) */}
       {activeTab === 'couple' && (
         <CoupleSpaceView
           me={me}
           onSwitchMe={toggleMe}
           coupleState={coupleState}
+          specialDates={specialDates}
           istStatus={istStatus}
+          sharingLocation={sharingLocation}
+          locationError={locationError}
+          onToggleLocation={handleToggleLocation}
+          notifEnabled={notifEnabled}
+          onToggleNotif={handleToggleNotif}
           onLock={triggerLock}
           haptic={haptic}
         />

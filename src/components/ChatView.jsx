@@ -11,7 +11,15 @@ import {
 import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
 import { compressImageForCache } from '../utils/imageCache.js';
 
-const QUICK_PHRASES = ['Missing you 🤍', 'Kiss ❤️', 'Hug 🫂', 'Love youu ✨'];
+const QUICK_PHRASES = [
+  'Good morning ☀️',
+  'Missing you 🤍',
+  'Ate yet? 🍽️',
+  'Call me 📞',
+  'Kiss ❤️',
+  'Hug 🫂',
+  'Good night 🌙'
+];
 
 const formatIstClock = (ts) => {
   try {
