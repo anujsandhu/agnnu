@@ -1248,10 +1248,10 @@ export default function App() {
             initial={{ opacity: 0, y: -14, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.95 }}
-            className="pointer-events-none fixed left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-3.5 py-1.5 text-[11.5px] font-semibold text-[var(--text-primary)] shadow-lg"
-            style={{ top: 'calc(env(safe-area-inset-top, 10px) + 52px)' }}
+            className="pointer-events-none fixed left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] px-4 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] shadow-[var(--shadow-strong)]"
+            style={{ top: 'calc(env(safe-area-inset-top, 10px) + 56px)' }}
           >
-            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500 ring-4 ring-emerald-500/20" />
             <span>
               {coupleState?.profiles?.[partnerTyping.who]?.displayName ||
                 (partnerTyping.who === 'anuj' ? 'Anuj' : 'Anvesha')}{' '}
@@ -1268,8 +1268,8 @@ export default function App() {
             initial={{ opacity: 0, y: -16, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -12, scale: 0.95 }}
-            className="pointer-events-none fixed left-1/2 z-40 -translate-x-1/2 rounded-full bg-white px-4 py-1.5 text-[12px] font-semibold text-[#0b0b0e] shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
-            style={{ top: 'calc(env(safe-area-inset-top, 10px) + 52px)' }}
+            className="pointer-events-none fixed left-1/2 z-40 -translate-x-1/2 rounded-full bg-[var(--accent)] px-4.5 py-2 text-[12.5px] font-semibold text-[var(--accent-ink)] shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
+            style={{ top: 'calc(env(safe-area-inset-top, 10px) + 56px)' }}
           >
             {pingToast.from === 'anuj' ? 'Anuj' : 'Anvesha'} sent {pingToast.kind}
           </motion.div>
@@ -1702,11 +1702,11 @@ export default function App() {
             haptic(8);
             switchToTab('checkin');
           }}
-          className="fixed left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--accent)] px-4 py-1.5 text-[11.5px] font-semibold text-[var(--accent-ink)] shadow-lg active:scale-95 bottom-[calc(env(safe-area-inset-bottom,0px)+68px)] md:bottom-[90px]"
+          className="fixed left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-[var(--accent)] px-4 py-2 text-[12px] font-semibold text-[var(--accent-ink)] shadow-[0_10px_28px_rgba(0,0,0,0.35)] active:scale-95 bottom-[calc(env(safe-area-inset-bottom,0px)+76px)] md:bottom-[96px]"
         >
           <WarningCircle className="h-4 w-4 shrink-0" weight="fill" />
           <span className="whitespace-nowrap">
-            {currentSlot === 'morning' ? 'Morning photo required · Tap to click' : 'Evening photo required · Tap to click'}
+            {currentSlot === 'morning' ? 'Morning photo required · Tap' : 'Evening photo required · Tap'}
           </span>
         </button>
       )}
@@ -1803,7 +1803,7 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Flutter-Like Bottom Dock with Gliding Pill & Pull-Up Quick Tray */}
+      {/* Solid Flagship Bottom Dock with Gliding Pill & Pull-Up Quick Tray */}
       <nav
         aria-label="Primary navigation"
         onTouchStart={(e) => {
@@ -1817,7 +1817,7 @@ export default function App() {
             setQuickTrayOpen(true);
           }
         }}
-        className="fixed inset-x-0 bottom-0 z-20 flex flex-col items-center border-t border-[var(--border-subtle)] bg-[var(--surface-nav)] backdrop-blur-lg transition-all duration-300 md:inset-x-auto md:bottom-4 md:left-1/2 md:w-[440px] md:-translate-x-1/2 md:rounded-2xl md:border md:shadow-2xl"
+        className="fixed inset-x-0 bottom-0 z-20 flex flex-col items-center border-t border-[var(--border-strong)] bg-[var(--surface-nav)] shadow-[0_-8px_28px_rgba(0,0,0,0.22)] transition-all duration-300 md:inset-x-auto md:bottom-4 md:left-1/2 md:w-[440px] md:-translate-x-1/2 md:rounded-3xl md:border md:shadow-[var(--shadow-strong)]"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
         <button
@@ -1827,11 +1827,11 @@ export default function App() {
             setQuickTrayOpen((v) => !v);
           }}
           aria-label="Open quick action tray"
-          className="flex h-3.5 w-full items-center justify-center pt-1"
+          className="flex h-4 w-full items-center justify-center pt-1.5"
         >
-          <span className="h-1 w-9 rounded-full bg-[var(--text-muted)]/35 transition-colors hover:bg-[var(--accent)]" />
+          <span className="h-1 w-10 rounded-full bg-[var(--text-muted)]/35 transition-colors hover:bg-[var(--accent)]" />
         </button>
-        <div className="grid h-[54px] w-full max-w-[460px] grid-cols-3">
+        <div className="grid h-[58px] w-full max-w-[460px] grid-cols-3 px-2">
           {TABS.map(({ id, label, Icon }) => {
             const active = activeTab === id;
             const showDot = id === 'checkin' && (unreadCheckin || myCurrentSlotMissing);
@@ -1848,20 +1848,22 @@ export default function App() {
                   active ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
                 }`}
               >
-                <div className="relative flex h-7 w-12 items-center justify-center">
+                <div className="relative flex h-8 w-14 items-center justify-center">
                   {active && (
                     <motion.span
                       layoutId="flutter-nav-pill"
                       transition={{ type: 'spring', stiffness: 480, damping: 34 }}
-                      className="absolute inset-0 rounded-full bg-[var(--accent)]/16"
+                      className="absolute inset-0 rounded-full border border-[var(--accent)]/25 bg-[var(--accent)]/16"
                     />
                   )}
-                  <Icon className="relative z-10 h-[20px] w-[20px]" weight={active ? 'fill' : 'regular'} />
+                  <Icon className="relative z-10 h-[21px] w-[21px]" weight={active ? 'fill' : 'regular'} />
                   {showDot && (
-                    <span className="absolute top-0.5 right-2.5 z-10 h-2 w-2 rounded-full bg-[var(--accent)]" />
+                    <span className="absolute top-0.5 right-3 z-10 h-2.5 w-2.5 rounded-full bg-[var(--accent)] ring-2 ring-[var(--surface-nav)]" />
                   )}
                 </div>
-                <span className="text-[10.5px] font-medium tracking-wide">{label}</span>
+                <span className={`text-[11px] tracking-wide ${active ? 'font-semibold' : 'font-medium'}`}>
+                  {label}
+                </span>
               </motion.button>
             );
           })}

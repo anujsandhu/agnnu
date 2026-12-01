@@ -208,20 +208,20 @@ export default function ProfileSettingsView({
             transition={{ type: 'spring', stiffness: 400, damping: 36, mass: 0.85 }}
             onClick={(e) => e.stopPropagation()}
             aria-label="Profile & System Settings"
-            className="flex h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] text-[var(--text-primary)] shadow-2xl md:h-auto md:max-h-[88dvh] md:rounded-3xl"
+            className="flex h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[28px] border border-[var(--border-strong)] bg-[var(--surface-card-strong)] text-[var(--text-primary)] shadow-[var(--shadow-strong)] md:h-auto md:max-h-[88dvh] md:rounded-[28px]"
           >
             {/* Header */}
-            <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 pt-3 pb-3">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4.5 pt-3.5 pb-3">
               <div className="min-w-0">
-                <h2 className="font-editorial m-0 text-[20px] font-medium italic text-[var(--text-primary)]">
+                <h2 className="font-editorial m-0 text-[21px] font-medium italic text-[var(--text-primary)]">
                   Profile &amp; Settings
                 </h2>
-                <p className="m-0 text-[11px] text-[var(--text-muted)]">
+                <p className="m-0 text-[11.5px] text-[var(--text-muted)]">
                   Saved on {myDisplayName}&apos;s device · @{myProfile.username}
                 </p>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -229,7 +229,7 @@ export default function ProfileSettingsView({
                     onClose();
                     onSwitchIdentity?.();
                   }}
-                  className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 text-[11px] font-medium text-[var(--text-primary)] active:scale-95"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 text-[11.5px] font-semibold text-[var(--text-primary)] active:scale-95"
                 >
                   <UserSwitch className="h-3.5 w-3.5 text-[var(--accent)]" />
                   <span>Switch</span>
@@ -238,17 +238,17 @@ export default function ProfileSettingsView({
                   type="button"
                   onClick={onClose}
                   aria-label="Close profile and settings"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-muted)] active:scale-95"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-muted)] active:scale-95"
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-4.5 w-4.5" />
                 </button>
               </div>
             </div>
 
             {/* Scrollable Settings Body */}
-            <div className="flex-1 space-y-3.5 overflow-y-auto px-4 py-4 pb-[calc(env(safe-area-inset-bottom,12px)+16px)]">
+            <div className="flex-1 space-y-4 overflow-y-auto px-4.5 py-4 pb-[calc(env(safe-area-inset-bottom,12px)+18px)]">
               {/* Profile Photo, Name & @username */}
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+              <div className="app-card p-4.5">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <h3 className="m-0 text-[13.5px] font-semibold">Profile &amp; @username</h3>
                   {profileMsg && <span className="text-[11px] font-medium text-[var(--accent)]">{profileMsg}</span>}
@@ -374,8 +374,8 @@ export default function ProfileSettingsView({
               </div>
 
               {/* System Settings */}
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
-                <h3 className="m-0 mb-3 text-[13.5px] font-semibold">System settings</h3>
+              <div className="app-card p-4.5">
+                <h3 className="m-0 mb-3 text-[14.5px] font-semibold">System settings</h3>
 
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
@@ -458,9 +458,9 @@ export default function ProfileSettingsView({
               </div>
 
               {/* Per-Device Appearance & Wallpapers */}
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+              <div className="app-card p-4.5">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <h3 className="m-0 text-[13.5px] font-semibold">Theme &amp; wallpaper</h3>
+                  <h3 className="m-0 text-[14.5px] font-semibold">Theme &amp; wallpaper</h3>
                   {appearanceMsg && <span className="text-[11px] font-medium text-[var(--accent)]">{appearanceMsg}</span>}
                 </div>
 

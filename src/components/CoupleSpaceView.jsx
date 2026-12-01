@@ -3,13 +3,19 @@ import { motion } from 'framer-motion';
 import {
   Alarm,
   ArrowSquareOut,
+  CalendarHeart,
+  ChatCircleDots,
   Check,
   Eye,
   EyeSlash,
   Heart,
+  ListChecks,
+  LockKey,
   MapPin,
+  NotePencil,
   PaperPlaneTilt,
   Plus,
+  Sparkle,
   SpeakerHigh,
   Trash,
   Vibrate
@@ -63,6 +69,22 @@ const ALARM_MODES = ALARM_MODE_META.map((item) => ({
   ...item,
   Icon: ALARM_MODE_ICONS[item.id]
 }));
+
+function CardHeader({ Icon, title, right, iconWeight = 'duotone' }) {
+  return (
+    <div className="mb-3.5 flex items-center justify-between gap-2.5">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)]/14 text-[var(--accent)]">
+          <Icon className="h-4.5 w-4.5" weight={iconWeight} />
+        </span>
+        <h2 className="m-0 truncate text-[15px] font-semibold tracking-tight text-[var(--text-primary)]">
+          {title}
+        </h2>
+      </div>
+      {right ? <div className="shrink-0">{right}</div> : null}
+    </div>
+  );
+}
 
 function formatRelative(ts) {
   if (!ts) return '';
@@ -270,140 +292,198 @@ export default function CoupleSpaceView({
     setOccDate('');
   };
 
+  const partnerOnline =
+    Boolean(coupleState?.presence?.[partnerKey]?.online) &&
+    Date.now() - (coupleState?.presence?.[partnerKey]?.lastSeenAt || 0) < 90_000;
+
   return (
     <section
-      className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+58px)] md:pb-[84px]"
+      className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+74px)] md:pb-[92px]"
     >
-      {/* Clean Single-Row Top Bar */}
+      {/* Solid Flagship Top Bar */}
       <header
-        className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-2.5 backdrop-blur-xl"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 8px)' }}
+        className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 10px)' }}
       >
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between">
-          <div className="flex items-center gap-2">
-            <h1 className="font-editorial m-0 text-[20px] font-medium italic tracking-tight text-[var(--text-primary)]">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <h1 className="font-editorial m-0 truncate text-[22px] font-medium italic tracking-tight text-[var(--text-primary)]">
               Anuj &amp; Anvesha
             </h1>
             <span
               title={isCloudLive ? 'Live sync active' : 'Device preview'}
-              className={`h-2 w-2 rounded-full ${isCloudLive ? 'bg-emerald-500' : 'bg-[var(--accent)]/60'}`}
-            />
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--text-muted)]"
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${isCloudLive ? 'bg-emerald-500' : 'bg-[var(--accent)]'}`} />
+              <span>{isCloudLive ? 'Live' : 'Local'}</span>
+            </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                haptic?.(6);
-                onOpenSettings?.();
-              }}
-              aria-label="Open profile and settings"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] py-1 pr-2.5 pl-1 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95"
-            >
-              <AvatarChip
-                src={myProfile.avatarUrl}
-                name={myDisplayName}
-                size="h-5 w-5"
-                textSize="text-[9.5px]"
-                isPartner={me === 'anvesha'}
-              />
-              <span>{myDisplayName}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              haptic?.(6);
+              onOpenSettings?.();
+            }}
+            aria-label="Open profile and settings"
+            className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] py-1 pr-3 pl-1.5 text-[12px] font-semibold text-[var(--text-primary)] shadow-sm active:scale-95"
+          >
+            <AvatarChip
+              src={myProfile.avatarUrl}
+              name={myDisplayName}
+              size="h-6 w-6"
+              textSize="text-[10px]"
+              isPartner={me === 'anvesha'}
+            />
+            <span>{myDisplayName}</span>
+          </button>
         </div>
       </header>
 
       {/* Scrollable Couple Moments */}
       <div
-        className="flex-1 overflow-y-auto px-3.5 py-3.5 md:px-6 md:py-5"
+        className="flex-1 overflow-y-auto px-3.5 py-4 md:px-6 md:py-5"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
-        <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-3.5 md:grid-cols-2 md:items-start md:gap-4 lg:grid-cols-3">
-          {/* Greeting + Live Distance Status */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-4 shadow-[0_8px_28px_rgba(0,0,0,0.08)]">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="font-editorial m-0 text-[19px] font-medium italic text-[var(--text-primary)]">
-                  {istStatus.greeting.title}, {myDisplayName}
-                </h2>
-                <p className="m-0 mt-0.5 text-[12px] text-[var(--text-muted)]">
-                  {partnerTyping ? (
-                    <span className="font-medium text-emerald-500">
-                      {partnerName} · {getTypingContextLabel(partnerTypingEntry?.target)}
-                    </span>
-                  ) : coupleState?.presence?.[partnerKey]?.online &&
-                    Date.now() - (coupleState?.presence?.[partnerKey]?.lastSeenAt || 0) < 90_000 ? (
-                    `${partnerName} is online now · ${coupleState.presence[partnerKey].platform || 'Device'}`
-                  ) : (
-                    istStatus.greeting.subtitle
-                  )}
-                </p>
+        <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-4 md:grid-cols-2 md:items-start lg:grid-cols-3">
+          {/* Flagship Hero Card: Duo Presence, Moods & Live Distance */}
+          <div className="app-card-strong p-4.5 md:col-span-2 md:p-5 lg:col-span-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3.5">
+                {/* Interlocked Couple Avatars */}
+                <div className="relative flex shrink-0 items-center">
+                  <AvatarChip
+                    src={myProfile.avatarUrl}
+                    name={myDisplayName}
+                    size="h-12 w-12"
+                    textSize="text-[15px]"
+                    isPartner={me === 'anvesha'}
+                  />
+                  <div className="relative -ml-3.5">
+                    <AvatarChip
+                      src={partnerProfile.avatarUrl}
+                      name={partnerName}
+                      size="h-12 w-12"
+                      textSize="text-[15px]"
+                      isPartner={partnerKey === 'anvesha'}
+                    />
+                    {partnerOnline && (
+                      <span className="absolute right-0 bottom-0 h-3.5 w-3.5 rounded-full bg-emerald-500 ring-2 ring-[var(--surface-card-strong)]" />
+                    )}
+                  </div>
+                </div>
+
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-editorial m-0 text-[20px] font-medium italic text-[var(--text-primary)]">
+                      {istStatus.greeting.title}, {myDisplayName}
+                    </h2>
+                    {istStatus?.dayLabel && (
+                      <span className="font-mono-num rounded-full border border-[var(--accent)]/30 bg-[var(--accent)]/14 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
+                        {istStatus.dayLabel}
+                      </span>
+                    )}
+                  </div>
+                  <p className="m-0 mt-0.5 text-[12.5px] text-[var(--text-muted)]">
+                    {partnerTyping ? (
+                      <span className="font-semibold text-emerald-500">
+                        {partnerName} · {getTypingContextLabel(partnerTypingEntry?.target)}
+                      </span>
+                    ) : partnerOnline ? (
+                      `${partnerName} is online now · ${coupleState.presence[partnerKey].platform || 'Device'}`
+                    ) : (
+                      istStatus.greeting.subtitle
+                    )}
+                  </p>
+                </div>
               </div>
+
               {sentBadge && (
-                <span className="shrink-0 rounded-full bg-[var(--accent)]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
+                <span className="shrink-0 rounded-full bg-[var(--accent)] px-3 py-1 text-[11.5px] font-semibold text-[var(--accent-ink)]">
                   {sentBadge}
                 </span>
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => handleQuickMessage(istStatus.greeting.title, istStatus.greeting.quickMsg)}
-              className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] text-[12.5px] font-semibold text-[var(--accent-ink)] active:scale-[0.985]"
-            >
-              <PaperPlaneTilt className="h-4 w-4" weight="fill" />
-              <span>{istStatus.greeting.buttonLabel || istStatus.greeting.title}</span>
-            </button>
+            <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-[1.15fr_1fr_auto] md:items-center">
+              {/* Distance & Location Well */}
+              <div className="app-well flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)]/16 text-[var(--accent)]">
+                    <MapPin className="h-4.5 w-4.5" weight="duotone" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                      {distanceLabel || (sharingLocation ? 'Waiting for location…' : 'Distance off')}
+                    </div>
+                    <div className="truncate text-[11px] text-[var(--text-muted)]">
+                      {partnerLoc?.updatedAt
+                        ? `${partnerName} · ${formatRelative(partnerLoc.updatedAt)}`
+                        : `${partnerName} hasn't shared yet`}
+                    </div>
+                  </div>
+                </div>
 
-            <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
-              <div className="flex items-center gap-2.5">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent)]/14 text-[var(--accent)]">
-                  <MapPin className="h-4 w-4" weight="duotone" />
-                </span>
-                <div>
-                  <div className="text-[12.5px] font-semibold text-[var(--text-primary)]">
-                    {distanceLabel || (sharingLocation ? 'Waiting for location…' : 'Distance off')}
-                  </div>
-                  <div className="text-[11px] text-[var(--text-muted)]">
-                    {partnerLoc?.updatedAt
-                      ? `${partnerName} · ${formatRelative(partnerLoc.updatedAt)}`
-                      : `${partnerName} hasn't shared yet`}
-                  </div>
+                {partnerLoc?.lat && partnerLoc?.lng ? (
+                  <a
+                    href={`https://maps.google.com/?q=${partnerLoc.lat},${partnerLoc.lng}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[11.5px] font-semibold text-[var(--accent)]"
+                  >
+                    <span>Maps</span>
+                    <ArrowSquareOut className="h-3.5 w-3.5" />
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptic?.(6);
+                      onOpenSettings?.();
+                    }}
+                    className="inline-flex h-8 shrink-0 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[11.5px] font-semibold text-[var(--accent)]"
+                  >
+                    Enable
+                  </button>
+                )}
+              </div>
+
+              {/* Dual Mood Status Pill */}
+              <div className="app-well flex items-center justify-between gap-2 px-3.5 py-2.5">
+                <div className="min-w-0">
+                  <div className="text-[10.5px] font-medium text-[var(--text-muted)]">{partnerName}&apos;s mood</div>
+                  <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">{partnerMood}</div>
+                </div>
+                <div className="h-6 w-px bg-[var(--border-subtle)]" />
+                <div className="min-w-0 text-right">
+                  <div className="text-[10.5px] font-medium text-[var(--text-muted)]">Your mood</div>
+                  <div className="truncate text-[13px] font-semibold text-[var(--accent)]">{myMood}</div>
                 </div>
               </div>
 
-              {partnerLoc?.lat && partnerLoc?.lng ? (
-                <a
-                  href={`https://maps.google.com/?q=${partnerLoc.lat},${partnerLoc.lng}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent)] underline underline-offset-2"
-                >
-                  <span>Maps</span>
-                  <ArrowSquareOut className="h-3 w-3" />
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptic?.(6);
-                    onOpenSettings?.();
-                  }}
-                  className="text-[11px] font-medium text-[var(--accent)] underline underline-offset-2"
-                >
-                  Settings
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => handleQuickMessage(istStatus.greeting.title, istStatus.greeting.quickMsg)}
+                className="flex h-11 items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-5 text-[13px] font-semibold text-[var(--accent-ink)] shadow-md active:scale-[0.985]"
+              >
+                <PaperPlaneTilt className="h-4.5 w-4.5" weight="fill" />
+                <span>{istStatus.greeting.buttonLabel || istStatus.greeting.title}</span>
+              </button>
             </div>
           </div>
 
           {/* Secret Sealed Whisper */}
           <div
-            className="rounded-2xl border border-[var(--border-subtle)] p-4"
+            className="rounded-[24px] border border-[var(--border-strong)] p-4.5 shadow-[var(--shadow-card)] md:p-5"
             style={{ background: 'var(--surface-whisper)', color: 'var(--text-whisper)' }}
           >
-            <div className="mb-2.5 flex items-center justify-between">
-              <h2 className="m-0 text-[14px] font-semibold">Secret whisper</h2>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-[var(--accent)]">
+                  <LockKey className="h-4.5 w-4.5" weight="duotone" />
+                </span>
+                <h2 className="m-0 text-[15px] font-semibold tracking-tight">Secret whisper</h2>
+              </div>
               {secretWhisper?.text && (
                 <button
                   type="button"
@@ -411,7 +491,7 @@ export default function CoupleSpaceView({
                     haptic?.(6);
                     setWhisperRevealed((v) => !v);
                   }}
-                  className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-0.5 text-[11px] font-medium"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-black/15 px-3 text-[11.5px] font-semibold"
                 >
                   {whisperRevealed ? <EyeSlash className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                   <span>{whisperRevealed ? 'Hide' : 'Unseal'}</span>
@@ -426,16 +506,16 @@ export default function CoupleSpaceView({
                   haptic?.(8);
                   setWhisperRevealed((v) => !v);
                 }}
-                className="mb-2.5 block w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-3 text-left"
+                className="mb-3 block w-full rounded-2xl border border-[var(--border-subtle)] bg-black/15 p-3.5 text-left"
               >
                 <p
-                  className={`font-editorial m-0 text-[14px] italic leading-relaxed transition-all duration-300 ${
+                  className={`font-editorial m-0 text-[15px] italic leading-relaxed transition-all duration-300 ${
                     whisperRevealed ? 'blur-none select-text' : 'blur-[5px] select-none'
                   }`}
                 >
                   “{secretWhisper.text}”
                 </p>
-                <div className="mt-1.5 flex items-center justify-between text-[10.5px] opacity-70">
+                <div className="mt-2 flex items-center justify-between text-[11px] opacity-75">
                   <span>
                     {whisperRevealed
                       ? `— ${secretWhisper.from === 'anuj' ? 'Anuj' : 'Anvesha'}`
@@ -445,7 +525,7 @@ export default function CoupleSpaceView({
                 </div>
               </button>
             ) : (
-              <p className="m-0 mb-2.5 text-[12px] italic opacity-70">
+              <p className="m-0 mb-3 text-[12.5px] italic opacity-75">
                 Write a private midnight whisper only you two can open.
               </p>
             )}
@@ -467,12 +547,12 @@ export default function CoupleSpaceView({
                 }}
                 onBlur={whisperTyping.stopTyping}
                 placeholder="Write a secret whisper…"
-                className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[12px] placeholder:opacity-55 focus:outline-none select-text"
+                className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-black/15 px-3.5 text-[13px] placeholder:opacity-55 focus:outline-none select-text"
               />
               <button
                 type="submit"
                 disabled={!whisperDraft.trim()}
-                className="h-9 shrink-0 rounded-xl bg-[var(--accent)] px-3.5 text-[12px] font-semibold text-[var(--accent-ink)] disabled:opacity-40"
+                className="h-10 shrink-0 rounded-xl bg-[var(--accent)] px-4 text-[12.5px] font-semibold text-[var(--accent-ink)] disabled:opacity-40"
               >
                 Seal
               </button>
@@ -480,26 +560,24 @@ export default function CoupleSpaceView({
           </div>
 
           {/* One-Click Couple Alarm / Buzzer */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Alarm className="h-4 w-4 text-[var(--accent)]" weight="duotone" />
-                <h2 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
-                  One-click alarm
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={handleTestAlarm}
-                className="text-[11px] font-medium text-[var(--accent)] underline underline-offset-2"
-              >
-                {alarmStatus || 'Test'}
-              </button>
-            </div>
+          <div className="app-card p-4.5 md:p-5">
+            <CardHeader
+              Icon={Alarm}
+              title="One-click alarm"
+              right={
+                <button
+                  type="button"
+                  onClick={handleTestAlarm}
+                  className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 py-1 text-[11.5px] font-semibold text-[var(--accent)]"
+                >
+                  {alarmStatus || 'Test sound'}
+                </button>
+              }
+            />
 
             {/* Mode Picker: Vibrate + Ring, Vibrate only, Ring only */}
             <div
-              className="grid grid-cols-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-1"
+              className="app-well grid grid-cols-3 p-1"
               role="group"
               aria-label="Alarm mode"
             >
@@ -511,10 +589,10 @@ export default function CoupleSpaceView({
                     key={opt.id}
                     type="button"
                     onClick={() => handleSelectAlarmMode(opt.id)}
-                    className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-medium whitespace-nowrap transition-all ${
+                    className={`inline-flex h-8.5 items-center justify-center gap-1 rounded-xl px-2 text-[11.5px] whitespace-nowrap transition-all ${
                       active
                         ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)] shadow-sm'
-                        : 'text-[var(--text-muted)]'
+                        : 'font-medium text-[var(--text-muted)]'
                     }`}
                   >
                     <ModeIcon className="h-3.5 w-3.5 shrink-0" weight={active ? 'fill' : 'regular'} />
@@ -525,14 +603,14 @@ export default function CoupleSpaceView({
             </div>
 
             {/* 1-Click Quick Alarm Messages */}
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
+            <div className="mt-3 grid grid-cols-2 gap-2">
               {ALARM_QUICK_MSGS.map((msg) => (
                 <motion.button
                   key={msg}
                   whileTap={{ scale: 0.96 }}
                   type="button"
                   onClick={() => handleSendAlarm(msg)}
-                  className="flex h-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2 text-[11.5px] font-medium text-[var(--text-primary)] active:opacity-80"
+                  className="app-well flex h-10 items-center justify-center px-2.5 text-[12px] font-medium text-[var(--text-primary)] active:opacity-80"
                 >
                   {msg}
                 </motion.button>
@@ -545,7 +623,7 @@ export default function CoupleSpaceView({
                 alarmTyping.stopTyping();
                 handleSendAlarm();
               }}
-              className="mt-2.5 flex items-center gap-2"
+              className="mt-3 flex items-center gap-2"
             >
               <input
                 type="text"
@@ -557,23 +635,140 @@ export default function CoupleSpaceView({
                 }}
                 onBlur={alarmTyping.stopTyping}
                 placeholder={`Alarm message for ${partnerName}…`}
-                className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
+                className="app-input h-10 min-w-0 flex-1 rounded-xl px-3.5 text-[13px] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
               />
               <button
                 type="submit"
-                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-[var(--accent)] px-3 text-[12px] font-semibold text-[var(--accent-ink)] active:scale-95"
+                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 text-[12.5px] font-semibold text-[var(--accent-ink)] active:scale-95"
               >
-                <Alarm className="h-3.5 w-3.5" weight="fill" />
+                <Alarm className="h-4 w-4" weight="fill" />
                 <span>Buzz</span>
               </button>
             </form>
           </div>
 
+          {/* Moods & Pings */}
+          <div className="app-card p-4.5 md:p-5">
+            <CardHeader
+              Icon={Heart}
+              iconWeight="fill"
+              title="Mood & pings"
+              right={
+                <span className="rounded-full bg-[var(--surface-well)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)]">
+                  {partnerName} · <strong className="text-[var(--accent)]">{partnerMood}</strong>
+                </span>
+              }
+            />
+
+            <div className="grid grid-cols-4 gap-2">
+              {PINGS.map((ping) => (
+                <motion.button
+                  key={ping.id}
+                  whileTap={{ scale: 0.93 }}
+                  type="button"
+                  onClick={() => handleSendPing(ping)}
+                  className="app-well flex flex-col items-center justify-center gap-1 py-2.5 text-[var(--text-primary)]"
+                >
+                  <span className="text-[19px] leading-none">{ping.emoji}</span>
+                  <span className="text-[10.5px] font-semibold">{ping.label}</span>
+                </motion.button>
+              ))}
+            </div>
+
+            {resolvedTheme === 'romance' && (
+              <div className="mt-2 grid grid-cols-4 gap-2">
+                {DARK_ROMANCE_PINGS.map((ping) => (
+                  <motion.button
+                    key={ping.id}
+                    whileTap={{ scale: 0.93 }}
+                    type="button"
+                    onClick={() => handleSendPing(ping)}
+                    className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-[#e47d99]/30 bg-[#3a0f1d] py-2.5 text-[#fde8ed]"
+                  >
+                    <span className="text-[19px] leading-none">{ping.emoji}</span>
+                    <span className="text-[10.5px] font-semibold">{ping.label}</span>
+                  </motion.button>
+                ))}
+              </div>
+            )}
+
+            {lastPing && (
+              <div className="mt-3 flex items-center justify-between rounded-xl bg-[var(--accent)]/12 px-3 py-2 text-[11.5px] text-[var(--accent)]">
+                <span>
+                  <strong>{lastPing.from === 'anuj' ? 'Anuj' : 'Anvesha'}</strong> sent {lastPing.kind}
+                </span>
+                <span className="opacity-75">{formatRelative(lastPing.at)}</span>
+              </div>
+            )}
+
+            <div className="mt-3.5 flex flex-wrap gap-1.5">
+              {MOODS.map((mood) => {
+                const active = myMood === mood;
+                return (
+                  <button
+                    key={mood}
+                    type="button"
+                    onClick={() => {
+                      haptic?.(6);
+                      updatePartnerMood(me, mood);
+                    }}
+                    className={`rounded-full px-3 py-1.5 text-[11.5px] transition-colors ${
+                      active
+                        ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)]'
+                        : 'border border-[var(--border-subtle)] bg-[var(--surface-well)] font-medium text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {mood}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Daily Question */}
+          <div className="app-card p-4.5 md:p-5">
+            <CardHeader Icon={ChatCircleDots} title="Daily question" />
+
+            <p className="font-editorial m-0 mb-3.5 text-[16px] italic leading-snug text-[var(--text-primary)]">
+              {dailyPrompt.question}
+            </p>
+
+            <div className="mb-3 grid grid-cols-2 gap-2.5">
+              <div className="app-well p-3">
+                <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  {me === 'anuj' ? 'Anuj' : 'Anvesha'}
+                </div>
+                <div className="text-[12.5px] leading-snug text-[var(--text-primary)]">{myAnswer || 'Waiting…'}</div>
+              </div>
+              <div className="app-well p-3">
+                <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  {partnerName}
+                </div>
+                <div className="text-[12.5px] leading-snug text-[var(--text-primary)]">{partnerAnswer || 'Waiting…'}</div>
+              </div>
+            </div>
+
+            <form onSubmit={handleSaveDaily} className="flex items-center gap-2">
+              <input
+                type="text"
+                value={dailyDraft}
+                onChange={(e) => setDailyDraft(e.target.value)}
+                placeholder="Write your answer…"
+                className="app-input h-10 min-w-0 flex-1 rounded-xl px-3.5 text-[13px] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
+              />
+              <button
+                type="submit"
+                disabled={!dailyDraft.trim()}
+                className="h-10 rounded-xl bg-[var(--accent)] px-4 text-[12.5px] font-semibold text-[var(--accent-ink)] disabled:opacity-40"
+              >
+                Save
+              </button>
+            </form>
+          </div>
+
           {/* Quick Notes */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
-            <h2 className="m-0 mb-2.5 text-[14px] font-semibold text-[var(--text-primary)]">
-              Quick notes
-            </h2>
+          <div className="app-card p-4.5 md:p-5">
+            <CardHeader Icon={Sparkle} iconWeight="fill" title="Quick notes" />
             <div className="grid grid-cols-2 gap-2">
               {QUICK_NOTES.map((item) => (
                 <motion.button
@@ -581,7 +776,7 @@ export default function CoupleSpaceView({
                   whileTap={{ scale: 0.96 }}
                   type="button"
                   onClick={() => handleQuickMessage(item.label, item.text)}
-                  className="flex h-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 text-[12px] font-medium text-[var(--text-primary)] active:opacity-80"
+                  className="app-well flex h-10 items-center justify-center px-3 text-[12.5px] font-medium text-[var(--text-primary)] active:opacity-80"
                 >
                   {item.label}
                 </motion.button>
@@ -590,26 +785,26 @@ export default function CoupleSpaceView({
           </div>
 
           {/* Special Days */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
-            <h2 className="m-0 mb-2.5 text-[14px] font-semibold text-[var(--text-primary)]">
-              Special days
-            </h2>
+          <div className="app-card p-4.5 md:p-5">
+            <CardHeader Icon={CalendarHeart} title="Special days" />
 
             <div className="space-y-2">
               {upcomingOccasions.map((occ) => (
                 <div
                   key={occ.id}
-                  className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
+                  className={`flex items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2.5 ${
                     occ.isToday
                       ? 'border-[var(--accent)] bg-[var(--accent)]/12'
-                      : 'border-[var(--border-subtle)] bg-[var(--input-bg)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--surface-well)]'
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="text-[16px] leading-none">{occ.emoji}</span>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-card)] text-[16px] leading-none">
+                      {occ.emoji}
+                    </span>
                     <div className="min-w-0">
-                      <div className="truncate text-[13px] font-medium text-[var(--text-primary)]">{occ.title}</div>
-                      <div className="text-[10.5px] text-[var(--text-muted)]">
+                      <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">{occ.title}</div>
+                      <div className="text-[11px] text-[var(--text-muted)]">
                         {String(occ.day).padStart(2, '0')}/{String(occ.month).padStart(2, '0')}
                       </div>
                     </div>
@@ -617,7 +812,7 @@ export default function CoupleSpaceView({
 
                   <div className="flex shrink-0 items-center gap-2">
                     <span
-                      className={`font-mono-num rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      className={`font-mono-num rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                         occ.isToday
                           ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
                           : 'bg-[var(--surface-card)] text-[var(--accent)]'
@@ -643,168 +838,55 @@ export default function CoupleSpaceView({
               ))}
             </div>
 
-            <form onSubmit={handleAddOccasion} className="mt-2.5 grid grid-cols-[1fr_auto_auto] gap-1.5">
+            <form onSubmit={handleAddOccasion} className="mt-3 grid grid-cols-[1fr_auto_auto] gap-2">
               <input
                 type="text"
                 value={occTitle}
                 onChange={(e) => setOccTitle(e.target.value)}
                 placeholder="Add milestone…"
-                className="h-9 min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
+                className="app-input h-10 min-w-0 rounded-xl px-3 text-[12.5px] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
               />
               <input
                 type="date"
                 value={occDate}
                 onChange={(e) => setOccDate(e.target.value)}
                 aria-label="Special occasion date"
-                className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2 text-[11.5px] text-[var(--text-primary)] focus:outline-none"
+                className="app-input h-10 rounded-xl px-2.5 text-[12px] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={!occTitle.trim() || !occDate}
                 aria-label="Add special occasion"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] disabled:opacity-40"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] disabled:opacity-40"
               >
-                <Plus className="h-4 w-4" weight="bold" />
-              </button>
-            </form>
-          </div>
-
-          {/* Moods & Pings */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
-            <div className="mb-2.5 flex items-center justify-between">
-              <h2 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
-                Mood &amp; pings
-              </h2>
-              <span className="text-[11px] text-[var(--text-muted)]">
-                {partnerName} · <strong className="text-[var(--accent)]">{partnerMood}</strong>
-              </span>
-            </div>
-
-            <div className="grid grid-cols-4 gap-2">
-              {PINGS.map((ping) => (
-                <motion.button
-                  key={ping.id}
-                  whileTap={{ scale: 0.93 }}
-                  type="button"
-                  onClick={() => handleSendPing(ping)}
-                  className="flex flex-col items-center justify-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] py-2 text-[var(--text-primary)]"
-                >
-                  <span className="text-[17px] leading-none">{ping.emoji}</span>
-                  <span className="text-[10px] font-medium">{ping.label}</span>
-                </motion.button>
-              ))}
-            </div>
-
-            {resolvedTheme === 'romance' && (
-              <div className="mt-2 grid grid-cols-4 gap-2">
-                {DARK_ROMANCE_PINGS.map((ping) => (
-                  <motion.button
-                    key={ping.id}
-                    whileTap={{ scale: 0.93 }}
-                    type="button"
-                    onClick={() => handleSendPing(ping)}
-                    className="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#e47d99]/25 bg-[#3a0f1d]/65 py-2 text-[#fde8ed]"
-                  >
-                    <span className="text-[17px] leading-none">{ping.emoji}</span>
-                    <span className="text-[10px] font-medium">{ping.label}</span>
-                  </motion.button>
-                ))}
-              </div>
-            )}
-
-            {lastPing && (
-              <div className="mt-2.5 flex items-center justify-between rounded-lg bg-[var(--accent)]/12 px-2.5 py-1.5 text-[11px] text-[var(--accent)]">
-                <span>
-                  <strong>{lastPing.from === 'anuj' ? 'Anuj' : 'Anvesha'}</strong> sent {lastPing.kind}
-                </span>
-                <span className="opacity-70">{formatRelative(lastPing.at)}</span>
-              </div>
-            )}
-
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {MOODS.map((mood) => {
-                const active = myMood === mood;
-                return (
-                  <button
-                    key={mood}
-                    type="button"
-                    onClick={() => {
-                      haptic?.(6);
-                      updatePartnerMood(me, mood);
-                    }}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                      active
-                        ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                        : 'border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-muted)]'
-                    }`}
-                  >
-                    {mood}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Daily Question */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
-            <div className="mb-1 text-[11px] font-medium text-[var(--accent)]">Daily question</div>
-            <p className="font-editorial m-0 mb-3 text-[15px] italic text-[var(--text-primary)]">
-              {dailyPrompt.question}
-            </p>
-
-            <div className="mb-2.5 grid grid-cols-2 gap-2">
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-2.5">
-                <div className="mb-1 text-[10px] font-semibold uppercase text-[var(--text-muted)]">
-                  {me === 'anuj' ? 'Anuj' : 'Anvesha'}
-                </div>
-                <div className="text-[12px] text-[var(--text-primary)]">{myAnswer || 'Waiting…'}</div>
-              </div>
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-2.5">
-                <div className="mb-1 text-[10px] font-semibold uppercase text-[var(--text-muted)]">{partnerName}</div>
-                <div className="text-[12px] text-[var(--text-primary)]">{partnerAnswer || 'Waiting…'}</div>
-              </div>
-            </div>
-
-            <form onSubmit={handleSaveDaily} className="flex items-center gap-2">
-              <input
-                type="text"
-                value={dailyDraft}
-                onChange={(e) => setDailyDraft(e.target.value)}
-                placeholder="Write your answer…"
-                className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
-              />
-              <button
-                type="submit"
-                disabled={!dailyDraft.trim()}
-                className="h-9 rounded-xl bg-[var(--accent)] px-3 text-[12px] font-semibold text-[var(--accent-ink)] disabled:opacity-40"
-              >
-                Save
+                <Plus className="h-4.5 w-4.5" weight="bold" />
               </button>
             </form>
           </div>
 
           {/* Bucket List */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
-            <div className="mb-2.5 flex items-center justify-between">
-              <h2 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
-                Bucket list
-              </h2>
-              <span className="text-[11px] text-[var(--text-muted)]">
-                {bucketList.filter((b) => b.done).length}/{bucketList.length}
-              </span>
-            </div>
+          <div className="app-card p-4.5 md:p-5">
+            <CardHeader
+              Icon={ListChecks}
+              title="Bucket list"
+              right={
+                <span className="rounded-full bg-[var(--surface-well)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
+                  {bucketList.filter((b) => b.done).length}/{bucketList.length}
+                </span>
+              }
+            />
 
             <div className="space-y-2">
               {bucketLoading ? (
                 <>
-                  <SkeletonBlock className="h-9 w-full rounded-xl" />
-                  <SkeletonBlock className="h-9 w-4/5 rounded-xl" />
+                  <SkeletonBlock className="h-10 w-full rounded-2xl" />
+                  <SkeletonBlock className="h-10 w-4/5 rounded-2xl" />
                 </>
               ) : (
                 bucketList.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 py-2"
+                    className="app-well flex items-center justify-between gap-2.5 px-3.5 py-2.5"
                   >
                     <button
                       type="button"
@@ -818,13 +900,13 @@ export default function CoupleSpaceView({
                         className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
                           item.done
                             ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
-                            : 'border-[var(--border-subtle)] text-transparent'
+                            : 'border-[var(--border-strong)] text-transparent'
                         }`}
                       >
                         <Check className="h-3 w-3" weight="bold" />
                       </span>
                       <span
-                        className={`text-[13px] leading-snug ${
+                        className={`text-[13.5px] leading-snug ${
                           item.done ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]'
                         }`}
                       >
@@ -847,37 +929,35 @@ export default function CoupleSpaceView({
               )}
             </div>
 
-            <form onSubmit={handleAddBucket} className="mt-2.5 flex items-center gap-2">
+            <form onSubmit={handleAddBucket} className="mt-3 flex items-center gap-2">
               <input
                 type="text"
                 value={newDateText}
                 onChange={(e) => setNewDateText(e.target.value)}
                 placeholder="Add a date idea…"
-                className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
+                className="app-input h-10 min-w-0 flex-1 rounded-xl px-3.5 text-[13px] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
               />
               <button
                 type="submit"
                 disabled={!newDateText.trim()}
                 aria-label="Add date idea"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] disabled:opacity-40"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] disabled:opacity-40"
               >
-                <Plus className="h-4 w-4" weight="bold" />
+                <Plus className="h-4.5 w-4.5" weight="bold" />
               </button>
             </form>
           </div>
 
           {/* Love Notes */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
-            <h2 className="m-0 mb-2.5 text-[14px] font-semibold text-[var(--text-primary)]">
-              Love notes
-            </h2>
+          <div className="app-card p-4.5 md:col-span-2 md:p-5 lg:col-span-1">
+            <CardHeader Icon={NotePencil} title="Love notes" />
 
             <form
               onSubmit={(e) => {
                 noteTyping.stopTyping();
                 handleAddNote(e);
               }}
-              className="mb-3 flex flex-col gap-2"
+              className="mb-3.5 flex flex-col gap-2"
             >
               <textarea
                 rows={2}
@@ -889,34 +969,34 @@ export default function CoupleSpaceView({
                 }}
                 onBlur={noteTyping.stopTyping}
                 placeholder={`Leave a note from ${me === 'anuj' ? 'Anuj' : 'Anvesha'}…`}
-                className="w-full resize-none rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-2.5 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
+                className="app-input w-full resize-none rounded-2xl p-3 text-[13px] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
               />
               <button
                 type="submit"
                 disabled={!newNoteText.trim()}
-                className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] text-[12.5px] font-semibold text-[var(--accent-ink)] disabled:opacity-40"
+                className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] text-[13px] font-semibold text-[var(--accent-ink)] disabled:opacity-40"
               >
-                <Heart className="h-3.5 w-3.5" weight="fill" />
+                <Heart className="h-4 w-4" weight="fill" />
                 <span>Pin note</span>
               </button>
             </form>
 
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {notesLoading ? (
                 <>
-                  <SkeletonBlock className="h-14 w-full rounded-xl" />
-                  <SkeletonBlock className="h-12 w-5/6 rounded-xl" />
+                  <SkeletonBlock className="h-16 w-full rounded-2xl" />
+                  <SkeletonBlock className="h-14 w-5/6 rounded-2xl" />
                 </>
               ) : (
                 loveNotes.map((note) => (
                   <div
                     key={note.id}
-                    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-3"
+                    className="app-well p-3.5"
                   >
-                    <p className="font-editorial m-0 text-[13.5px] italic leading-relaxed text-[var(--text-primary)] select-text">
+                    <p className="font-editorial m-0 text-[14px] italic leading-relaxed text-[var(--text-primary)] select-text">
                       “{note.body}”
                     </p>
-                    <div className="mt-2 flex items-center justify-between text-[10.5px] text-[var(--text-muted)]">
+                    <div className="mt-2 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
                       <span>— {note.author === 'anuj' ? 'Anuj' : 'Anvesha'}</span>
                       <button
                         type="button"
@@ -927,7 +1007,7 @@ export default function CoupleSpaceView({
                         aria-label="Delete note"
                         className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                       >
-                        <Trash className="h-3 w-3" />
+                        <Trash className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </div>

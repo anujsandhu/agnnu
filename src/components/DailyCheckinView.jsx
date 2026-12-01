@@ -183,43 +183,41 @@ export default function DailyCheckinView({
   ];
 
   return (
-    <section className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+58px)] md:pb-[84px]">
-      {/* Minimal Single-Row Top Navbar */}
+    <section className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+74px)] md:pb-[92px]">
+      {/* Solid Flagship Top Navbar */}
       <header
-        className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-2.5 backdrop-blur-xl"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 8px)' }}
+        className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 10px)' }}
       >
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-2">
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <h1 className="font-editorial m-0 text-[20px] font-medium italic tracking-tight text-[var(--text-primary)]">
+            <h1 className="font-editorial m-0 text-[22px] font-medium italic tracking-tight text-[var(--text-primary)]">
               Daily
             </h1>
-            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)]/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
+            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/25 bg-[var(--accent)]/15 px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--accent)]">
               <Fire className="h-3.5 w-3.5" weight="fill" />
-              <span>{streakCount}d</span>
+              <span>{streakCount}d streak</span>
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                haptic?.(6);
-                (onOpenSettings || onSwitchMe)?.();
-              }}
-              aria-label="Open profile and settings"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] py-1 pr-2.5 pl-1 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95"
-            >
-              <AvatarChip
-                src={myProfile.avatarUrl}
-                name={myName}
-                size="h-5 w-5"
-                textSize="text-[9.5px]"
-                isPartner={me === 'anvesha'}
-              />
-              <span>{myName}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              haptic?.(6);
+              (onOpenSettings || onSwitchMe)?.();
+            }}
+            aria-label="Open profile and settings"
+            className="inline-flex h-9 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] py-1 pr-3 pl-1.5 text-[12px] font-semibold text-[var(--text-primary)] shadow-sm active:scale-95"
+          >
+            <AvatarChip
+              src={myProfile.avatarUrl}
+              name={myName}
+              size="h-6 w-6"
+              textSize="text-[10px]"
+              isPartner={me === 'anvesha'}
+            />
+            <span>{myName}</span>
+          </button>
         </div>
       </header>
 
@@ -230,7 +228,7 @@ export default function DailyCheckinView({
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="pointer-events-none fixed top-16 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[var(--accent)] px-4 py-1.5 text-[12px] font-semibold text-[var(--accent-ink)] shadow-lg"
+            className="pointer-events-none fixed top-16 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[var(--accent)] px-4.5 py-2 text-[12.5px] font-semibold text-[var(--accent-ink)] shadow-[0_12px_30px_rgba(0,0,0,0.4)]"
           >
             {toast}
           </motion.div>
@@ -239,36 +237,36 @@ export default function DailyCheckinView({
 
       {/* Scrollable Content */}
       <div
-        className="flex-1 overflow-y-auto px-3.5 py-3.5 md:px-6 md:py-5"
+        className="flex-1 overflow-y-auto px-3.5 py-4 md:px-6 md:py-5"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
         <div className="mx-auto w-full max-w-5xl space-y-4">
-          {/* Today's Mandatory Task Banner + Instant Action */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-4 shadow-md">
-            <div className="flex items-start justify-between gap-2">
+          {/* Today's Mandatory Task Hero Card */}
+          <div className="app-card-strong p-4.5 md:p-5">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="font-editorial m-0 text-[18px] font-medium italic text-[var(--text-primary)]">
+                <h2 className="font-editorial m-0 text-[20px] font-medium italic text-[var(--text-primary)]">
                   {activeSlot === 'morning' ? 'Morning photo task' : 'Evening photo task'}
                 </h2>
-                <p className="m-0 mt-0.5 text-[12px] text-[var(--text-muted)]">
+                <p className="m-0 mt-0.5 text-[12.5px] text-[var(--text-muted)]">
                   {mySlotDone
                     ? `Your ${activeSlot} photo is submitted`
                     : `Required before ${activeSlot === 'morning' ? '4:00 PM' : 'midnight'}`}
                 </p>
               </div>
               {mySlotDone ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-500">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-1 text-[11.5px] font-semibold text-emerald-500">
                   <CheckCircle className="h-3.5 w-3.5" weight="fill" />
                   <span>Done</span>
                 </span>
               ) : (
-                <span className="rounded-full bg-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-ink)]">
+                <span className="rounded-full bg-[var(--accent)] px-3 py-1 text-[11.5px] font-semibold text-[var(--accent-ink)]">
                   Mandatory
                 </span>
               )}
             </div>
 
-            <div className="mt-3 flex items-center gap-2">
+            <div className="mt-3.5 flex items-center gap-2">
               <input
                 type="text"
                 value={noteDraft}
@@ -279,7 +277,7 @@ export default function DailyCheckinView({
                 }}
                 onBlur={stopTyping}
                 placeholder={`Short note for your ${activeSlot} photo…`}
-                className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
+                className="app-input h-11 min-w-0 flex-1 rounded-2xl px-3.5 text-[13px] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
               />
               <button
                 type="button"
@@ -288,20 +286,20 @@ export default function DailyCheckinView({
                   haptic?.(8);
                   setCameraSlot(activeSlot);
                 }}
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 text-[12.5px] font-semibold text-[var(--accent-ink)] active:scale-95 disabled:opacity-50"
+                className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-2xl bg-[var(--accent)] px-4.5 text-[13px] font-semibold text-[var(--accent-ink)] shadow-sm active:scale-95 disabled:opacity-50"
               >
                 {uploadingSlot === activeSlot ? (
                   <CircleNotch className="h-4 w-4 animate-spin" />
                 ) : (
-                  <Camera className="h-4 w-4" weight="fill" />
+                  <Camera className="h-4.5 w-4.5" weight="fill" />
                 )}
                 <span>{mySlotDone ? 'Retake' : 'Click photo'}</span>
               </button>
               <label
                 title="Upload from gallery"
-                className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)] active:scale-95"
+                className="app-well inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center text-[var(--text-primary)] active:scale-95"
               >
-                <Images className="h-4 w-4" />
+                <Images className="h-4.5 w-4.5" />
                 <input
                   type="file"
                   accept="image/*"
@@ -316,7 +314,7 @@ export default function DailyCheckinView({
               <button
                 type="button"
                 onClick={handleNudgePartner}
-                className="mt-2.5 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[12px] font-medium text-[var(--accent)] active:scale-[0.985]"
+                className="app-well mt-3 flex h-10 w-full items-center justify-center gap-2 text-[12.5px] font-semibold text-[var(--accent)] active:scale-[0.985]"
               >
                 <BellRinging className="h-4 w-4" weight="duotone" />
                 <span>Send mandatory photo alert to {partnerName}</span>
@@ -336,18 +334,20 @@ export default function DailyCheckinView({
               return (
                 <div
                   key={slot.id}
-                  className={`rounded-2xl border bg-[var(--surface-card)] p-4 ${
-                    isCurrentWindow ? 'border-[var(--accent)]/45' : 'border-[var(--border-subtle)]'
+                  className={`app-card p-4.5 ${
+                    isCurrentWindow ? '!border-[var(--accent)]/50' : ''
                   }`}
                 >
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <SlotIcon className="h-4.5 w-4.5 text-[var(--accent)]" weight="duotone" />
+                  <div className="mb-3.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)]/14 text-[var(--accent)]">
+                        <SlotIcon className="h-4.5 w-4.5" weight="duotone" />
+                      </span>
                       <div>
-                        <h3 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
+                        <h3 className="m-0 text-[15px] font-semibold text-[var(--text-primary)]">
                           {slot.title}
                         </h3>
-                        <div className="text-[11px] text-[var(--text-muted)]">{slot.windowText}</div>
+                        <div className="text-[11.5px] text-[var(--text-muted)]">{slot.windowText}</div>
                       </div>
                     </div>
 
@@ -358,14 +358,14 @@ export default function DailyCheckinView({
                         haptic?.(8);
                         setCameraSlot(slot.id);
                       }}
-                      className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)]"
+                      className="inline-flex h-8.5 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 text-[11.5px] font-semibold text-[var(--text-primary)] active:scale-95"
                     >
-                      <Camera className="h-3.5 w-3.5 text-[var(--accent)]" />
+                      <Camera className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
                       <span>{myEntry?.imageUrl ? 'Update' : 'Click'}</span>
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-2 gap-3">
                     {[
                       { key: me, name: `${myName} (You)`, entry: myEntry, isSelf: true },
                       { key: partnerKey, name: partnerName, entry: partnerEntry, isSelf: false }
@@ -374,7 +374,7 @@ export default function DailyCheckinView({
                       return (
                         <div
                           key={card.key}
-                          className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)]"
+                          className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-well)]"
                         >
                           {loading && !safeUrl ? (
                             <SkeletonBlock className="aspect-[3/4] w-full rounded-none" />
@@ -392,12 +392,12 @@ export default function DailyCheckinView({
                               className="relative aspect-[3/4] w-full overflow-hidden text-left"
                             >
                               <img src={safeUrl} alt={card.name} className="h-full w-full object-cover" />
-                              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-2 text-white">
-                                <div className="text-[11px] font-semibold">{card.name}</div>
+                              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent p-2.5 text-white">
+                                <div className="text-[11.5px] font-semibold">{card.name}</div>
                                 {card.entry?.note && (
-                                  <div className="truncate text-[10px] text-white/80">{card.entry.note}</div>
+                                  <div className="truncate text-[10.5px] text-white/85">{card.entry.note}</div>
                                 )}
-                                <div className="text-[9.5px] text-white/65">
+                                <div className="text-[10px] text-white/70">
                                   {formatClockIst(card.entry?.at)}
                                 </div>
                               </div>
@@ -409,20 +409,22 @@ export default function DailyCheckinView({
                                 haptic?.(8);
                                 setCameraSlot(slot.id);
                               }}
-                              className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-1.5 p-3 text-center text-[var(--text-muted)]"
+                              className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-2 p-3 text-center text-[var(--text-muted)]"
                             >
-                              <Camera className="h-6 w-6 text-[var(--accent)]" weight="duotone" />
-                              <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
+                              <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent)]/15 text-[var(--accent)]">
+                                <Camera className="h-5 w-5" weight="duotone" />
+                              </span>
+                              <span className="text-[12px] font-semibold text-[var(--text-primary)]">
                                 {card.name}
                               </span>
-                              <span className="text-[10px]">Tap to click photo</span>
+                              <span className="text-[10.5px]">Tap to click photo</span>
                             </button>
                           ) : (
                             <div className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-1.5 p-3 text-center text-[var(--text-muted)]">
-                              <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
+                              <span className="text-[12px] font-semibold text-[var(--text-primary)]">
                                 {card.name}
                               </span>
-                              <span className="text-[10px]">Pending today</span>
+                              <span className="text-[10.5px]">Pending today</span>
                             </div>
                           )}
                         </div>
@@ -436,17 +438,17 @@ export default function DailyCheckinView({
 
           {/* Past Days Check-In Log */}
           {historyDays.length > 0 && (
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
-              <h3 className="m-0 mb-3 text-[14px] font-semibold text-[var(--text-primary)]">
+            <div className="app-card p-4.5">
+              <h3 className="m-0 mb-3 text-[15px] font-semibold text-[var(--text-primary)]">
                 Recent days
               </h3>
               <div className="space-y-2.5">
                 {historyDays.map((day) => (
                   <div
                     key={day.dateKey}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 py-2"
+                    className="app-well flex items-center justify-between gap-3 px-3.5 py-2.5"
                   >
-                    <div className="text-[12px] font-semibold text-[var(--text-primary)]">
+                    <div className="text-[12.5px] font-semibold text-[var(--text-primary)]">
                       {formatDayShort(day.dateKey)}
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -469,7 +471,7 @@ export default function DailyCheckinView({
                                 at: cell.entry?.at
                               })
                             }
-                            className="h-9 w-9 overflow-hidden rounded-lg border border-[var(--border-subtle)]"
+                            className="h-10 w-10 overflow-hidden rounded-xl border border-[var(--border-subtle)]"
                           >
                             <img src={safe} alt={cell.label} className="h-full w-full object-cover" />
                           </button>
@@ -477,7 +479,7 @@ export default function DailyCheckinView({
                           <span
                             key={idx}
                             title={`${cell.label} missed`}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-dashed border-[var(--border-subtle)] text-[9.5px] text-[var(--text-muted)]"
+                            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-dashed border-[var(--border-subtle)] text-[10px] text-[var(--text-muted)]"
                           >
                             —
                           </span>
