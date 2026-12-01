@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Download, Heart, Loader2, Lock, MessageCircle, Pause, Play, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { Camera, Download, Heart, Loader2, Lock, MessageCircle, Pause, Play, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import PortraitCanvas from './components/PortraitCanvas.jsx';
 import ChatView from './components/ChatView.jsx';
 import CoupleSpaceView from './components/CoupleSpaceView.jsx';
+import CameraCaptureModal from './components/CameraCaptureModal.jsx';
 import AppLock from './components/AppLock.jsx';
 import { BUILT_IN_PORTRAITS, ROMANTIC_LINES } from './data/portraits.js';
 import { BUILT_IN_WALLPAPERS, DARK_ROMANCE_LINES } from './data/themesAndWallpapers.js';
@@ -123,6 +124,7 @@ export default function App() {
   const [portraits, setPortraits] = useState([]);
   const [ready, setReady] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [portraitCamOpen, setPortraitCamOpen] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [motionMode, setMotionMode] = useState('breathe');
   const [renderMode, setRenderMode] = useState('phrase');
@@ -473,10 +475,8 @@ export default function App() {
     });
   };
 
-  const handleAddFiles = async (e) => {
-    const files = Array.from(e.target.files || []);
-    e.target.value = '';
-    if (!files.length) return;
+  const processPortraitFiles = async (files) => {
+    if (!files?.length) return;
     haptic(10);
     setUploading(true);
     const added = [];
@@ -538,6 +538,12 @@ export default function App() {
     } finally {
       setUploading(false);
     }
+  };
+
+  const handleAddFiles = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    await processPortraitFiles(files);
   };
 
   const wallpaperState = coupleState?.wallpaper || { id: BUILT_IN_WALLPAPERS[0].id, customUrl: null };
@@ -857,7 +863,7 @@ export default function App() {
                 })}
               </div>
 
-              <div className="grid w-full grid-cols-[1.15fr_1fr] gap-2">
+              <div className="grid w-full grid-cols-[1.08fr_auto_1fr] gap-1.5">
                 <div className="grid grid-cols-2 rounded-[10px] bg-[#f0f0f4] p-[3px]" role="group" aria-label="Portrait style">
                   {MODES.map((m) => {
                     const active = renderMode === m.id;
@@ -886,10 +892,25 @@ export default function App() {
                   })}
                 </div>
 
+                <motion.button
+                  whileTap={{ scale: 0.94 }}
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => {
+                    haptic(8);
+                    setPortraitCamOpen(true);
+                  }}
+                  title="Click a photo in-app to turn into a living portrait"
+                  aria-label="Click portrait photo with camera"
+                  className="inline-flex h-[34px] w-[36px] shrink-0 items-center justify-center rounded-[10px] bg-[#f9efed] text-[#8f473a] transition-colors active:bg-[#f1ddd9] disabled:opacity-60"
+                >
+                  <Camera className="h-4 w-4" />
+                </motion.button>
+
                 <motion.label
                   whileTap={{ scale: 0.97 }}
-                  title="Add photos to upload and save more living portraits"
-                  className={`inline-flex h-[34px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[#0b0b0e] px-2.5 text-[11.5px] font-semibold tracking-wide text-white whitespace-nowrap transition-colors active:bg-[#222228] ${
+                  title="Add photos from gallery to upload and save more living portraits"
+                  className={`inline-flex h-[34px] w-full cursor-pointer items-center justify-center gap-1 rounded-[10px] bg-[#0b0b0e] px-2 text-[11.5px] font-semibold tracking-wide text-white whitespace-nowrap transition-colors active:bg-[#222228] ${
                     uploading ? 'pointer-events-none opacity-75' : ''
                   }`}
                 >
@@ -979,6 +1000,15 @@ export default function App() {
           })}
         </div>
       </nav>
+
+      {/* Portrait In-App Camera Modal */}
+      <CameraCaptureModal
+        open={portraitCamOpen}
+        title="Click Living Portrait"
+        onClose={() => setPortraitCamOpen(false)}
+        onCapture={(file) => processPortraitFiles([file])}
+        haptic={haptic}
+      />
 
       {/* App Lock Overlay */}
       <AnimatePresence>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Heart, ImagePlus, Loader2, Lock, Send, Trash2 } from 'lucide-react';
+import { Camera, Heart, ImagePlus, Loader2, Lock, Send, Trash2 } from 'lucide-react';
+import CameraCaptureModal from './CameraCaptureModal.jsx';
 import {
   deleteChatMessage,
   isFirebaseConfigured,
@@ -46,6 +47,7 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const bottomRef = useRef(null);
   const lastTapRef = useRef({ id: null, at: 0 });
   const isCloudLive = isFirebaseConfigured();
@@ -78,9 +80,7 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
     }
   };
 
-  const handleSendPhoto = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+  const uploadAndSendPhoto = async (file) => {
     if (!file || sending) return;
     haptic?.(10);
     setSending(true);
@@ -99,6 +99,12 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
     } finally {
       setSending(false);
     }
+  };
+
+  const handleSendPhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    await uploadAndSendPhoto(file);
   };
 
   const handleMessageTap = (msg) => {
@@ -255,10 +261,24 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
             e.preventDefault();
             handleSend();
           }}
-          className="flex items-center gap-2"
+          className="flex items-center gap-1.5"
         >
+          <button
+            type="button"
+            disabled={sending}
+            onClick={() => {
+              haptic?.(8);
+              setCameraOpen(true);
+            }}
+            title="Click photo with camera"
+            aria-label="Click photo with camera"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--accent)] active:scale-95 disabled:opacity-40"
+          >
+            <Camera className="h-4 w-4" />
+          </button>
+
           <label
-            title="Send photo"
+            title="Send photo from gallery"
             className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-primary)] active:scale-95"
           >
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
@@ -283,6 +303,13 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
           </button>
         </form>
       </div>
+      <CameraCaptureModal
+        open={cameraOpen}
+        title={`Snap for ${partnerName}`}
+        onClose={() => setCameraOpen(false)}
+        onCapture={uploadAndSendPhoto}
+        haptic={haptic}
+      />
     </section>
   );
 }

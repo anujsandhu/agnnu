@@ -4,6 +4,7 @@ import {
   Bell,
   BellOff,
   CalendarHeart,
+  Camera,
   Check,
   ExternalLink,
   Eye,
@@ -24,6 +25,7 @@ import {
   Trash2
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import CameraCaptureModal from './CameraCaptureModal.jsx';
 import {
   addBucketItem,
   addLoveNote,
@@ -111,6 +113,7 @@ export default function CoupleSpaceView({
   const [whisperDraft, setWhisperDraft] = useState('');
   const [whisperRevealed, setWhisperRevealed] = useState(false);
   const [uploadingWallpaper, setUploadingWallpaper] = useState(false);
+  const [wallpaperCamOpen, setWallpaperCamOpen] = useState(false);
   const [sentBadge, setSentBadge] = useState('');
   const isCloudLive = isFirebaseConfigured();
 
@@ -183,9 +186,7 @@ export default function CoupleSpaceView({
     flashSent(chosen ? `Wallpaper: ${chosen.name}` : 'Wallpaper updated');
   };
 
-  const handleUploadWallpaper = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+  const uploadWallpaperFile = async (file) => {
     if (!file) return;
 
     haptic?.(10);
@@ -206,6 +207,12 @@ export default function CoupleSpaceView({
     } finally {
       setUploadingWallpaper(false);
     }
+  };
+
+  const handleUploadWallpaper = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    await uploadWallpaperFile(file);
   };
 
   const handleSaveWhisper = async (e) => {
@@ -471,6 +478,20 @@ export default function CoupleSpaceView({
               );
             })}
 
+            {/* Camera Capture Wallpaper Tile */}
+            <button
+              type="button"
+              disabled={uploadingWallpaper}
+              onClick={() => {
+                haptic?.(8);
+                setWallpaperCamOpen(true);
+              }}
+              className="flex h-16 flex-col items-center justify-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-1 text-center text-[var(--text-primary)] active:scale-95 disabled:opacity-45"
+            >
+              <Camera className="h-4 w-4 text-[var(--accent)]" />
+              <span className="text-[9.5px] font-semibold">Click Photo</span>
+            </button>
+
             {/* Custom Uploaded Shared Wallpaper */}
             <label
               className={`relative flex h-16 cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--input-bg)] p-1 text-center text-[var(--text-primary)] ${
@@ -492,7 +513,7 @@ export default function CoupleSpaceView({
                 <ImagePlus className={`h-4 w-4 ${activeWallpaper.customUrl ? 'text-white' : 'text-[var(--accent)]'}`} />
               )}
               <span className={`text-[9.5px] font-semibold ${activeWallpaper.customUrl ? 'text-white' : ''}`}>
-                {uploadingWallpaper ? 'Saving...' : activeWallpaper.customUrl ? 'Change Own' : '+ Custom'}
+                {uploadingWallpaper ? 'Saving...' : activeWallpaper.customUrl ? 'Change Own' : '+ Gallery'}
               </span>
               <input
                 type="file"
@@ -933,6 +954,13 @@ export default function CoupleSpaceView({
           </div>
         </div>
       </div>
+      <CameraCaptureModal
+        open={wallpaperCamOpen}
+        title="Wallpaper Camera"
+        onClose={() => setWallpaperCamOpen(false)}
+        onCapture={uploadWallpaperFile}
+        haptic={haptic}
+      />
     </section>
   );
 }
