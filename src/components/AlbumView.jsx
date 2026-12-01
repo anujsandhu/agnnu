@@ -2,26 +2,26 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Camera,
-  ChevronLeft,
-  ChevronRight,
-  Download,
+  CaretLeft,
+  CaretRight,
+  CircleNotch,
+  DownloadSimple,
   Heart,
   Image as ImageIcon,
-  ImagePlus,
-  Loader2,
-  Lock,
-  Sparkles,
-  Trash2,
-  Wallpaper,
+  Images,
+  LockSimple,
+  Panorama,
+  Sparkle,
+  Trash,
   X
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
 
 const FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'anuj', label: 'Anuj' },
   { id: 'anvesha', label: 'Anvesha' },
-  { id: 'liked', label: 'Favorites ❤️' }
+  { id: 'liked', label: 'Favorites' }
 ];
 
 function formatAlbumDate(ts) {
@@ -197,7 +197,7 @@ export default function AlbumView({
                       : 'text-[var(--text-muted)]'
                   }`}
                 >
-                  <Sparkles className="h-3 w-3" />
+                  <Sparkle className="h-3.5 w-3.5" weight={homeMode === 'living' ? 'fill' : 'regular'} />
                   <span>Living</span>
                 </button>
               </div>
@@ -208,7 +208,7 @@ export default function AlbumView({
                 aria-label="Lock app"
                 className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)]"
               >
-                <Lock className="h-3.5 w-3.5" />
+                <LockSimple className="h-4 w-4" />
               </button>
             </div>
           </div>
@@ -247,7 +247,7 @@ export default function AlbumView({
                 title="Click photo inside the app"
                 className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[12px] font-semibold text-[var(--accent)] active:scale-95 disabled:opacity-50"
               >
-                <Camera className="h-3.5 w-3.5" />
+                <Camera className="h-4 w-4" weight="duotone" />
                 <span className="hidden sm:inline">Click</span>
               </button>
 
@@ -258,12 +258,12 @@ export default function AlbumView({
               >
                 {uploading ? (
                   <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>Saving...</span>
+                    <CircleNotch className="h-4 w-4 animate-spin" />
+                    <span>Saving…</span>
                   </>
                 ) : (
                   <>
-                    <ImagePlus className="h-3.5 w-3.5" />
+                    <Images className="h-4 w-4" weight="duotone" />
                     <span>Upload</span>
                   </>
                 )}
@@ -385,7 +385,10 @@ export default function AlbumView({
                     aria-label={photo.liked ? 'Remove favorite' : 'Favorite photo'}
                     className="absolute top-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm active:scale-90"
                   >
-                    <Heart className={`h-3.5 w-3.5 ${photo.liked ? 'fill-[#e05b6d] text-[#e05b6d]' : 'text-white/90'}`} />
+                    <Heart
+                      className={`h-3.5 w-3.5 ${photo.liked ? 'text-[#e05b6d]' : 'text-white/90'}`}
+                      weight={photo.liked ? 'fill' : 'regular'}
+                    />
                   </button>
 
                   {/* Caption + Quick Play Living Portrait */}
@@ -408,7 +411,7 @@ export default function AlbumView({
                       aria-label="Open as Living Portrait"
                       className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--accent)] active:scale-90"
                     >
-                      <Sparkles className="h-3.5 w-3.5" />
+                      <Sparkle className="h-3.5 w-3.5" weight="duotone" />
                     </button>
                   </div>
                 </motion.div>
@@ -466,7 +469,7 @@ export default function AlbumView({
                   aria-label="Previous photo"
                   className="absolute left-2 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-white md:left-5"
                 >
-                  <ChevronLeft className="h-5 w-5" />
+                  <CaretLeft className="h-5 w-5" />
                 </button>
               )}
 
@@ -486,7 +489,7 @@ export default function AlbumView({
                   aria-label="Next photo"
                   className="absolute right-2 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-white md:right-5"
                 >
-                  <ChevronRight className="h-5 w-5" />
+                  <CaretRight className="h-5 w-5" />
                 </button>
               )}
             </div>
@@ -503,7 +506,10 @@ export default function AlbumView({
                 }}
                 className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 text-[12px] font-semibold"
               >
-                <Heart className={`h-4 w-4 ${activePhoto.liked ? 'fill-[#e05b6d] text-[#e05b6d]' : ''}`} />
+                <Heart
+                  className={`h-4 w-4 ${activePhoto.liked ? 'text-[#e05b6d]' : ''}`}
+                  weight={activePhoto.liked ? 'fill' : 'regular'}
+                />
                 <span>{activePhoto.liked ? 'Favorited' : 'Favorite'}</span>
               </button>
 
@@ -516,7 +522,7 @@ export default function AlbumView({
                 }}
                 className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#eab6aa] px-3.5 text-[12px] font-semibold text-[#0b0b0e]"
               >
-                <Sparkles className="h-4 w-4" />
+                <Sparkle className="h-4 w-4" weight="fill" />
                 <span>Living Portrait</span>
               </button>
 
@@ -524,11 +530,11 @@ export default function AlbumView({
                 type="button"
                 onClick={async () => {
                   await onSetWallpaper(activePhoto.src);
-                  showToast('Applied as Shared App Wallpaper ✨');
+                  showToast('Applied as Shared App Wallpaper');
                 }}
                 className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 text-[12px] font-semibold"
               >
-                <Wallpaper className="h-4 w-4" />
+                <Panorama className="h-4 w-4" />
                 <span>Set Wallpaper</span>
               </button>
 
@@ -537,7 +543,7 @@ export default function AlbumView({
                 onClick={() => handleDownloadPhoto(activePhoto)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 text-[12px] font-semibold"
               >
-                <Download className="h-4 w-4" />
+                <DownloadSimple className="h-4 w-4" />
                 <span>Save</span>
               </button>
 
@@ -551,7 +557,7 @@ export default function AlbumView({
                   }}
                   className="inline-flex h-9 items-center gap-1.5 rounded-full border border-red-400/35 bg-red-500/20 px-3.5 text-[12px] font-semibold text-red-200"
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <Trash className="h-4 w-4" />
                   <span>Delete</span>
                 </button>
               )}

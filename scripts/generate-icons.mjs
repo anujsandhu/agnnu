@@ -38,33 +38,56 @@ function sdHeart(px, py) {
   return Math.sqrt(Math.min(d1, d2)) * Math.sign(x - y);
 }
 
-function generateHeartIconPng(size, { transparentBg = false, heartScale = 0.44 } = {}) {
+function generateHeartIconPng(size, { transparentBg = false, heartScale = 0.42 } = {}) {
   const raw = Buffer.alloc((size * 4 + 1) * size);
   const scale = size * heartScale;
   const centerX = size * 0.5;
   const baseY = size * (0.5 + heartScale * 0.54);
+  const ringR = size * (transparentBg ? 0.30 : 0.37);
 
   for (let y = 0; y < size; y++) {
     const rowStart = y * (size * 4 + 1);
     raw[rowStart] = 0;
     for (let x = 0; x < size; x++) {
-      const nx = (x + 0.5 - centerX) / scale;
+      const dx = x + 0.5 - centerX;
+      const dy = y + 0.5 - size * 0.5;
+      const rad = Math.hypot(dx, dy);
+
+      // Rich obsidian-crimson radial velvet background
+      const nx = dx / scale;
       const ny = (baseY - (y + 0.5)) / scale;
-      const gx = nx;
-      const gy = ny - 0.55;
-      const glow = transparentBg ? 0 : Math.exp(-(gx * gx + gy * gy) * 1.4) * 0.16;
+      const bgGlow = transparentBg ? 0 : Math.exp(-((rad / (size * 0.55)) ** 2) * 1.9);
 
-      let rr = 6 + glow * 234;
-      let gg = 5 + glow * 136;
-      let bb = 8 + glow * 130;
+      let rr = 9 + bgGlow * 48;
+      let gg = 3 + bgGlow * 10;
+      let bb = 7 + bgGlow * 22;
 
+      // Delicate rose-gold halo ring around emblem
+      const ringDist = Math.abs(rad - ringR);
+      const ringAlpha = Math.max(0, 1 - ringDist / Math.max(1.2, size * 0.012)) * 0.42;
+      if (ringAlpha > 0 && !transparentBg) {
+        rr = rr * (1 - ringAlpha) + 234 * ringAlpha;
+        gg = gg * (1 - ringAlpha) + 178 * ringAlpha;
+        bb = bb * (1 - ringAlpha) + 170 * ringAlpha;
+      }
+
+      // Soft crimson drop glow behind heart
       const dPx = sdHeart(nx, ny) * scale;
-      const alpha = Math.max(0, Math.min(1, 0.5 - dPx / 1.4));
+      if (!transparentBg && dPx > 0) {
+        const dropGlow = Math.exp(-dPx / Math.max(4, size * 0.09)) * 0.34;
+        rr += dropGlow * 175;
+        gg += dropGlow * 42;
+        bb += dropGlow * 74;
+      }
+
+      // Sculpted satin rose-crimson heart with top-left specular highlight
+      const alpha = Math.max(0, Math.min(1, 0.5 - dPx / 1.35));
       if (alpha > 0) {
-        const shade = Math.max(0, Math.min(1, 0.65 - nx * 0.28 + (ny - 0.55) * 0.35));
-        const hr = 224 + shade * 30;
-        const hg = 114 + shade * 78;
-        const hb = 108 + shade * 72;
+        const shade = Math.max(0, Math.min(1, 0.58 - nx * 0.32 + (ny - 0.5) * 0.42));
+        const rim = Math.max(0, 1 - Math.abs(dPx) / Math.max(1.5, size * 0.016)) * 0.18;
+        const hr = Math.min(255, 206 + shade * 46 + rim * 255);
+        const hg = Math.min(255, 74 + shade * 112 + rim * 200);
+        const hb = Math.min(255, 102 + shade * 92 + rim * 195);
         rr = transparentBg ? hr : rr * (1 - alpha) + hr * alpha;
         gg = transparentBg ? hg : gg * (1 - alpha) + hg * alpha;
         bb = transparentBg ? hb : bb * (1 - alpha) + hb * alpha;
@@ -115,7 +138,7 @@ if (fs.existsSync(androidRes)) {
     fs.writeFileSync(path.join(dir, 'ic_launcher_round.png'), launcherBuf);
     fs.writeFileSync(
       path.join(dir, 'ic_launcher_foreground.png'),
-      generateHeartIconPng(fgSize, { transparentBg: true, heartScale: 0.28 })
+      generateHeartIconPng(fgSize, { transparentBg: true, heartScale: 0.27 })
     );
   }
 }

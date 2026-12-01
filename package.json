@@ -17,6 +17,7 @@
   "dependencies": {
     "@capacitor/core": "^9.0.0",
     "@capacitor/local-notifications": "^9.0.0",
+    "@phosphor-icons/react": "^2.1.10",
     "canvas-confetti": "^1.9.4",
     "firebase": "^13.4.0",
     "framer-motion": "^12.38.0",

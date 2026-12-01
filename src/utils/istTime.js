@@ -55,31 +55,35 @@ export function getIstTimeGreeting(nowMs = Date.now()) {
   if (hour >= 5 && hour < 12) {
     return {
       period: 'morning',
-      title: 'Good Morning ☀️',
-      subtitle: 'Start her morning with one tap of love',
+      title: 'Good morning',
+      buttonLabel: 'Send morning note',
+      subtitle: 'Start her morning gently',
       quickMsg: 'Good morning jaan ☀️🤍 Hope your day shines!'
     };
   }
   if (hour >= 12 && hour < 17) {
     return {
       period: 'afternoon',
-      title: 'Thinking of You 🌤️',
-      subtitle: 'Check in during the afternoon rush',
+      title: 'Thinking of you',
+      buttonLabel: 'Send check-in',
+      subtitle: 'Quiet check-in mid-day',
       quickMsg: 'Just checking in — did you eat yet? 🤍'
     };
   }
   if (hour >= 17 && hour < 21) {
     return {
       period: 'evening',
-      title: 'Good Evening ✨',
+      title: 'Good evening',
+      buttonLabel: 'Send evening note',
       subtitle: 'Winding down the day together',
       quickMsg: 'Good evening my favorite person ✨❤️'
     };
   }
   return {
     period: 'night',
-    title: 'Good Night 🌙',
-    subtitle: 'Send a soft good night before sleep',
+    title: 'Good night',
+    buttonLabel: 'Send good night',
+    subtitle: 'Before you fall asleep',
     quickMsg: 'Good night jaan 🌙🤍 Sweet dreams, love you!'
   };
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Delete, Fingerprint, Lock, ShieldCheck } from 'lucide-react';
+import { Backspace, Fingerprint, LockSimple, ShieldCheck } from '@phosphor-icons/react';
 import {
   clearFailedPinAttempts,
   disableBiometricLock,
@@ -273,7 +273,13 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
       {/* Header */}
       <div className="flex flex-col items-center text-center">
         <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-white/8 text-[#eab6aa]">
-          {stage === 'bio-offer' ? <Fingerprint className="h-6 w-6" /> : stage === 'setup' || stage === 'confirm' ? <ShieldCheck className="h-6 w-6" /> : <Lock className="h-5 w-5" />}
+          {stage === 'bio-offer' ? (
+            <Fingerprint className="h-6 w-6" weight="duotone" />
+          ) : stage === 'setup' || stage === 'confirm' ? (
+            <ShieldCheck className="h-6 w-6" weight="duotone" />
+          ) : (
+            <LockSimple className="h-5 w-5" weight="duotone" />
+          )}
         </div>
 
         <h1 className="font-editorial text-[22px] font-medium italic tracking-tight text-white">
@@ -365,7 +371,7 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
                       aria-label="Delete digit"
                       className="flex h-[68px] w-[68px] items-center justify-center rounded-full text-white/70 active:bg-white/10"
                     >
-                      <Delete className="h-5 w-5" />
+                      <Backspace className="h-5 w-5" />
                     </motion.button>
                   </div>
                 );

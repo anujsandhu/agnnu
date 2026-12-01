@@ -1,8 +1,8 @@
 export const THEME_OPTIONS = [
-  { id: 'system', label: 'System' },
+  { id: 'system', label: 'Auto' },
   { id: 'dark', label: 'Dark' },
   { id: 'light', label: 'Light' },
-  { id: 'romance', label: 'Dark Romance' }
+  { id: 'romance', label: 'Velvet' }
 ];
 
 export const BUILT_IN_WALLPAPERS = [

@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Camera, Check, RefreshCw, RotateCcw, SwitchCamera, X } from 'lucide-react';
+import {
+  ArrowCounterClockwise,
+  ArrowsClockwise,
+  Camera,
+  Check,
+  X
+} from '@phosphor-icons/react';
 
 /**
  * Full-screen in-app camera modal using live WebRTC viewfinder with front/rear flip,
@@ -190,7 +196,7 @@ export default function CameraCaptureModal({ open, title = 'Click Photo', onClos
               aria-label="Switch front or rear camera"
               className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/12 text-white active:scale-95"
             >
-              <SwitchCamera className="h-5 w-5" />
+              <ArrowsClockwise className="h-5 w-5" />
             </button>
           </div>
 
@@ -225,7 +231,7 @@ export default function CameraCaptureModal({ open, title = 'Click Photo', onClos
                       onClick={() => startCamera(facingMode)}
                       className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-1.5 text-[12px] font-medium text-white"
                     >
-                      <RefreshCw className="h-3.5 w-3.5" />
+                      <ArrowsClockwise className="h-3.5 w-3.5" />
                       <span>Retry Live Camera</span>
                     </button>
                   </div>
@@ -246,7 +252,7 @@ export default function CameraCaptureModal({ open, title = 'Click Photo', onClos
                   onClick={handleRetake}
                   className="inline-flex h-12 items-center gap-2 rounded-full border border-white/20 bg-white/10 px-5 text-[14px] font-semibold text-white active:scale-95"
                 >
-                  <RotateCcw className="h-4 w-4" />
+                  <ArrowCounterClockwise className="h-4 w-4" />
                   <span>Retake</span>
                 </button>
                 <button

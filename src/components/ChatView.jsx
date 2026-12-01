@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Camera, Heart, ImagePlus, Loader2, Lock, Send, Trash2 } from 'lucide-react';
+import {
+  Camera,
+  CircleNotch,
+  Heart,
+  Images,
+  LockSimple,
+  PaperPlaneTilt,
+  Trash
+} from '@phosphor-icons/react';
 import CameraCaptureModal from './CameraCaptureModal.jsx';
 import {
   deleteChatMessage,
@@ -172,7 +180,7 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
             aria-label="Lock app"
             className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-primary)] active:scale-95"
           >
-            <Lock className="h-3.5 w-3.5" />
+            <LockSimple className="h-4 w-4" />
           </button>
         </div>
       </header>
@@ -220,7 +228,7 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
                   }`}
                 >
                   <span>{formatIstClock(msg.createdAt)}</span>
-                  {msg.hearted && <Heart className="h-3 w-3 fill-[#e05b6d] text-[#e05b6d]" />}
+                  {msg.hearted && <Heart className="h-3 w-3 text-[#e05b6d]" weight="fill" />}
                   {isMine && (
                     <button
                       type="button"
@@ -232,7 +240,7 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
                       aria-label="Delete message"
                       className="opacity-60 hover:opacity-100"
                     >
-                      <Trash2 className="h-2.5 w-2.5" />
+                      <Trash className="h-3 w-3" />
                     </button>
                   )}
                 </div>
@@ -276,14 +284,14 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
             aria-label="Click photo with camera"
             className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--accent)] active:scale-95 disabled:opacity-40"
           >
-            <Camera className="h-4 w-4" />
+            <Camera className="h-4 w-4" weight="duotone" />
           </button>
 
           <label
             title="Send photo from gallery"
             className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-primary)] active:scale-95"
           >
-            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+            {sending ? <CircleNotch className="h-4 w-4 animate-spin" /> : <Images className="h-4 w-4" />}
             <input type="file" accept="image/*" hidden disabled={sending} onChange={handleSendPhoto} />
           </label>
 
@@ -301,7 +309,7 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
             aria-label="Send message"
             className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)] disabled:opacity-40 active:scale-95"
           >
-            <Send className="h-4 w-4" />
+            <PaperPlaneTilt className="h-4 w-4" weight="fill" />
           </button>
         </form>
       </div>

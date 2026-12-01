@@ -1,6 +1,20 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Camera, Download, Heart, Home, Image as ImageIcon, Loader2, Lock, MessageCircle, Pause, Play, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import {
+  Camera,
+  ChatCircleDots,
+  CircleNotch,
+  DownloadSimple,
+  Heart,
+  House,
+  Images,
+  LockSimple,
+  Pause,
+  Play,
+  Plus,
+  Trash,
+  X
+} from '@phosphor-icons/react';
 import confetti from 'canvas-confetti';
 import PortraitCanvas from './components/PortraitCanvas.jsx';
 import AppLock from './components/AppLock.jsx';
@@ -57,8 +71,8 @@ const MODES = [
 ];
 
 const TABS = [
-  { id: 'portrait', label: 'Home', Icon: Home },
-  { id: 'chat', label: 'Chat', Icon: MessageCircle },
+  { id: 'portrait', label: 'Home', Icon: House },
+  { id: 'chat', label: 'Chat', Icon: ChatCircleDots },
   { id: 'couple', label: 'Us', Icon: Heart }
 ];
 
@@ -774,7 +788,7 @@ export default function App() {
                   aria-label="Open shared album"
                   className="inline-flex h-[34px] items-center gap-1 rounded-full border border-white/20 bg-white/12 px-2.5 text-[11px] font-semibold text-white/95"
                 >
-                  <ImageIcon className="h-3.5 w-3.5 text-[#eab6aa]" />
+                  <Images className="h-3.5 w-3.5 text-[#eab6aa]" weight="duotone" />
                   <span>Album</span>
                 </motion.button>
 
@@ -793,7 +807,7 @@ export default function App() {
                       : 'border-white/15 bg-white/10 text-white/90'
                   }`}
                 >
-                  {autoMorph ? <Pause className="h-3.5 w-3.5 fill-current" /> : <Play className="h-3.5 w-3.5 fill-current pl-0.5" />}
+                  {autoMorph ? <Pause className="h-3.5 w-3.5" weight="fill" /> : <Play className="h-3.5 w-3.5 pl-0.5" weight="fill" />}
                 </motion.button>
 
                 <motion.button
@@ -804,7 +818,7 @@ export default function App() {
                   aria-label="Lock app"
                   className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/90"
                 >
-                  <Lock className="h-3.5 w-3.5" />
+                  <LockSimple className="h-3.5 w-3.5" />
                 </motion.button>
               </div>
 
@@ -920,7 +934,7 @@ export default function App() {
                     aria-label="Remove saved photo"
                     className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/90"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash className="h-4 w-4" />
                   </motion.button>
                 )}
                 <motion.button
@@ -931,7 +945,7 @@ export default function App() {
                   aria-label="Save snapshot"
                   className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/90"
                 >
-                  <Download className="h-4 w-4" />
+                  <DownloadSimple className="h-4 w-4" />
                 </motion.button>
               </div>
             </div>
@@ -1075,13 +1089,13 @@ export default function App() {
                 >
                   {uploading ? (
                     <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      <span>Saving...</span>
+                      <CircleNotch className="h-3.5 w-3.5 animate-spin" />
+                      <span>Saving…</span>
                     </>
                   ) : (
                     <>
-                      <Plus className="h-3.5 w-3.5 stroke-[2.2]" />
-                      <span>Make More</span>
+                      <Plus className="h-3.5 w-3.5" weight="bold" />
+                      <span>Add photo</span>
                     </>
                   )}
                   <input type="file" accept="image/*" multiple hidden disabled={uploading} onChange={handleAddFiles} />
@@ -1149,7 +1163,7 @@ export default function App() {
                 }`}
               >
                 <div className="relative">
-                  <Icon className={`h-[18px] w-[18px] ${active && id === 'couple' ? 'fill-current' : ''}`} />
+                  <Icon className="h-[20px] w-[20px]" weight={active ? 'fill' : 'regular'} />
                   {id === 'chat' && unreadChat && (
                     <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-[var(--accent)]" />
                   )}
