@@ -270,25 +270,20 @@ export default function CoupleSpaceView({
     <section
       className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+58px)] md:pb-[84px]"
     >
-      {/* Editorial Header */}
+      {/* Clean Single-Row Top Bar */}
       <header
-        className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3 backdrop-blur-xl"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 10px)' }}
+        className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-2.5 backdrop-blur-xl"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 8px)' }}
       >
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="font-editorial m-0 text-[20px] font-medium italic tracking-tight text-[var(--text-primary)]">
-                Anuj &amp; Anvesha
-              </h1>
-              <span
-                title={isCloudLive ? 'Live sync active' : 'Device preview'}
-                className={`h-2 w-2 rounded-full ${isCloudLive ? 'bg-emerald-500' : 'bg-[var(--accent)]/60'}`}
-              />
-            </div>
-            <p className="m-0 mt-0.5 text-[11.5px] text-[var(--text-muted)]">
-              Since 18 Nov 2026 · {istStatus.dayLabel}
-            </p>
+          <div className="flex items-center gap-2">
+            <h1 className="font-editorial m-0 text-[20px] font-medium italic tracking-tight text-[var(--text-primary)]">
+              Anuj &amp; Anvesha
+            </h1>
+            <span
+              title={isCloudLive ? 'Live sync active' : 'Device preview'}
+              className={`h-2 w-2 rounded-full ${isCloudLive ? 'bg-emerald-500' : 'bg-[var(--accent)]/60'}`}
+            />
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -298,15 +293,15 @@ export default function CoupleSpaceView({
                 haptic?.(6);
                 onSwitchMe();
               }}
-              className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-1.5 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95"
+              className="rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95"
             >
-              You · <span className="font-semibold text-[var(--accent)]">{me === 'anuj' ? 'Anuj' : 'Anvesha'}</span>
+              {me === 'anuj' ? 'Anuj' : 'Anvesha'}
             </button>
             <button
               type="button"
               onClick={onLock}
               aria-label="Lock app"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-primary)] active:scale-95"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)] active:scale-95"
             >
               <LockSimple className="h-4 w-4" weight="regular" />
             </button>

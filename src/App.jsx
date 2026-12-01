@@ -772,70 +772,26 @@ export default function App() {
           />
 
           <header
-            className="pointer-events-none fixed inset-x-0 top-0 z-10 flex justify-center bg-gradient-to-b from-black/95 via-black/70 to-transparent px-3.5 pb-4"
-            style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 10px)' }}
+            className="pointer-events-none fixed inset-x-0 top-0 z-10 flex justify-center bg-gradient-to-b from-black/85 via-black/45 to-transparent px-3.5 pb-4"
+            style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 8px)' }}
           >
-            <div className="grid w-full max-w-[460px] md:max-w-[600px] grid-cols-[1fr_auto_1fr] items-start gap-2.5">
-              <div className="pointer-events-auto flex items-center gap-1.5 justify-self-start pt-0.5">
-                <motion.button
-                  whileTap={{ scale: 0.92 }}
-                  type="button"
-                  onClick={() => {
-                    haptic(6);
-                    handleChangeHomeMode('album');
-                  }}
-                  title="Back to Our Album"
-                  aria-label="Open shared album"
-                  className="inline-flex h-[34px] items-center gap-1 rounded-full border border-white/20 bg-white/12 px-2.5 text-[11px] font-semibold text-white/95"
-                >
-                  <Images className="h-3.5 w-3.5 text-[#eab6aa]" weight="duotone" />
-                  <span>Album</span>
-                </motion.button>
-
-                <motion.button
-                  whileTap={{ scale: 0.9 }}
-                  type="button"
-                  onClick={() => {
-                    haptic(8);
-                    setAutoMorph((v) => !v);
-                  }}
-                  title={autoMorph ? 'Pause auto-cycle' : 'Play auto-cycle'}
-                  aria-label="Toggle auto-cycle"
-                  className={`inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border transition-colors ${
-                    autoMorph
-                      ? 'border-white bg-white text-[#0b0b0e]'
-                      : 'border-white/15 bg-white/10 text-white/90'
-                  }`}
-                >
-                  {autoMorph ? <Pause className="h-3.5 w-3.5" weight="fill" /> : <Play className="h-3.5 w-3.5 pl-0.5" weight="fill" />}
-                </motion.button>
-
-                <motion.button
-                  whileTap={{ scale: 0.9 }}
-                  type="button"
-                  onClick={triggerLock}
-                  title="Lock app"
-                  aria-label="Lock app"
-                  className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/90"
-                >
-                  <LockSimple className="h-3.5 w-3.5" />
-                </motion.button>
-              </div>
-
-              <div className="flex min-w-0 flex-col items-center gap-1.5">
-                <div className="flex min-h-[20px] items-center justify-center">
-                  <AnimatePresence mode="wait">
-                    <motion.span
-                      key={`${resolvedTheme}-${lineIndex}`}
-                      initial={{ opacity: 0, y: 3 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -3 }}
-                      transition={{ duration: 0.28 }}
-                      className="font-editorial max-w-[215px] text-center text-[14px] font-medium italic leading-snug text-white/95"
-                    >
-                      {activeLines[lineIndex % activeLines.length]}
-                    </motion.span>
-                  </AnimatePresence>
+            <div className="flex w-full max-w-[460px] md:max-w-[600px] flex-col items-center gap-2">
+              <div className="flex w-full items-center justify-between gap-2">
+                <div className="pointer-events-auto flex items-center gap-1.5">
+                  <motion.button
+                    whileTap={{ scale: 0.92 }}
+                    type="button"
+                    onClick={() => {
+                      haptic(6);
+                      handleChangeHomeMode('album');
+                    }}
+                    title="Back to Album"
+                    aria-label="Open shared album"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/20 bg-black/40 px-3 text-[11.5px] font-medium text-white/95 backdrop-blur-md"
+                  >
+                    <Images className="h-3.5 w-3.5 text-[#eab6aa]" weight="duotone" />
+                    <span>Album</span>
+                  </motion.button>
                 </div>
 
                 <div
@@ -854,13 +810,13 @@ export default function App() {
                     }}
                     aria-expanded={popoverOpen}
                     aria-haspopup="dialog"
-                    className={`font-mono-num rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium tracking-wider transition-colors ${
+                    className={`font-mono-num rounded-full border px-2.5 py-1 text-[10.5px] font-medium tracking-wide transition-colors backdrop-blur-md ${
                       milestone || popoverOpen
                         ? 'border-white bg-white font-semibold text-[#0b0b0e]'
-                        : 'border-white/15 bg-white/10 text-white/90'
+                        : 'border-white/15 bg-black/40 text-white/90'
                     }`}
                   >
-                    {liveDistanceText ? `${istStatus.dayLabel} · ${liveDistanceText}` : istStatus.dayLabel}
+                    {istStatus.dayLabel}
                   </motion.button>
 
                   <AnimatePresence>
@@ -884,6 +840,11 @@ export default function App() {
                         <div className="font-mono-num mb-1.5 rounded-[7px] bg-[#f9efed] px-2 py-1 text-[11px] font-medium text-[#8f473a]">
                           {istStatus.liveText}
                         </div>
+                        {liveDistanceText && (
+                          <div className="mb-1 text-[11px] font-semibold text-[#8f473a]">
+                            {liveDistanceText}
+                          </div>
+                        )}
                         <div className="text-[11px] italic text-[#0b0b0e]/60">
                           {milestone ? milestone.line : 'Counting every moment since then'}
                         </div>
@@ -892,62 +853,105 @@ export default function App() {
                   </AnimatePresence>
                 </div>
 
-                <AnimatePresence>
-                  {showMilestoneBanner && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -6, scale: 0.96 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                      className="pointer-events-auto mt-1 flex w-[min(305px,80vw)] items-start justify-between gap-2.5 rounded-xl bg-white px-3 py-2.5 text-left text-[#0b0b0e] shadow-[0_12px_30px_rgba(0,0,0,0.6)]"
-                    >
-                      <div className="min-w-0">
-                        <div className="mb-0.5 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#8f473a]">
-                          {milestone.title}
-                        </div>
-                        <div className="font-editorial text-[12.5px] italic leading-snug text-[#0b0b0e]">
-                          {milestone.line}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          haptic(6);
-                          setDismissedMilestoneKey(milestone.key);
-                        }}
-                        aria-label="Dismiss reminder"
-                        className="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[#0b0b0e]/10 text-[#0b0b0e]/70"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              <div className="pointer-events-auto flex items-center gap-1.5 justify-self-end pt-0.5">
-                {activePortrait?.isCustom && (
+                <div className="pointer-events-auto flex items-center gap-1.5">
                   <motion.button
                     whileTap={{ scale: 0.9 }}
                     type="button"
-                    onClick={handleRemoveCustom}
-                    title="Remove saved photo"
-                    aria-label="Remove saved photo"
-                    className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/90"
+                    onClick={() => {
+                      haptic(8);
+                      setAutoMorph((v) => !v);
+                    }}
+                    title={autoMorph ? 'Pause cycle' : 'Play cycle'}
+                    aria-label="Toggle auto-cycle"
+                    className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors backdrop-blur-md ${
+                      autoMorph
+                        ? 'border-white bg-white text-[#0b0b0e]'
+                        : 'border-white/15 bg-black/40 text-white/90'
+                    }`}
                   >
-                    <Trash className="h-4 w-4" />
+                    {autoMorph ? <Pause className="h-3.5 w-3.5" weight="fill" /> : <Play className="h-3.5 w-3.5 pl-0.5" weight="fill" />}
                   </motion.button>
-                )}
-                <motion.button
-                  whileTap={{ scale: 0.9 }}
-                  type="button"
-                  onClick={handleSave}
-                  title="Save or share snapshot"
-                  aria-label="Save snapshot"
-                  className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/90"
-                >
-                  <DownloadSimple className="h-4 w-4" />
-                </motion.button>
+
+                  {activePortrait?.isCustom && (
+                    <motion.button
+                      whileTap={{ scale: 0.9 }}
+                      type="button"
+                      onClick={handleRemoveCustom}
+                      title="Remove photo"
+                      aria-label="Remove saved photo"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white/90 backdrop-blur-md"
+                    >
+                      <Trash className="h-3.5 w-3.5" />
+                    </motion.button>
+                  )}
+
+                  <motion.button
+                    whileTap={{ scale: 0.9 }}
+                    type="button"
+                    onClick={handleSave}
+                    title="Save snapshot"
+                    aria-label="Save snapshot"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white/90 backdrop-blur-md"
+                  >
+                    <DownloadSimple className="h-3.5 w-3.5" />
+                  </motion.button>
+
+                  <motion.button
+                    whileTap={{ scale: 0.9 }}
+                    type="button"
+                    onClick={triggerLock}
+                    title="Lock app"
+                    aria-label="Lock app"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white/90 backdrop-blur-md"
+                  >
+                    <LockSimple className="h-3.5 w-3.5" />
+                  </motion.button>
+                </div>
               </div>
+
+              <AnimatePresence mode="wait">
+                <motion.span
+                  key={`${resolvedTheme}-${lineIndex}`}
+                  initial={{ opacity: 0, y: 2 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -2 }}
+                  transition={{ duration: 0.25 }}
+                  className="font-editorial max-w-[280px] text-center text-[13.5px] italic text-white/85 drop-shadow"
+                >
+                  {activeLines[lineIndex % activeLines.length]}
+                </motion.span>
+              </AnimatePresence>
+
+              <AnimatePresence>
+                {showMilestoneBanner && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                    className="pointer-events-auto flex w-[min(305px,85vw)] items-start justify-between gap-2.5 rounded-xl bg-white px-3 py-2.5 text-left text-[#0b0b0e] shadow-[0_12px_30px_rgba(0,0,0,0.6)]"
+                  >
+                    <div className="min-w-0">
+                      <div className="mb-0.5 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#8f473a]">
+                        {milestone.title}
+                      </div>
+                      <div className="font-editorial text-[12.5px] italic leading-snug text-[#0b0b0e]">
+                        {milestone.line}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        haptic(6);
+                        setDismissedMilestoneKey(milestone.key);
+                      }}
+                      aria-label="Dismiss reminder"
+                      className="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[#0b0b0e]/10 text-[#0b0b0e]/70"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </header>
 

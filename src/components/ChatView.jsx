@@ -132,33 +132,26 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
       className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+56px)] md:px-4 md:pt-3 md:pb-[84px]"
     >
       <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col md:overflow-hidden md:rounded-3xl md:border md:border-[var(--border-subtle)] md:bg-[var(--surface-card)]/40 md:shadow-2xl md:backdrop-blur-md">
-      {/* Top Chat Header */}
+      {/* Minimal Single-Row Chat Header */}
       <header
-        className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3 backdrop-blur-md"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 10px)' }}
+        className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-2.5 backdrop-blur-xl"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 8px)' }}
       >
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--accent)]/20 text-[14px] font-semibold text-[var(--accent)]">
+          <div className="relative flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent)]/20 text-[13px] font-semibold text-[var(--accent)]">
             {partnerName[0]}
+            <span
+              className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--surface-header)] ${
+                isCloudLive ? 'bg-emerald-500' : 'bg-[var(--accent)]/60'
+              }`}
+            />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <span className="font-editorial text-[16px] font-medium italic text-[var(--text-primary)]">
-                {partnerName}
-              </span>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium ${
-                  isCloudLive
-                    ? 'bg-emerald-500/15 text-emerald-500'
-                    : 'bg-[var(--border-subtle)] text-[var(--text-muted)]'
-                }`}
-              >
-                <span className={`h-1.5 w-1.5 rounded-full ${isCloudLive ? 'bg-emerald-500' : 'bg-current'}`} />
-                {isCloudLive ? 'Live' : 'Local'}
-              </span>
+            <div className="font-editorial text-[17px] leading-tight font-medium italic text-[var(--text-primary)]">
+              {partnerName}
             </div>
             <div className="text-[11px] text-[var(--text-muted)]">
-              {partnerMood ? `Mood: ${partnerMood}` : 'Double-tap any message to ❤️'}
+              {partnerMood || 'Double-tap a message to heart'}
             </div>
           </div>
         </div>
@@ -170,15 +163,15 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
               haptic?.(6);
               onSwitchMe();
             }}
-            className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] active:scale-95"
+            className="rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95"
           >
-            You: <span className="font-semibold text-[var(--accent)]">{me === 'anuj' ? 'Anuj' : 'Anvesha'}</span>
+            {me === 'anuj' ? 'Anuj' : 'Anvesha'}
           </button>
           <button
             type="button"
             onClick={onLock}
             aria-label="Lock app"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-primary)] active:scale-95"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)] active:scale-95"
           >
             <LockSimple className="h-4 w-4" />
           </button>

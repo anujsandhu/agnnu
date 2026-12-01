@@ -142,164 +142,81 @@ export default function AlbumView({
 
   return (
     <section className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+58px)] md:pb-[84px]">
-      {/* Home Header */}
+      {/* Minimal Single-Row Top Bar */}
       <header
-        className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-3.5 pb-3 backdrop-blur-md"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 10px)' }}
+        className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-3.5 pb-2.5 backdrop-blur-xl"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 8px)' }}
       >
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="font-editorial m-0 truncate text-[19px] font-medium italic text-[var(--text-primary)]">
-                  Our Album
-                </h1>
-                <span className="font-mono-num rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
-                  {liveDistanceText ? `${istStatus.dayLabel} · ${liveDistanceText}` : istStatus.dayLabel}
-                </span>
-              </div>
-              <p className="m-0 mt-0.5 text-[11px] text-[var(--text-muted)]">
-                Anuj &amp; Anvesha&apos;s shared memories · {orderedPhotos.length} photos
-              </p>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1.5">
-              {/* Album / Living Portrait Home Mode Toggle */}
-              <div
-                className="grid grid-cols-2 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] p-0.5"
-                role="group"
-                aria-label="Home screen mode"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptic?.(6);
-                    onChangeHomeMode('album');
-                  }}
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                    homeMode === 'album'
-                      ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                      : 'text-[var(--text-muted)]'
-                  }`}
-                >
-                  <ImageIcon className="h-3 w-3" />
-                  <span>Album</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptic?.(6);
-                    onChangeHomeMode('living');
-                  }}
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                    homeMode === 'living'
-                      ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                      : 'text-[var(--text-muted)]'
-                  }`}
-                >
-                  <Sparkle className="h-3.5 w-3.5" weight={homeMode === 'living' ? 'fill' : 'regular'} />
-                  <span>Living</span>
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={onLock}
-                aria-label="Lock app"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)]"
-              >
-                <LockSimple className="h-4 w-4" />
-              </button>
-            </div>
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2">
+          <div className="flex items-baseline gap-2 min-w-0">
+            <h1 className="font-editorial m-0 text-[20px] font-medium italic tracking-tight text-[var(--text-primary)]">
+              Album
+            </h1>
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              {orderedPhotos.length} photos
+            </span>
           </div>
 
-          {/* Partner Upload Bar + Quick Filter Chips */}
-          <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  haptic?.(6);
-                  onSwitchMe();
-                }}
-                className="shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-2 text-[11.5px] font-medium text-[var(--text-primary)]"
-              >
-                Uploading as:{' '}
-                <strong className="text-[var(--accent)]">{me === 'anuj' ? 'Anuj' : 'Anvesha'}</strong>
-              </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => {
+                haptic?.(8);
+                onOpenCamera(captionDraft.trim());
+                setCaptionDraft('');
+              }}
+              title="Click photo inside app"
+              aria-label="Click photo with camera"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)] active:scale-95 disabled:opacity-50"
+            >
+              <Camera className="h-4 w-4" weight="duotone" />
+            </button>
 
+            <label
+              title="Upload photos"
+              aria-label="Upload photos"
+              className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-[var(--accent)] px-3 text-[11.5px] font-semibold text-[var(--accent-ink)] active:scale-95 ${
+                uploading ? 'pointer-events-none opacity-65' : ''
+              }`}
+            >
+              {uploading ? (
+                <CircleNotch className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Images className="h-3.5 w-3.5" weight="bold" />
+              )}
+              <span>{uploading ? 'Saving…' : 'Add'}</span>
               <input
-                type="text"
-                value={captionDraft}
-                onChange={(e) => setCaptionDraft(e.target.value)}
-                placeholder="Caption next photo..."
-                className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none select-text md:w-52 md:flex-none"
-              />
-
-              <button
-                type="button"
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
                 disabled={uploading}
-                onClick={() => {
-                  haptic?.(8);
-                  onOpenCamera(captionDraft.trim());
-                  setCaptionDraft('');
-                }}
-                title="Click photo inside the app"
-                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[12px] font-semibold text-[var(--accent)] active:scale-95 disabled:opacity-50"
-              >
-                <Camera className="h-4 w-4" weight="duotone" />
-                <span className="hidden sm:inline">Click</span>
-              </button>
+                onChange={handleGalleryPick}
+              />
+            </label>
 
-              <label
-                className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 text-[12px] font-semibold text-[var(--accent-ink)] active:scale-95 ${
-                  uploading ? 'pointer-events-none opacity-65' : ''
-                }`}
-              >
-                {uploading ? (
-                  <>
-                    <CircleNotch className="h-4 w-4 animate-spin" />
-                    <span>Saving…</span>
-                  </>
-                ) : (
-                  <>
-                    <Images className="h-4 w-4" weight="duotone" />
-                    <span>Upload</span>
-                  </>
-                )}
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  hidden
-                  disabled={uploading}
-                  onChange={handleGalleryPick}
-                />
-              </label>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                haptic?.(6);
+                onChangeHomeMode('living');
+              }}
+              title="Switch to Living Portrait"
+              className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95"
+            >
+              <Sparkle className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
+              <span className="hidden sm:inline">Living</span>
+            </button>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
-              {FILTERS.map((item) => {
-                const active = filter === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      haptic?.(5);
-                      setFilter(item.id);
-                    }}
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                      active
-                        ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                        : 'border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-muted)]'
-                    }`}
-                  >
-                    {item.label} ({counts[item.id] ?? 0})
-                  </button>
-                );
-              })}
-            </div>
+            <button
+              type="button"
+              onClick={onLock}
+              aria-label="Lock app"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)] active:scale-95"
+            >
+              <LockSimple className="h-4 w-4" />
+            </button>
           </div>
         </div>
       </header>
@@ -320,9 +237,55 @@ export default function AlbumView({
 
       {/* Scrollable Shared Album Grid */}
       <div
-        className="flex-1 overflow-y-auto px-3 py-3.5 md:px-6 md:py-5"
+        className="flex-1 overflow-y-auto px-3 py-3 md:px-6 md:py-5"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
+        {/* Lightweight scrollable filter + caption strip (out of the top navbar) */}
+        <div className="mx-auto mb-3 flex w-full max-w-6xl flex-col gap-2 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+            {FILTERS.map((item) => {
+              const active = filter === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    haptic?.(5);
+                    setFilter(item.id);
+                  }}
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    active
+                      ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)]'
+                      : 'border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-muted)]'
+                  }`}
+                >
+                  {item.label} · {counts[item.id] ?? 0}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                haptic?.(6);
+                onSwitchMe();
+              }}
+              className="shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-primary)]"
+            >
+              As <strong className="text-[var(--accent)]">{me === 'anuj' ? 'Anuj' : 'Anvesha'}</strong>
+            </button>
+            <input
+              type="text"
+              value={captionDraft}
+              onChange={(e) => setCaptionDraft(e.target.value)}
+              placeholder="Optional caption for next photo…"
+              className="h-8 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none select-text md:w-56 md:flex-none"
+            />
+          </div>
+        </div>
+
         {filteredPhotos.length === 0 ? (
           <div className="mx-auto flex max-w-md flex-col items-center justify-center rounded-3xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-card)] px-6 py-12 text-center backdrop-blur-md">
             <ImageIcon className="mb-3 h-10 w-10 text-[var(--accent)] opacity-80" />
