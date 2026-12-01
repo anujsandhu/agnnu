@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Delete, Fingerprint, Lock, ShieldCheck } from 'lucide-react';
 import {
@@ -38,9 +38,16 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
   const [bioAvailable, setBioAvailable] = useState(false);
   const [bioEnabled, setBioEnabled] = useState(() => hasBiometricEnabled());
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const autoBioPromptedRef = useRef(false);
+  const onUnlockRef = useRef(onUnlock);
   const [cooldownSec, setCooldownSec] = useState(() =>
     Math.ceil(getLockCooldownRemainingMs() / 1000)
   );
+
+  useEffect(() => {
+    onUnlockRef.current = onUnlock;
+  }, [onUnlock]);
 
   useEffect(() => {
     if (cooldownSec <= 0) return undefined;
@@ -70,31 +77,38 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
   }, []);
 
   const tryBiometricUnlock = useCallback(async () => {
-    if (!bioAvailable || !bioEnabled || busy) return;
+    if (!bioAvailable || !bioEnabled || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setErrorMsg('');
     try {
       const ok = await unlockWithBiometric();
       if (ok) {
         haptic(10);
-        onUnlock?.();
+        onUnlockRef.current?.();
       }
     } catch {
       setErrorMsg('Fingerprint cancelled — enter PIN');
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
-  }, [bioAvailable, bioEnabled, busy, onUnlock]);
+  }, [bioAvailable, bioEnabled]);
 
-  // Auto-prompt fingerprint on unlock screen when enabled
+  // Auto-prompt fingerprint ONCE per lock screen appearance
   useEffect(() => {
-    if (stage === 'unlock' && bioAvailable && bioEnabled) {
-      const id = setTimeout(() => {
-        tryBiometricUnlock();
-      }, 260);
-      return () => clearTimeout(id);
+    if (stage !== 'unlock') {
+      autoBioPromptedRef.current = false;
+      return undefined;
     }
-    return undefined;
+    if (!bioAvailable || !bioEnabled || autoBioPromptedRef.current) {
+      return undefined;
+    }
+    autoBioPromptedRef.current = true;
+    const id = setTimeout(() => {
+      tryBiometricUnlock();
+    }, 260);
+    return () => clearTimeout(id);
   }, [stage, bioAvailable, bioEnabled, tryBiometricUnlock]);
 
   const handleCompletePin = useCallback(

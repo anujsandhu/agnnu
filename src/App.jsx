@@ -230,7 +230,7 @@ export default function App() {
         hiddenAtRef.current = Date.now();
       } else if (document.visibilityState === 'visible') {
         if (hiddenAtRef.current && Date.now() - hiddenAtRef.current > 5000) {
-          setLockState({ checked: true, locked: true, mode: 'unlock' });
+          setLockState((prev) => (prev.locked ? prev : { checked: true, locked: true, mode: 'unlock' }));
         }
         hiddenAtRef.current = 0;
       }
@@ -494,6 +494,10 @@ export default function App() {
       await showInstantNotification('Alerts Enabled ❤️', 'Morning, night, chat, and special day alerts are ready');
     }
   };
+
+  const handleUnlock = useCallback(() => {
+    setLockState({ checked: true, locked: false, mode: 'unlock' });
+  }, []);
 
   const triggerLock = () => {
     haptic(8);
@@ -1188,7 +1192,7 @@ export default function App() {
           >
             <AppLock
               initialMode={lockState.mode}
-              onUnlock={() => setLockState({ checked: true, locked: false, mode: 'unlock' })}
+              onUnlock={handleUnlock}
             />
           </motion.div>
         )}
