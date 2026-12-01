@@ -13,7 +13,9 @@
     "cap:open": "npx cap open android",
     "android:apk": "npm run cap:sync && cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home ./gradlew assembleDebug",
     "android:release": "npm run cap:sync && cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home ./gradlew assembleRelease",
-    "android:aab": "npm run cap:sync && cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home ./gradlew bundleRelease"
+    "android:aab": "npm run cap:sync && cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home ./gradlew bundleRelease",
+    "release:pack": "node scripts/pack-release.mjs",
+    "release:all": "npm run android:apk && npm run android:release && npm run android:aab && npm run release:pack"
   },
   "dependencies": {
     "@capacitor/core": "^9.0.0",

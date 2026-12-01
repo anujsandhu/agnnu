@@ -1,9 +1,9 @@
 node_modules/
 .vercel/
 dist/
-public/*.jpeg
-public/*.jpg
-public/*.png
+release/
+public/icon-*.png
+public/apple-touch-icon.png
 .DS_Store
 *.log
 .env*
