@@ -25,12 +25,12 @@ const buildNaturalColorStr = (lum, r, g, b) => {
 };
 
 const PortraitCanvas = forwardRef(function PortraitCanvas(
-  { portraits, currentIndex, motion, renderMode, autoMorph, onAutoAdvance },
+  { portraits, currentIndex, motion, renderMode, autoMorph, onAutoAdvance, contained = false },
   ref
 ) {
   const canvasRef = useRef(null);
-  const propsRef = useRef({ portraits, currentIndex, motion, renderMode, autoMorph, onAutoAdvance });
-  propsRef.current = { portraits, currentIndex, motion, renderMode, autoMorph, onAutoAdvance };
+  const propsRef = useRef({ portraits, currentIndex, motion, renderMode, autoMorph, onAutoAdvance, contained });
+  propsRef.current = { portraits, currentIndex, motion, renderMode, autoMorph, onAutoAdvance, contained };
 
   const engineRef = useRef(null);
 
@@ -162,8 +162,10 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
     };
 
     const computeGridMetrics = () => {
-      eng.width = window.innerWidth;
-      eng.height = window.innerHeight;
+      const isContained = Boolean(propsRef.current.contained);
+      const parentRect = isContained ? canvas.parentElement?.getBoundingClientRect() : null;
+      eng.width = parentRect && parentRect.width > 40 ? Math.round(parentRect.width) : window.innerWidth;
+      eng.height = parentRect && parentRect.height > 40 ? Math.round(parentRect.height) : window.innerHeight;
       eng.dpr = Math.min(window.devicePixelRatio || 1, 2);
 
       canvas.width = Math.floor(eng.width * eng.dpr);
@@ -173,10 +175,12 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
 
       const isMobile = eng.width < 640;
       const isEmoji = propsRef.current.renderMode === 'emoji';
-      const targetCols = isEmoji
-        ? (isMobile ? TARGET_COLS_PHONE_EMOJI : TARGET_COLS_DESKTOP_EMOJI)
-        : (isMobile ? TARGET_COLS_PHONE : TARGET_COLS_DESKTOP);
-      const effectiveW = isMobile ? eng.width : Math.min(eng.width, Math.round(eng.height * 0.68));
+      const targetCols = isContained
+        ? (isEmoji ? 44 : 84)
+        : isEmoji
+          ? (isMobile ? TARGET_COLS_PHONE_EMOJI : TARGET_COLS_DESKTOP_EMOJI)
+          : (isMobile ? TARGET_COLS_PHONE : TARGET_COLS_DESKTOP);
+      const effectiveW = isContained || isMobile ? eng.width : Math.min(eng.width, Math.round(eng.height * 0.68));
       const rawCellW = effectiveW / targetCols;
 
       if (isEmoji) {
@@ -214,7 +218,14 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
       let offsetCol = 0;
       let offsetRow = 0;
 
-      if (screenAspect < 0.72) {
+      if (propsRef.current.contained) {
+        const boxW = totalW * 0.96;
+        const boxH = totalH * 0.96;
+        boxCols = Math.max(16, Math.round(boxW / cellW));
+        boxRows = Math.max(16, Math.round(boxH / cellH));
+        offsetCol = Math.floor((cols - boxCols) / 2);
+        offsetRow = Math.floor((rows - boxRows) / 2);
+      } else if (screenAspect < 0.72) {
         const targetBoxAspect = (focal.portraitAspect || 0.82) * 0.9;
         const boxW = totalW * 0.98;
         const boxH = Math.min(totalH * 0.58, boxW / targetBoxAspect);
@@ -663,13 +674,21 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
     };
     rafId = requestAnimationFrame(renderFrame);
 
+    const toCanvasCoords = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    };
+
     const onPointerDown = (e) => {
-      canvas.setPointerCapture(e.pointerId);
+      if (!propsRef.current.contained) {
+        canvas.setPointerCapture(e.pointerId);
+      }
+      const { x, y } = toCanvasCoords(e);
       eng.pointer.active = true;
-      eng.pointer.x = e.clientX;
-      eng.pointer.y = e.clientY;
-      eng.pointer.lastX = e.clientX;
-      eng.pointer.lastY = e.clientY;
+      eng.pointer.x = x;
+      eng.pointer.y = y;
+      eng.pointer.lastX = x;
+      eng.pointer.lastY = y;
       eng.pointer.vx = 0;
       eng.pointer.vy = 0;
       eng.pointer.downTime = performance.now();
@@ -678,22 +697,24 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
 
     const onPointerMove = (e) => {
       if (!eng.pointer.active && e.pointerType === 'touch') return;
-      const dx = e.clientX - eng.pointer.lastX;
-      const dy = e.clientY - eng.pointer.lastY;
+      const { x, y } = toCanvasCoords(e);
+      const dx = x - eng.pointer.lastX;
+      const dy = y - eng.pointer.lastY;
       if (Math.hypot(dx, dy) > 4) eng.pointer.moved = true;
       eng.pointer.vx = clamp(dx, -24, 24);
       eng.pointer.vy = clamp(dy, -24, 24);
-      eng.pointer.lastX = e.clientX;
-      eng.pointer.lastY = e.clientY;
-      eng.pointer.x = e.clientX;
-      eng.pointer.y = e.clientY;
+      eng.pointer.lastX = x;
+      eng.pointer.lastY = y;
+      eng.pointer.x = x;
+      eng.pointer.y = y;
       if (e.pointerType !== 'touch') eng.pointer.active = true;
     };
 
     const onPointerUp = (e) => {
       const now = performance.now();
+      const { x, y } = toCanvasCoords(e);
       if (!eng.pointer.moved && now - eng.pointer.downTime < 280) {
-        eng.pulses.push({ x: e.clientX, y: e.clientY, start: now });
+        eng.pulses.push({ x, y, start: now });
       }
       if (e.pointerType === 'touch') eng.pointer.active = false;
       eng.pointer.vx = 0;
@@ -728,9 +749,16 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
     window.addEventListener('deviceorientation', onOrientation);
     window.addEventListener('resize', onResize);
 
+    let observer = null;
+    if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
+      observer = new ResizeObserver(onResize);
+      observer.observe(canvas.parentElement);
+    }
+
     return () => {
       cancelAnimationFrame(rafId);
       clearTimeout(resizeTimer);
+      observer?.disconnect();
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
@@ -760,7 +788,7 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
     <canvas
       ref={canvasRef}
       aria-label="Living portrait made of i love you and hearts"
-      className="block h-full w-full touch-none cursor-crosshair"
+      className={`block h-full w-full cursor-crosshair ${contained ? 'touch-pan-y' : 'touch-none'}`}
     />
   );
 });

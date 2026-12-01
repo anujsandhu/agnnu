@@ -2,17 +2,20 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Alarm,
+  ArrowsOutSimple,
   Camera,
   CaretLeft,
   CaretRight,
   CircleNotch,
   DownloadSimple,
+  Heart,
   Image as ImageIcon,
   Images,
   Panorama,
   PaperPlaneTilt,
   Sparkle,
   SpeakerHigh,
+  TextT,
   Trash,
   Vibrate,
   X
@@ -27,8 +30,10 @@ import {
 } from '../data/quickActions.js';
 import { sendCoupleAlarm, sendCouplePing } from '../services/firestore.js';
 import { primeAlarmAudio } from '../utils/alarmAudio.js';
+import { getIstDateKey } from '../utils/istTime.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
 import AvatarChip from './AvatarChip.jsx';
+import PortraitCanvas from './PortraitCanvas.jsx';
 
 const MODE_ICON = {
   both: Alarm,
@@ -61,6 +66,18 @@ export default function AlbumView({
   const [toast, setToast] = useState('');
   const [alarmMode, setAlarmMode] = useState(getSavedAlarmMode);
   const [alarmDraft, setAlarmDraft] = useState('');
+  const [heroRenderMode, setHeroRenderMode] = useState('text'); // 'text' | 'emoji'
+
+  const todayIstKey = getIstDateKey();
+  const featuredIndex = useMemo(() => {
+    if (!portraits.length) return 0;
+    const todaysUpload = portraits.findIndex(
+      (p) => p.isCustom && p.createdAt && getIstDateKey(new Date(p.createdAt)) === todayIstKey
+    );
+    if (todaysUpload >= 0) return todaysUpload;
+    return Math.abs(istStatus?.days || 0) % portraits.length;
+  }, [portraits, todayIstKey, istStatus?.days]);
+  const featuredPortrait = portraits[featuredIndex] || null;
 
   const partnerKey = me === 'anuj' ? 'anvesha' : 'anuj';
   const myProfile = profiles?.[me] || {};
@@ -270,162 +287,236 @@ export default function AlbumView({
         )}
       </AnimatePresence>
 
-      {/* Scrollable Home Feed: Quick Actions + Pure Pinterest Masonry Gallery */}
+      {/* Scrollable Home Feed: Featured Picture of the Day + Quick Hub + Pinterest Gallery */}
       <div
         className="flex-1 overflow-y-auto px-3 py-3 md:px-6 md:py-5"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
-        {/* Quick Hub: Partner Status, Quick Messages & One-Click Alarm */}
-        <div className="mx-auto mb-3.5 w-full max-w-6xl rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.08)] backdrop-blur-xl md:p-4">
-          <div className="mb-2.5 flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <div className="relative shrink-0">
-                <AvatarChip
-                  src={partnerProfile.avatarUrl}
-                  name={partnerDisplayName}
-                  size="h-7 w-7"
-                  textSize="text-[11px]"
-                  isPartner={partnerKey === 'anvesha'}
-                />
-                {partnerOnline && (
-                  <span className="absolute right-0 bottom-0 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-[var(--surface-card-strong)]" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <div className="truncate text-[12px] font-semibold text-[var(--text-primary)]">
-                  {partnerDisplayName} · {partnerMood}
-                </div>
-                <div className="truncate text-[10.5px] text-[var(--text-muted)]">
-                  {partnerOnline ? 'Online now' : istStatus?.greeting?.title || 'Thinking of you'}
-                  {liveDistanceText ? ` · ${liveDistanceText}` : ''}
-                </div>
-              </div>
-            </div>
+        <div className="mx-auto mb-3.5 grid w-full max-w-6xl grid-cols-1 gap-3.5 md:grid-cols-[1.1fr_1fr] md:items-stretch">
+          {/* Featured Picture of the Day in Living "i love you" Text & Emojis */}
+          {featuredPortrait && (
+            <div className="relative h-[300px] overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[#080305] shadow-[0_12px_32px_rgba(0,0,0,0.22)] sm:h-[340px] md:h-auto md:min-h-[300px]">
+              <PortraitCanvas
+                contained
+                portraits={portraits}
+                currentIndex={featuredIndex}
+                motion="breathe"
+                renderMode={heroRenderMode}
+                autoMorph={false}
+              />
 
-            {myCurrentSlotMissing && onOpenDaily && (
-              <button
-                type="button"
-                onClick={() => {
-                  haptic?.(8);
-                  onOpenDaily();
-                }}
-                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 text-[10.5px] font-semibold text-[var(--accent-ink)] active:scale-95"
-              >
-                <Camera className="h-3 w-3" weight="fill" />
-                <span>{currentSlot === 'morning' ? 'Morning snap' : 'Evening snap'}</span>
-              </button>
-            )}
-          </div>
+              <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/75 via-black/30 to-transparent p-3">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/45 px-2.5 py-1 text-[10.5px] font-medium text-white/95 backdrop-blur-md">
+                  <Sparkle className="h-3 w-3 text-[#eab6aa]" weight="fill" />
+                  <span>Picture of the day</span>
+                </span>
 
-          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 md:gap-4">
-            {/* Quick Messages & Pings */}
-            <div>
-              <div className="mb-1.5 flex items-center gap-1 text-[10.5px] font-medium text-[var(--text-muted)]">
-                <PaperPlaneTilt className="h-3 w-3 text-[var(--accent)]" weight="fill" />
-                <span>Quick message &amp; pings</span>
-              </div>
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
-                {istStatus?.greeting && (
-                  <button
-                    type="button"
-                    onClick={() => handleQuickSendMsg(istStatus.greeting.title, istStatus.greeting.quickMsg)}
-                    className="shrink-0 rounded-full bg-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-ink)] active:scale-95"
-                  >
-                    {istStatus.greeting.title}
-                  </button>
-                )}
-                {PINGS.map((ping) => (
-                  <button
-                    key={ping.id}
-                    type="button"
-                    onClick={() => handleQuickSendMsg(ping.label, `${ping.label} ${ping.emoji}`)}
-                    className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] active:scale-95"
-                  >
-                    {ping.emoji} {ping.label}
-                  </button>
-                ))}
-                {QUICK_NOTES.slice(0, 4).map((item) => (
-                  <button
-                    key={item.label}
-                    type="button"
-                    onClick={() => handleQuickSendMsg(item.label, item.text)}
-                    className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] active:scale-95"
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* One-Click Alarm with Mode Picker */}
-            <div>
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1 text-[10.5px] font-medium text-[var(--text-muted)]">
-                  <Alarm className="h-3 w-3 text-[var(--accent)]" weight="fill" />
-                  <span>One-click alarm</span>
-                </div>
-                <div
-                  className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--input-bg)] p-0.5"
-                  role="group"
-                  aria-label="Home alarm mode"
-                >
-                  {ALARM_MODE_META.map((opt) => {
-                    const active = alarmMode === opt.id;
-                    const ModeIcon = MODE_ICON[opt.id];
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => handleSelectAlarmMode(opt.id)}
-                        className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[9.5px] font-medium transition-colors ${
-                          active
-                            ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)]'
-                            : 'text-[var(--text-muted)]'
-                        }`}
-                      >
-                        <ModeIcon className="h-2.5 w-2.5" weight={active ? 'fill' : 'regular'} />
-                        <span>{opt.shortLabel}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
-                {ALARM_QUICK_MSGS.slice(0, 4).map((msg) => (
-                  <button
-                    key={msg}
-                    type="button"
-                    onClick={() => handleQuickAlarm(msg)}
-                    className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] active:scale-95"
-                  >
-                    {msg}
-                  </button>
-                ))}
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleQuickAlarm();
-                }}
-                className="mt-1.5 flex items-center gap-1.5"
-              >
-                <input
-                  type="text"
-                  value={alarmDraft}
-                  onChange={(e) => setAlarmDraft(e.target.value)}
-                  placeholder={`Buzz ${partnerDisplayName}…`}
-                  className="h-8 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
-                />
                 <button
-                  type="submit"
-                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl bg-[var(--accent)] px-2.5 text-[11px] font-semibold text-[var(--accent-ink)] active:scale-95"
+                  type="button"
+                  onClick={() => {
+                    haptic?.(8);
+                    onPlayPortrait?.(featuredPortrait.id);
+                  }}
+                  aria-label="Open full-screen living portrait"
+                  className="pointer-events-auto inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-black/50 text-white/90 backdrop-blur-md active:scale-95"
                 >
-                  <Alarm className="h-3.5 w-3.5" weight="fill" />
-                  <span>Buzz</span>
+                  <ArrowsOutSimple className="h-3.5 w-3.5" />
                 </button>
-              </form>
+              </div>
+
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-3">
+                <span className="truncate text-[11px] font-medium text-white/85">
+                  {heroRenderMode === 'emoji' ? 'Made of hearts ❤️' : 'Made of “i love you”'}
+                </span>
+
+                <div
+                  className="pointer-events-auto inline-flex rounded-full border border-white/20 bg-black/55 p-0.5 backdrop-blur-md"
+                  role="group"
+                  aria-label="Picture of the day style"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptic?.(6);
+                      setHeroRenderMode('text');
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                      heroRenderMode === 'text' ? 'bg-white text-[#0b0b0e]' : 'text-white/75'
+                    }`}
+                  >
+                    <TextT className="h-3 w-3" weight="bold" />
+                    <span>i love you</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptic?.(6);
+                      setHeroRenderMode('emoji');
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                      heroRenderMode === 'emoji' ? 'bg-white text-[#0b0b0e]' : 'text-white/75'
+                    }`}
+                  >
+                    <Heart className="h-3 w-3 text-rose-500" weight="fill" />
+                    <span>Emojis</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Quick Hub: Partner Status, Quick Messages & One-Click Alarm */}
+          <div className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.08)] backdrop-blur-xl md:p-4">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="relative shrink-0">
+                  <AvatarChip
+                    src={partnerProfile.avatarUrl}
+                    name={partnerDisplayName}
+                    size="h-7 w-7"
+                    textSize="text-[11px]"
+                    isPartner={partnerKey === 'anvesha'}
+                  />
+                  {partnerOnline && (
+                    <span className="absolute right-0 bottom-0 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-[var(--surface-card-strong)]" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate text-[12px] font-semibold text-[var(--text-primary)]">
+                    {partnerDisplayName} · {partnerMood}
+                  </div>
+                  <div className="truncate text-[10.5px] text-[var(--text-muted)]">
+                    {partnerOnline ? 'Online now' : istStatus?.greeting?.title || 'Thinking of you'}
+                    {liveDistanceText ? ` · ${liveDistanceText}` : ''}
+                  </div>
+                </div>
+              </div>
+
+              {myCurrentSlotMissing && onOpenDaily && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic?.(8);
+                    onOpenDaily();
+                  }}
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-[var(--accent)] px-2.5 text-[10.5px] font-semibold text-[var(--accent-ink)] active:scale-95"
+                >
+                  <Camera className="h-3 w-3" weight="fill" />
+                  <span>{currentSlot === 'morning' ? 'Morning snap' : 'Evening snap'}</span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5">
+              {/* Quick Messages & Pings */}
+              <div>
+                <div className="mb-1.5 flex items-center gap-1 text-[10.5px] font-medium text-[var(--text-muted)]">
+                  <PaperPlaneTilt className="h-3 w-3 text-[var(--accent)]" weight="fill" />
+                  <span>Quick message &amp; pings</span>
+                </div>
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+                  {istStatus?.greeting && (
+                    <button
+                      type="button"
+                      onClick={() => handleQuickSendMsg(istStatus.greeting.title, istStatus.greeting.quickMsg)}
+                      className="shrink-0 rounded-full bg-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-ink)] active:scale-95"
+                    >
+                      {istStatus.greeting.title}
+                    </button>
+                  )}
+                  {PINGS.map((ping) => (
+                    <button
+                      key={ping.id}
+                      type="button"
+                      onClick={() => handleQuickSendMsg(ping.label, `${ping.label} ${ping.emoji}`)}
+                      className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] active:scale-95"
+                    >
+                      {ping.emoji} {ping.label}
+                    </button>
+                  ))}
+                  {QUICK_NOTES.slice(0, 4).map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => handleQuickSendMsg(item.label, item.text)}
+                      className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] active:scale-95"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* One-Click Alarm with Mode Picker */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1 text-[10.5px] font-medium text-[var(--text-muted)]">
+                    <Alarm className="h-3 w-3 text-[var(--accent)]" weight="fill" />
+                    <span>One-click alarm</span>
+                  </div>
+                  <div
+                    className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--input-bg)] p-0.5"
+                    role="group"
+                    aria-label="Home alarm mode"
+                  >
+                    {ALARM_MODE_META.map((opt) => {
+                      const active = alarmMode === opt.id;
+                      const ModeIcon = MODE_ICON[opt.id];
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleSelectAlarmMode(opt.id)}
+                          className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[9.5px] font-medium transition-colors ${
+                            active
+                              ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)]'
+                              : 'text-[var(--text-muted)]'
+                          }`}
+                        >
+                          <ModeIcon className="h-2.5 w-2.5" weight={active ? 'fill' : 'regular'} />
+                          <span>{opt.shortLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+                  {ALARM_QUICK_MSGS.slice(0, 4).map((msg) => (
+                    <button
+                      key={msg}
+                      type="button"
+                      onClick={() => handleQuickAlarm(msg)}
+                      className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] active:scale-95"
+                    >
+                      {msg}
+                    </button>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleQuickAlarm();
+                  }}
+                  className="mt-1.5 flex items-center gap-1.5"
+                >
+                  <input
+                    type="text"
+                    value={alarmDraft}
+                    onChange={(e) => setAlarmDraft(e.target.value)}
+                    placeholder={`Buzz ${partnerDisplayName}…`}
+                    className="h-8 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl bg-[var(--accent)] px-2.5 text-[11px] font-semibold text-[var(--accent-ink)] active:scale-95"
+                  >
+                    <Alarm className="h-3.5 w-3.5" weight="fill" />
+                    <span>Buzz</span>
+                  </button>
+                </form>
+              </div>
             </div>
           </div>
         </div>
