@@ -235,6 +235,20 @@ const DEFAULT_COUPLE_STATE = {
     anuj: null,
     anvesha: null
   },
+  profiles: {
+    anuj: {
+      displayName: 'Anuj',
+      username: 'anuj_18nov',
+      avatarUrl: null,
+      updatedAt: 0
+    },
+    anvesha: {
+      displayName: 'Anvesha',
+      username: 'anvesha_18nov',
+      avatarUrl: null,
+      updatedAt: 0
+    }
+  },
   dailyAnswers: {},
   wallpaper: {
     id: 'velvet-crimson',
@@ -251,16 +265,41 @@ const DEFAULT_COUPLE_STATE = {
   lastPing: null
 };
 
+function mergeCoupleState(data) {
+  const safe = data || {};
+  return {
+    ...DEFAULT_COUPLE_STATE,
+    ...safe,
+    profiles: {
+      anuj: { ...DEFAULT_COUPLE_STATE.profiles.anuj, ...(safe.profiles?.anuj || {}) },
+      anvesha: { ...DEFAULT_COUPLE_STATE.profiles.anvesha, ...(safe.profiles?.anvesha || {}) }
+    }
+  };
+}
+
+export function normalizeUsername(raw = '') {
+  return String(raw)
+    .trim()
+    .replace(/^@+/, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 24);
+}
+
 export function subscribeCoupleState(cb) {
   const db = getDb();
-  if (!db) return subscribeLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE, cb);
+  if (!db) {
+    return subscribeLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE, (data) => cb(mergeCoupleState(data)));
+  }
 
   return onSnapshot(
     doc(db, ...COUPLE_DOC_PATH),
     (snap) => {
-      cb(snap.exists() ? { ...DEFAULT_COUPLE_STATE, ...snap.data() } : DEFAULT_COUPLE_STATE);
+      cb(snap.exists() ? mergeCoupleState(snap.data()) : DEFAULT_COUPLE_STATE);
     },
-    () => cb(readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE))
+    () => cb(mergeCoupleState(readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE)))
   );
 }
 
@@ -301,6 +340,27 @@ export async function updatePartnerPresence(who, presencePayload) {
     return;
   }
   await setDoc(doc(db, ...COUPLE_DOC_PATH), { presence: { [who]: presencePayload } }, { merge: true });
+}
+
+export async function updatePartnerProfile(who, patch) {
+  const db = getDb();
+  const baseProfile = DEFAULT_COUPLE_STATE.profiles[who] || { displayName: who, username: who };
+  const cleanPatch = { ...patch, updatedAt: Date.now() };
+  if (cleanPatch.username !== undefined) {
+    cleanPatch.username = normalizeUsername(cleanPatch.username) || baseProfile.username;
+  }
+  if (!db) {
+    const cur = mergeCoupleState(readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE));
+    writeLocal(LOCAL_KEYS.couple, {
+      ...cur,
+      profiles: {
+        ...cur.profiles,
+        [who]: { ...(cur.profiles?.[who] || baseProfile), ...cleanPatch }
+      }
+    });
+    return;
+  }
+  await setDoc(doc(db, ...COUPLE_DOC_PATH), { profiles: { [who]: cleanPatch } }, { merge: true });
 }
 
 export async function saveDailyAnswer(dayKey, who, answer) {

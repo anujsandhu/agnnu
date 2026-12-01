@@ -15,16 +15,12 @@ import {
   X
 } from '@phosphor-icons/react';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
-
-const FILTERS = [
-  { id: 'all', label: 'All' },
-  { id: 'anuj', label: 'Anuj' },
-  { id: 'anvesha', label: 'Anvesha' }
-];
+import AvatarChip from './AvatarChip.jsx';
 
 export default function AlbumView({
   portraits,
   me,
+  profiles,
   onSwitchMe,
   onChangeHomeMode,
   uploading,
@@ -39,6 +35,16 @@ export default function AlbumView({
   const [filter, setFilter] = useState('all');
   const [lightboxId, setLightboxId] = useState(null);
   const [toast, setToast] = useState('');
+
+  const myProfile = profiles?.[me] || {};
+  const myDisplayName = myProfile.displayName || (me === 'anuj' ? 'Anuj' : 'Anvesha');
+  const anujName = profiles?.anuj?.displayName || 'Anuj';
+  const anveshaName = profiles?.anvesha?.displayName || 'Anvesha';
+  const filters = [
+    { id: 'all', label: 'All' },
+    { id: 'anuj', label: anujName },
+    { id: 'anvesha', label: anveshaName }
+  ];
 
   const showToast = (msg) => {
     setToast(msg);
@@ -219,7 +225,7 @@ export default function AlbumView({
       >
         <div className="mx-auto mb-3 flex w-full max-w-6xl items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
-            {FILTERS.map((item) => {
+            {filters.map((item) => {
               const active = filter === item.id;
               return (
                 <button
@@ -247,9 +253,16 @@ export default function AlbumView({
               haptic?.(6);
               onSwitchMe();
             }}
-            className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)]"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] py-0.5 pr-2.5 pl-0.5 text-[11px] font-medium text-[var(--text-primary)]"
           >
-            As <strong className="text-[var(--accent)]">{me === 'anuj' ? 'Anuj' : 'Anvesha'}</strong>
+            <AvatarChip
+              src={myProfile.avatarUrl}
+              name={myDisplayName}
+              size="h-5 w-5"
+              textSize="text-[9px]"
+              isPartner={me === 'anvesha'}
+            />
+            <span>{myDisplayName}</span>
           </button>
         </div>
 

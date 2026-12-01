@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowSquareOut,
+  At,
   Bell,
   BellSlash,
   Camera,
@@ -17,9 +18,11 @@ import {
   NavigationArrow,
   PaperPlaneTilt,
   Plus,
+  ShareNetwork,
   Trash
 } from '@phosphor-icons/react';
 import confetti from 'canvas-confetti';
+import AvatarChip from './AvatarChip.jsx';
 import {
   addBucketItem,
   addLoveNote,
@@ -28,13 +31,15 @@ import {
   deleteLoveNote,
   deleteSpecialDate,
   isFirebaseConfigured,
+  normalizeUsername,
   saveDailyAnswer,
   saveSecretWhisper,
   sendCouplePing,
   subscribeBucketList,
   subscribeLoveNotes,
   toggleBucketItem,
-  updatePartnerMood
+  updatePartnerMood,
+  updatePartnerProfile
 } from '../services/firestore.js';
 import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
 import { compressImageForCache } from '../utils/imageCache.js';
@@ -111,9 +116,38 @@ export default function CoupleSpaceView({
   const [whisperDraft, setWhisperDraft] = useState('');
   const [whisperRevealed, setWhisperRevealed] = useState(false);
   const [uploadingWallpaper, setUploadingWallpaper] = useState(false);
-  const [wallpaperCamOpen, setWallpaperCamOpen] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [camTarget, setCamTarget] = useState(null); // 'wallpaper' | 'avatar' | null
+  const [profileNameDraft, setProfileNameDraft] = useState('');
+  const [profileUserDraft, setProfileUserDraft] = useState('');
+  const [partnerUserDraft, setPartnerUserDraft] = useState('');
+  const [profileError, setProfileError] = useState('');
+  const [profileMsg, setProfileMsg] = useState('');
   const [sentBadge, setSentBadge] = useState('');
   const isCloudLive = isFirebaseConfigured();
+
+  const partnerKey = me === 'anuj' ? 'anvesha' : 'anuj';
+  const myProfile = coupleState?.profiles?.[me] || {
+    displayName: me === 'anuj' ? 'Anuj' : 'Anvesha',
+    username: me === 'anuj' ? 'anuj_18nov' : 'anvesha_18nov',
+    avatarUrl: null
+  };
+  const partnerProfile = coupleState?.profiles?.[partnerKey] || {
+    displayName: partnerKey === 'anuj' ? 'Anuj' : 'Anvesha',
+    username: partnerKey === 'anuj' ? 'anuj_18nov' : 'anvesha_18nov',
+    avatarUrl: null
+  };
+  const myDisplayName = myProfile.displayName || (me === 'anuj' ? 'Anuj' : 'Anvesha');
+  const partnerName = partnerProfile.displayName || (me === 'anuj' ? 'Anvesha' : 'Anuj');
+
+  useEffect(() => {
+    setProfileNameDraft(myProfile.displayName || '');
+    setProfileUserDraft(myProfile.username || '');
+  }, [me, myProfile.displayName, myProfile.username]);
+
+  useEffect(() => {
+    setPartnerUserDraft(partnerProfile.username || '');
+  }, [partnerKey, partnerProfile.username]);
 
   useEffect(() => {
     const unsubBucket = subscribeBucketList(setBucketList);
@@ -124,8 +158,6 @@ export default function CoupleSpaceView({
     };
   }, []);
 
-  const partnerKey = me === 'anuj' ? 'anvesha' : 'anuj';
-  const partnerName = me === 'anuj' ? 'Anvesha' : 'Anuj';
   const myMood = coupleState?.moods?.[me] || 'Happy 😊';
   const partnerMood = coupleState?.moods?.[partnerKey] || 'Happy 😊';
   const lastPing = coupleState?.lastPing;
@@ -256,6 +288,88 @@ export default function CoupleSpaceView({
     await saveDailyAnswer(dailyPrompt.dayKey, me, text);
   };
 
+  const uploadAvatarFile = async (file) => {
+    if (!file) return;
+    haptic?.(10);
+    setUploadingAvatar(true);
+    try {
+      const { src: localDataUrl } = await compressImageForCache(file, { maxDim: 720, quality: 0.9 });
+      let finalUrl = localDataUrl;
+      if (isCloudinaryConfigured()) {
+        try {
+          const uploaded = await uploadToCloudinary(localDataUrl);
+          finalUrl = uploaded.secureUrl;
+        } catch (err) {
+          console.warn('Avatar upload failed, keeping local compressed image:', err);
+        }
+      }
+      await updatePartnerProfile(me, { avatarUrl: finalUrl });
+      setProfileMsg('Photo saved');
+      setTimeout(() => setProfileMsg(''), 2000);
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleSaveMyProfile = async (e) => {
+    e.preventDefault();
+    setProfileError('');
+    const cleanName = profileNameDraft.trim() || (me === 'anuj' ? 'Anuj' : 'Anvesha');
+    const cleanUser = normalizeUsername(profileUserDraft);
+    if (cleanUser.length < 3) {
+      setProfileError('Username needs at least 3 letters/numbers.');
+      return;
+    }
+    if (cleanUser === normalizeUsername(partnerProfile.username)) {
+      setProfileError(`@${cleanUser} is already taken by ${partnerName}.`);
+      return;
+    }
+    haptic?.(8);
+    await updatePartnerProfile(me, { displayName: cleanName, username: cleanUser });
+    setProfileMsg('Profile saved');
+    setTimeout(() => setProfileMsg(''), 2000);
+  };
+
+  const handleSharePartnerInvite = async () => {
+    setProfileError('');
+    const cleanPartnerUser = normalizeUsername(partnerUserDraft || partnerProfile.username);
+    if (cleanPartnerUser.length < 3) {
+      setProfileError('Invite @username needs at least 3 letters/numbers.');
+      return;
+    }
+    if (cleanPartnerUser === normalizeUsername(myProfile.username)) {
+      setProfileError(`Invite @username must be different from yours (@${myProfile.username}).`);
+      return;
+    }
+    haptic?.(10);
+    if (cleanPartnerUser !== partnerProfile.username) {
+      await updatePartnerProfile(partnerKey, { username: cleanPartnerUser });
+    }
+    const webInviteUrl =
+      typeof window !== 'undefined' && window.location.protocol.startsWith('http')
+        ? `${window.location.origin}/?u=${encodeURIComponent(cleanPartnerUser)}`
+        : '';
+    const message = webInviteUrl
+      ? `Open our private app with your username @${cleanPartnerUser} (PIN: 1225): ${webInviteUrl}`
+      : `Open our app and enter your unique username @${cleanPartnerUser} (PIN: 1225). You can change your username & photo anytime in Settings.`;
+
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `${partnerName}'s Invite`, text: message });
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(message);
+      setProfileMsg(`Invite for @${cleanPartnerUser} copied`);
+      setTimeout(() => setProfileMsg(''), 2500);
+    } catch {
+      setProfileMsg(`Send @${cleanPartnerUser} to ${partnerName}`);
+    }
+  };
+
   const handleAddOccasion = async (e) => {
     e.preventDefault();
     if (!occTitle.trim() || !occDate) return;
@@ -294,9 +408,16 @@ export default function CoupleSpaceView({
                 haptic?.(6);
                 onSwitchMe();
               }}
-              className="rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] py-1 pr-2.5 pl-1 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95"
             >
-              {me === 'anuj' ? 'Anuj' : 'Anvesha'}
+              <AvatarChip
+                src={myProfile.avatarUrl}
+                name={myDisplayName}
+                size="h-5 w-5"
+                textSize="text-[9.5px]"
+                isPartner={me === 'anvesha'}
+              />
+              <span>{myDisplayName}</span>
             </button>
             <button
               type="button"
@@ -321,7 +442,7 @@ export default function CoupleSpaceView({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="font-editorial m-0 text-[19px] font-medium italic text-[var(--text-primary)]">
-                  {istStatus.greeting.title}, {me === 'anuj' ? 'Anuj' : 'Anvesha'}
+                  {istStatus.greeting.title}, {myDisplayName}
                 </h2>
                 <p className="m-0 mt-0.5 text-[12px] text-[var(--text-muted)]">
                   {coupleState?.presence?.[partnerKey]?.online &&
@@ -400,6 +521,152 @@ export default function CoupleSpaceView({
                   <ArrowSquareOut className="h-3 w-3" />
                 </a>
               )}
+            </div>
+          </div>
+
+          {/* Profile Photo, Unique @Username & Partner Invite */}
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 backdrop-blur-xl">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
+                Profile &amp; @username
+              </h2>
+              {profileMsg && (
+                <span className="text-[11px] font-medium text-[var(--accent)]">{profileMsg}</span>
+              )}
+            </div>
+
+            {/* Avatar + Camera/Gallery upload */}
+            <div className="mb-3.5 flex items-center gap-3">
+              <AvatarChip
+                src={myProfile.avatarUrl}
+                name={myDisplayName}
+                size="h-14 w-14"
+                textSize="text-[20px]"
+                isPartner={me === 'anvesha'}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">
+                  {myDisplayName}
+                </div>
+                <div className="font-mono-num text-[11.5px] text-[var(--accent)]">
+                  @{myProfile.username}
+                </div>
+                <div className="mt-1.5 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={uploadingAvatar}
+                    onClick={() => {
+                      haptic?.(8);
+                      setCamTarget('avatar');
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-primary)]"
+                  >
+                    <Camera className="h-3 w-3 text-[var(--accent)]" />
+                    <span>Click photo</span>
+                  </button>
+                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-primary)]">
+                    {uploadingAvatar ? (
+                      <CircleNotch className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Images className="h-3 w-3 text-[var(--accent)]" />
+                    )}
+                    <span>{uploadingAvatar ? 'Saving…' : 'Gallery'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      disabled={uploadingAvatar}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        await uploadAvatarFile(file);
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {/* Edit Own Display Name & Unique @username */}
+            <form onSubmit={handleSaveMyProfile} className="space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={profileNameDraft}
+                  onChange={(e) => setProfileNameDraft(e.target.value)}
+                  placeholder="Your name"
+                  className="h-9 min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
+                />
+                <div className="relative min-w-0">
+                  <At className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+                  <input
+                    type="text"
+                    value={profileUserDraft}
+                    onChange={(e) => {
+                      setProfileUserDraft(e.target.value);
+                      setProfileError('');
+                    }}
+                    placeholder="username"
+                    className="font-mono-num h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] pr-2.5 pl-7 text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
+                  />
+                </div>
+              </div>
+
+              {profileError && (
+                <p className="m-0 text-[11px] font-medium text-red-400">{profileError}</p>
+              )}
+
+              <button
+                type="submit"
+                className="flex h-8 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[11.5px] font-semibold text-[var(--text-primary)] active:scale-[0.985]"
+              >
+                Save my profile
+              </button>
+            </form>
+
+            {/* Partner Invite Unique @Username */}
+            <div className="mt-3.5 border-t border-[var(--border-subtle)] pt-3">
+              <div className="mb-2 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <AvatarChip
+                    src={partnerProfile.avatarUrl}
+                    name={partnerName}
+                    size="h-6 w-6"
+                    textSize="text-[10px]"
+                    isPartner={partnerKey === 'anvesha'}
+                  />
+                  <span className="text-[11.5px] font-medium text-[var(--text-primary)]">
+                    Invite {partnerName} with @username
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <At className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+                  <input
+                    type="text"
+                    value={partnerUserDraft}
+                    onChange={(e) => {
+                      setPartnerUserDraft(e.target.value);
+                      setProfileError('');
+                    }}
+                    placeholder="partner_username"
+                    className="font-mono-num h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] pr-2.5 pl-7 text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSharePartnerInvite}
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 text-[11.5px] font-semibold text-[var(--accent-ink)] active:scale-95"
+                >
+                  <ShareNetwork className="h-3.5 w-3.5" weight="bold" />
+                  <span>Send invite</span>
+                </button>
+              </div>
+              <p className="m-0 mt-1.5 text-[10.5px] text-[var(--text-muted)]">
+                Send this @username to {partnerName} — she pairs with it and can update her own @username &amp; photo later.
+              </p>
             </div>
           </div>
 
@@ -541,7 +808,7 @@ export default function CoupleSpaceView({
                 disabled={uploadingWallpaper}
                 onClick={() => {
                   haptic?.(8);
-                  setWallpaperCamOpen(true);
+                  setCamTarget('wallpaper');
                 }}
                 className="flex aspect-[4/3] flex-col items-center justify-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-1 text-center text-[var(--text-primary)] active:scale-95 disabled:opacity-45"
               >
@@ -1003,10 +1270,12 @@ export default function CoupleSpaceView({
       </div>
 
       <CameraCaptureModal
-        open={wallpaperCamOpen}
-        title="Wallpaper camera"
-        onClose={() => setWallpaperCamOpen(false)}
-        onCapture={uploadWallpaperFile}
+        open={Boolean(camTarget)}
+        title={camTarget === 'avatar' ? 'Click profile photo' : 'Wallpaper camera'}
+        onClose={() => setCamTarget(null)}
+        onCapture={(file) =>
+          camTarget === 'avatar' ? uploadAvatarFile(file) : uploadWallpaperFile(file)
+        }
         haptic={haptic}
       />
     </section>

@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { CheckCircle, DeviceMobile, Laptop, X } from '@phosphor-icons/react';
+import { At, CheckCircle, DeviceMobile, Laptop, X } from '@phosphor-icons/react';
+import AvatarChip from './AvatarChip.jsx';
+import { normalizeUsername } from '../services/firestore.js';
 
 function formatPresenceStatus(entry, currentDeviceId) {
-  if (!entry?.lastSeenAt) return 'Not paired on a phone yet';
+  if (!entry?.lastSeenAt) return 'Ready to pair';
   if (entry.deviceId && entry.deviceId === currentDeviceId) {
     return `Paired to this ${entry.platform || 'device'}`;
   }
@@ -23,26 +26,43 @@ export default function IdentityPickerModal({
   currentMe,
   deviceId,
   presence,
+  profiles,
   onSelect,
   onClose,
   haptic
 }) {
-  const profiles = [
-    {
-      id: 'anuj',
-      name: 'Anuj',
-      initial: 'A',
-      role: 'Chats, photos & location appear as Anuj',
-      swatch: 'linear-gradient(135deg, #2d3247, #161822)'
-    },
-    {
-      id: 'anvesha',
-      name: 'Anvesha',
-      initial: 'A',
-      role: 'Chats, photos & location appear as Anvesha',
-      swatch: 'linear-gradient(135deg, #9d2749, #2e0916)'
+  const [usernameInput, setUsernameInput] = useState('');
+  const [matchError, setMatchError] = useState('');
+
+  const profileList = ['anuj', 'anvesha'].map((id) => {
+    const p = profiles?.[id] || {};
+    return {
+      id,
+      displayName: p.displayName || (id === 'anuj' ? 'Anuj' : 'Anvesha'),
+      username: p.username || (id === 'anuj' ? 'anuj_18nov' : 'anvesha_18nov'),
+      avatarUrl: p.avatarUrl || null
+    };
+  });
+
+  const handleJoinByUsername = (e) => {
+    e.preventDefault();
+    const cleaned = normalizeUsername(usernameInput);
+    if (!cleaned) return;
+
+    const found = profileList.find(
+      (p) => normalizeUsername(p.username) === cleaned || p.id === cleaned
+    );
+    if (!found) {
+      haptic?.(20);
+      setMatchError('No profile matches that @username yet — check spelling or tap a card below.');
+      return;
     }
-  ];
+
+    haptic?.(10);
+    setMatchError('');
+    setUsernameInput('');
+    onSelect(found.id);
+  };
 
   return (
     <AnimatePresence>
@@ -63,12 +83,12 @@ export default function IdentityPickerModal({
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>
                 <h2 className="font-editorial m-0 text-[22px] font-medium italic text-[var(--text-primary)]">
-                  {required ? 'Who uses this device?' : 'This device belongs to'}
+                  {required ? 'Pair this device' : 'This device belongs to'}
                 </h2>
                 <p className="m-0 mt-1 text-[12.5px] text-[var(--text-muted)]">
                   {required
-                    ? 'Pick once so your messages, photos, and live GPS always show the right name.'
-                    : 'Messages, album uploads, and GPS location are tagged with the selected owner.'}
+                    ? 'Enter your invite @username or select your profile below.'
+                    : 'Choose who is using this device right now.'}
                 </p>
               </div>
               {!required && (
@@ -86,8 +106,36 @@ export default function IdentityPickerModal({
               )}
             </div>
 
+            <form onSubmit={handleJoinByUsername} className="mb-3.5">
+              <div className="flex items-center gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <At className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+                  <input
+                    type="text"
+                    value={usernameInput}
+                    onChange={(e) => {
+                      setUsernameInput(e.target.value);
+                      setMatchError('');
+                    }}
+                    placeholder="Enter invite @username…"
+                    className="h-10 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] pr-3 pl-8 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none select-text"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={!usernameInput.trim()}
+                  className="h-10 shrink-0 rounded-xl bg-[var(--accent)] px-4 text-[12.5px] font-semibold text-[var(--accent-ink)] disabled:opacity-40"
+                >
+                  Pair
+                </button>
+              </div>
+              {matchError && (
+                <p className="m-0 mt-1.5 text-[11px] font-medium text-red-400">{matchError}</p>
+              )}
+            </form>
+
             <div className="space-y-2.5">
-              {profiles.map((p) => {
+              {profileList.map((p) => {
                 const selected = !required && currentMe === p.id;
                 const entry = presence?.[p.id];
                 const isOtherActive =
@@ -112,25 +160,23 @@ export default function IdentityPickerModal({
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <div
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-[17px] font-semibold text-white shadow-sm"
-                        style={{ background: p.swatch }}
-                      >
-                        {p.initial}
-                      </div>
+                      <AvatarChip
+                        src={p.avatarUrl}
+                        name={p.displayName}
+                        size="h-11 w-11"
+                        textSize="text-[16px]"
+                        isPartner={p.id === 'anvesha'}
+                      />
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="font-editorial text-[17px] font-medium italic text-[var(--text-primary)]">
-                            {p.name}
+                            {p.displayName}
                           </span>
-                          {selected && (
-                            <span className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-ink)]">
-                              This device
-                            </span>
-                          )}
+                          <span className="font-mono-num text-[11px] text-[var(--accent)]">
+                            @{p.username}
+                          </span>
                         </div>
-                        <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">{p.role}</div>
-                        <div className="mt-1 flex items-center gap-1.5 text-[10.5px] font-medium text-[var(--accent)]">
+                        <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] font-medium text-[var(--text-muted)]">
                           {entry?.platform === 'Laptop' ? (
                             <Laptop className="h-3 w-3 shrink-0" />
                           ) : (

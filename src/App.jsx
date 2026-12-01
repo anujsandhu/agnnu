@@ -41,6 +41,7 @@ import {
   deleteFirestorePortrait,
   fetchRemoteLockHash,
   isFirebaseConfigured,
+  normalizeUsername,
   saveFirestorePortrait,
   subscribeCoupleState,
   subscribeDailyCheckins,
@@ -309,6 +310,27 @@ export default function App() {
       lastSeenAt: Date.now()
     }).catch(() => {});
   };
+
+  // Auto-pair device when opened from an invite link (?u=username)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const uParam = new URLSearchParams(window.location.search).get('u');
+    const clean = normalizeUsername(uParam || '');
+    if (!clean) return;
+
+    const profiles = coupleState?.profiles;
+    const matchedId = ['anuj', 'anvesha'].find(
+      (id) => normalizeUsername(profiles?.[id]?.username) === clean || id === clean
+    );
+    if (matchedId) {
+      handleSelectIdentity(matchedId);
+      try {
+        window.history.replaceState({}, '', window.location.pathname);
+      } catch {
+        // Ignore
+      }
+    }
+  }, [coupleState?.profiles]);
 
   // Prompt first-time device owner picker once after unlocking
   useEffect(() => {
@@ -972,6 +994,7 @@ export default function App() {
           <AlbumView
             portraits={portraits}
             me={me}
+            profiles={coupleState?.profiles}
             onSwitchMe={openIdentityPicker}
             homeMode={homeMode}
             onChangeHomeMode={handleChangeHomeMode}
@@ -1350,6 +1373,7 @@ export default function App() {
         {activeTab === 'checkin' && (
           <DailyCheckinView
             me={me}
+            profiles={coupleState?.profiles}
             onSwitchMe={openIdentityPicker}
             checkins={checkins}
             onSaveDailyToAlbum={handleSaveDailyToAlbum}
@@ -1411,6 +1435,7 @@ export default function App() {
             currentMe={me}
             deviceId={deviceId}
             presence={coupleState?.presence}
+            profiles={coupleState?.profiles}
             onSelect={handleSelectIdentity}
             onClose={() => setIdentityPickerOpen(false)}
             haptic={haptic}

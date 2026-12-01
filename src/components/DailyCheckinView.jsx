@@ -13,6 +13,7 @@ import {
   X
 } from '@phosphor-icons/react';
 import confetti from 'canvas-confetti';
+import AvatarChip from './AvatarChip.jsx';
 import CameraCaptureModal from './CameraCaptureModal.jsx';
 import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
 import { sendCouplePing, submitDailyCheckin } from '../services/firestore.js';
@@ -47,6 +48,7 @@ function formatDayShort(dateKey) {
 
 export default function DailyCheckinView({
   me,
+  profiles,
   onSwitchMe,
   checkins,
   onSaveDailyToAlbum,
@@ -62,8 +64,10 @@ export default function DailyCheckinView({
   const todayKey = getIstDateKey();
   const activeSlot = getCurrentCheckinSlot();
   const partnerKey = me === 'anuj' ? 'anvesha' : 'anuj';
-  const myName = me === 'anuj' ? 'Anuj' : 'Anvesha';
-  const partnerName = me === 'anuj' ? 'Anvesha' : 'Anuj';
+  const myProfile = profiles?.[me] || {};
+  const partnerProfile = profiles?.[partnerKey] || {};
+  const myName = myProfile.displayName || (me === 'anuj' ? 'Anuj' : 'Anvesha');
+  const partnerName = partnerProfile.displayName || (me === 'anuj' ? 'Anvesha' : 'Anuj');
 
   const todayRecord = useMemo(
     () => checkins.find((c) => c.dateKey === todayKey) || { dateKey: todayKey, morning: {}, evening: {} },
@@ -199,9 +203,16 @@ export default function DailyCheckinView({
                 haptic?.(6);
                 onSwitchMe();
               }}
-              className="rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] py-1 pr-2.5 pl-1 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95"
             >
-              {myName}
+              <AvatarChip
+                src={myProfile.avatarUrl}
+                name={myName}
+                size="h-5 w-5"
+                textSize="text-[9.5px]"
+                isPartner={me === 'anvesha'}
+              />
+              <span>{myName}</span>
             </button>
             <button
               type="button"
