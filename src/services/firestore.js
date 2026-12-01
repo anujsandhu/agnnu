@@ -6,9 +6,12 @@ import {
   getDoc,
   getDocs,
   getFirestore,
+  limit,
+  onSnapshot,
   orderBy,
   query,
-  setDoc
+  setDoc,
+  updateDoc
 } from 'firebase/firestore';
 
 const firebaseConfig = {
@@ -35,8 +38,61 @@ function getDb() {
 }
 
 const PORTRAITS_COL = 'portraits';
+const MESSAGES_COL = 'messages';
+const BUCKET_COL = 'bucketList';
+const NOTES_COL = 'loveNotes';
 const LOCK_DOC_PATH = ['appSettings', 'lock'];
+const COUPLE_DOC_PATH = ['appSettings', 'coupleLive'];
 
+// Local persistence + cross-tab BroadcastChannel fallback when Firebase isn't configured yet
+const LOCAL_KEYS = {
+  messages: 'anvesha_chat_messages_v1',
+  bucket: 'anvesha_bucket_list_v1',
+  notes: 'anvesha_love_notes_v1',
+  couple: 'anvesha_couple_state_v1'
+};
+
+const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('anvesha_couple_live') : null;
+const localListeners = new Map();
+
+function readLocal(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLocal(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota
+  }
+  const set = localListeners.get(key);
+  if (set) set.forEach((fn) => fn(value));
+  bc?.postMessage({ key, value });
+}
+
+if (bc) {
+  bc.onmessage = (e) => {
+    const { key, value } = e.data || {};
+    const set = localListeners.get(key);
+    if (set) set.forEach((fn) => fn(value));
+  };
+}
+
+function subscribeLocal(key, fallback, cb) {
+  if (!localListeners.has(key)) localListeners.set(key, new Set());
+  localListeners.get(key).add(cb);
+  cb(readLocal(key, fallback));
+  return () => {
+    localListeners.get(key)?.delete(cb);
+  };
+}
+
+// ---------- Portraits ----------
 export async function fetchFirestorePortraits() {
   const db = getDb();
   if (!db) return [];
@@ -65,6 +121,7 @@ export async function deleteFirestorePortrait(id) {
   return true;
 }
 
+// ---------- App Lock ----------
 export async function fetchRemoteLockHash() {
   const db = getDb();
   if (!db) return null;
@@ -76,9 +133,241 @@ export async function fetchRemoteLockHash() {
 export async function saveRemoteLockHash(pinHash) {
   const db = getDb();
   if (!db) return false;
-  await setDoc(doc(db, ...LOCK_DOC_PATH), {
-    pinHash,
-    updatedAt: Date.now()
-  });
+  await setDoc(doc(db, ...LOCK_DOC_PATH), { pinHash, updatedAt: Date.now() });
   return true;
+}
+
+// ---------- Live Chat Messages ----------
+const DEFAULT_MESSAGES = [
+  {
+    id: 'welcome-1',
+    sender: 'anuj',
+    text: 'Made this little space just for us ❤️',
+    hearted: true,
+    createdAt: Date.parse('2026-11-18T00:05:00+05:30')
+  }
+];
+
+export function subscribeMessages(cb) {
+  const db = getDb();
+  if (!db) return subscribeLocal(LOCAL_KEYS.messages, DEFAULT_MESSAGES, cb);
+
+  const q = query(collection(db, MESSAGES_COL), orderBy('createdAt', 'asc'), limit(150));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      cb(items.length ? items : DEFAULT_MESSAGES);
+    },
+    () => cb(readLocal(LOCAL_KEYS.messages, DEFAULT_MESSAGES))
+  );
+}
+
+export async function sendChatMessage(msg) {
+  const record = {
+    id: msg.id || `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    sender: msg.sender,
+    text: msg.text || '',
+    imageUrl: msg.imageUrl || null,
+    hearted: false,
+    createdAt: Date.now()
+  };
+
+  const db = getDb();
+  if (!db) {
+    const current = readLocal(LOCAL_KEYS.messages, DEFAULT_MESSAGES);
+    writeLocal(LOCAL_KEYS.messages, [...current, record].slice(-150));
+    return record;
+  }
+
+  await setDoc(doc(db, MESSAGES_COL, record.id), record);
+  return record;
+}
+
+export async function toggleMessageHeart(id, nextHearted) {
+  const db = getDb();
+  if (!db) {
+    const current = readLocal(LOCAL_KEYS.messages, DEFAULT_MESSAGES).map((m) =>
+      m.id === id ? { ...m, hearted: nextHearted } : m
+    );
+    writeLocal(LOCAL_KEYS.messages, current);
+    return;
+  }
+  await updateDoc(doc(db, MESSAGES_COL, id), { hearted: nextHearted });
+}
+
+export async function deleteChatMessage(id) {
+  const db = getDb();
+  if (!db) {
+    const current = readLocal(LOCAL_KEYS.messages, DEFAULT_MESSAGES).filter((m) => m.id !== id);
+    writeLocal(LOCAL_KEYS.messages, current);
+    return;
+  }
+  await deleteDoc(doc(db, MESSAGES_COL, id));
+}
+
+// ---------- Couple Mood & Live Touch Pings ----------
+const DEFAULT_COUPLE_STATE = {
+  moods: {
+    anuj: 'Missing you',
+    anvesha: 'Happy'
+  },
+  lastPing: null
+};
+
+export function subscribeCoupleState(cb) {
+  const db = getDb();
+  if (!db) return subscribeLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE, cb);
+
+  return onSnapshot(
+    doc(db, ...COUPLE_DOC_PATH),
+    (snap) => {
+      cb(snap.exists() ? { ...DEFAULT_COUPLE_STATE, ...snap.data() } : DEFAULT_COUPLE_STATE);
+    },
+    () => cb(readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE))
+  );
+}
+
+export async function updatePartnerMood(who, mood) {
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    writeLocal(LOCAL_KEYS.couple, {
+      ...cur,
+      moods: { ...(cur.moods || {}), [who]: mood }
+    });
+    return;
+  }
+  await setDoc(doc(db, ...COUPLE_DOC_PATH), { moods: { [who]: mood } }, { merge: true });
+}
+
+export async function sendCouplePing(from, kind) {
+  const ping = {
+    id: `ping-${Date.now()}`,
+    from,
+    kind,
+    at: Date.now()
+  };
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    writeLocal(LOCAL_KEYS.couple, { ...cur, lastPing: ping });
+    return ping;
+  }
+  await setDoc(doc(db, ...COUPLE_DOC_PATH), { lastPing: ping }, { merge: true });
+  return ping;
+}
+
+// ---------- Date Bucket List ----------
+const DEFAULT_BUCKET_LIST = [
+  { id: 'b-1', title: 'Late night chai & long drive together', addedBy: 'anuj', done: false, createdAt: 1 },
+  { id: 'b-2', title: 'Watch a sunset without checking our phones', addedBy: 'anuj', done: false, createdAt: 2 },
+  { id: 'b-3', title: 'Take 100 cute photos in matching outfits', addedBy: 'anvesha', done: false, createdAt: 3 }
+];
+
+export function subscribeBucketList(cb) {
+  const db = getDb();
+  if (!db) return subscribeLocal(LOCAL_KEYS.bucket, DEFAULT_BUCKET_LIST, cb);
+
+  const q = query(collection(db, BUCKET_COL), orderBy('createdAt', 'asc'));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      cb(items.length ? items : DEFAULT_BUCKET_LIST);
+    },
+    () => cb(readLocal(LOCAL_KEYS.bucket, DEFAULT_BUCKET_LIST))
+  );
+}
+
+export async function addBucketItem(title, addedBy) {
+  const item = {
+    id: `b-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    title: title.trim(),
+    addedBy,
+    done: false,
+    createdAt: Date.now()
+  };
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.bucket, DEFAULT_BUCKET_LIST);
+    writeLocal(LOCAL_KEYS.bucket, [...cur, item]);
+    return item;
+  }
+  await setDoc(doc(db, BUCKET_COL, item.id), item);
+  return item;
+}
+
+export async function toggleBucketItem(id, done) {
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.bucket, DEFAULT_BUCKET_LIST).map((x) =>
+      x.id === id ? { ...x, done } : x
+    );
+    writeLocal(LOCAL_KEYS.bucket, cur);
+    return;
+  }
+  await updateDoc(doc(db, BUCKET_COL, id), { done });
+}
+
+export async function deleteBucketItem(id) {
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.bucket, DEFAULT_BUCKET_LIST).filter((x) => x.id !== id);
+    writeLocal(LOCAL_KEYS.bucket, cur);
+    return;
+  }
+  await deleteDoc(doc(db, BUCKET_COL, id));
+}
+
+// ---------- Love Notes ----------
+const DEFAULT_LOVE_NOTES = [
+  {
+    id: 'n-1',
+    author: 'anuj',
+    body: '18 Nov 2026 will always be my favorite day. Thank you for being mine, Gunnu ji.',
+    createdAt: Date.parse('2026-11-18T12:00:00+05:30')
+  }
+];
+
+export function subscribeLoveNotes(cb) {
+  const db = getDb();
+  if (!db) return subscribeLocal(LOCAL_KEYS.notes, DEFAULT_LOVE_NOTES, cb);
+
+  const q = query(collection(db, NOTES_COL), orderBy('createdAt', 'desc'));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      cb(items.length ? items : DEFAULT_LOVE_NOTES);
+    },
+    () => cb(readLocal(LOCAL_KEYS.notes, DEFAULT_LOVE_NOTES))
+  );
+}
+
+export async function addLoveNote(body, author) {
+  const note = {
+    id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    author,
+    body: body.trim(),
+    createdAt: Date.now()
+  };
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.notes, DEFAULT_LOVE_NOTES);
+    writeLocal(LOCAL_KEYS.notes, [note, ...cur]);
+    return note;
+  }
+  await setDoc(doc(db, NOTES_COL, note.id), note);
+  return note;
+}
+
+export async function deleteLoveNote(id) {
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.notes, DEFAULT_LOVE_NOTES).filter((x) => x.id !== id);
+    writeLocal(LOCAL_KEYS.notes, cur);
+    return;
+  }
+  await deleteDoc(doc(db, NOTES_COL, id));
 }

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Download, Loader2, Lock, Pause, Play, Plus, Trash2, X } from 'lucide-react';
+import { Download, Heart, Loader2, Lock, MessageCircle, Pause, Play, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import PortraitCanvas from './components/PortraitCanvas.jsx';
+import ChatView from './components/ChatView.jsx';
+import CoupleSpaceView from './components/CoupleSpaceView.jsx';
 import AppLock from './components/AppLock.jsx';
 import { BUILT_IN_PORTRAITS, ROMANTIC_LINES } from './data/portraits.js';
 import { getIstStatus } from './utils/istTime.js';
@@ -19,7 +21,9 @@ import {
   fetchFirestorePortraits,
   fetchRemoteLockHash,
   isFirebaseConfigured,
-  saveFirestorePortrait
+  saveFirestorePortrait,
+  subscribeCoupleState,
+  subscribeMessages
 } from './services/firestore.js';
 import { hasStoredPin, setLocalPinHash } from './utils/appLock.js';
 
@@ -34,6 +38,14 @@ const MODES = [
   { id: 'phrase', label: 'i love you' },
   { id: 'emoji', label: 'Emojis' }
 ];
+
+const TABS = [
+  { id: 'portrait', label: 'Portrait', Icon: Sparkles },
+  { id: 'chat', label: 'Chat', Icon: MessageCircle },
+  { id: 'couple', label: 'Us', Icon: Heart }
+];
+
+const ME_STORAGE_KEY = 'anvesha_active_partner_v1';
 
 const haptic = (ms = 8) => {
   if (navigator.vibrate) {
@@ -51,12 +63,26 @@ export default function App() {
   const swipeStartRef = useRef({ x: 0, y: 0 });
   const confettiFiredRef = useRef(null);
   const hiddenAtRef = useRef(0);
+  const lastPingIdRef = useRef(null);
+  const lastMsgCountRef = useRef(0);
 
   const [lockState, setLockState] = useState(() => ({
     checked: hasStoredPin(),
     locked: true,
     mode: hasStoredPin() ? 'unlock' : 'setup'
   }));
+  const [activeTab, setActiveTab] = useState('portrait');
+  const [me, setMe] = useState(() => {
+    try {
+      return localStorage.getItem(ME_STORAGE_KEY) === 'anvesha' ? 'anvesha' : 'anuj';
+    } catch {
+      return 'anuj';
+    }
+  });
+  const [coupleState, setCoupleState] = useState({ moods: {}, lastPing: null });
+  const [pingToast, setPingToast] = useState(null);
+  const [unreadChat, setUnreadChat] = useState(false);
+
   const [portraits, setPortraits] = useState([]);
   const [ready, setReady] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -68,6 +94,18 @@ export default function App() {
   const [istStatus, setIstStatus] = useState(() => getIstStatus());
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [dismissedMilestoneKey, setDismissedMilestoneKey] = useState(null);
+
+  const toggleMe = () => {
+    setMe((prev) => {
+      const next = prev === 'anuj' ? 'anvesha' : 'anuj';
+      try {
+        localStorage.setItem(ME_STORAGE_KEY, next);
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  };
 
   // Sync remote Firestore lock hash on startup if local PIN isn't set yet
   useEffect(() => {
@@ -108,6 +146,35 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisChange);
   }, []);
 
+  // Subscribe to live couple state (moods + touch pings) and chat unread badge
+  useEffect(() => {
+    const unsubCouple = subscribeCoupleState((next) => {
+      setCoupleState(next);
+      const lp = next?.lastPing;
+      if (lp && lp.id !== lastPingIdRef.current) {
+        const firstLoad = lastPingIdRef.current === null;
+        lastPingIdRef.current = lp.id;
+        if (!firstLoad && Date.now() - lp.at < 30000) {
+          setPingToast(lp);
+          haptic(15);
+          setTimeout(() => setPingToast(null), 4000);
+        }
+      }
+    });
+
+    const unsubMsgs = subscribeMessages((list) => {
+      if (lastMsgCountRef.current > 0 && list.length > lastMsgCountRef.current && activeTab !== 'chat') {
+        setUnreadChat(true);
+      }
+      lastMsgCountRef.current = list.length;
+    });
+
+    return () => {
+      unsubCouple?.();
+      unsubMsgs?.();
+    };
+  }, [activeTab]);
+
   // Load built-in + Firestore + IndexedDB cached custom portraits
   useEffect(() => {
     let alive = true;
@@ -124,7 +191,6 @@ export default function App() {
         loadCachedPortraits().catch(() => [])
       ]);
 
-      // Merge Firestore & local IndexedDB records cleanly (Firestore takes priority by id)
       const mergedMap = new Map();
       for (const item of localRaw) {
         mergedMap.set(item.id, { ...item, sourceUrl: item.src });
@@ -164,13 +230,11 @@ export default function App() {
     };
   }, []);
 
-  // Live IST counter
   useEffect(() => {
     const id = setInterval(() => setIstStatus(getIstStatus()), 1000);
     return () => clearInterval(id);
   }, []);
 
-  // Random romantic line every 4.5s
   useEffect(() => {
     const id = setInterval(() => {
       setLineIndex((prev) => {
@@ -183,7 +247,6 @@ export default function App() {
     return () => clearInterval(id);
   }, []);
 
-  // Confetti burst on unlocked milestone days
   useEffect(() => {
     const m = istStatus.milestone;
     if (!lockState.locked && m && confettiFiredRef.current !== m.key) {
@@ -215,6 +278,13 @@ export default function App() {
   const activePortrait = portraits[currentIndex];
   const milestone = istStatus.milestone;
   const showMilestoneBanner = Boolean(milestone && dismissedMilestoneKey !== milestone.key);
+  const partnerKey = me === 'anuj' ? 'anvesha' : 'anuj';
+  const partnerMood = coupleState?.moods?.[partnerKey] || '';
+
+  const triggerLock = () => {
+    haptic(8);
+    setLockState({ checked: true, locked: true, mode: hasStoredPin() ? 'unlock' : 'setup' });
+  };
 
   const handleSave = async () => {
     haptic(10);
@@ -285,7 +355,6 @@ export default function App() {
             }
           }
 
-          // Save locally for fast offline loading + sync metadata to Firestore when configured
           await savePortraitToCache({ id, label, src: localDataUrl, cloudinaryPublicId, createdAt });
           if (isFirebaseConfigured()) {
             await saveFirestorePortrait({
@@ -329,326 +398,397 @@ export default function App() {
         ready ? 'opacity-100' : 'opacity-0'
       }`}
     >
-      <PortraitCanvas
-        ref={canvasApiRef}
-        portraits={portraits}
-        currentIndex={currentIndex}
-        motion={motionMode}
-        renderMode={renderMode}
-        autoMorph={autoMorph && !lockState.locked}
-        onAutoAdvance={handleAutoAdvance}
-      />
+      {/* Live Touch Ping Toast */}
+      <AnimatePresence>
+        {pingToast && !lockState.locked && (
+          <motion.div
+            initial={{ opacity: 0, y: -16, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -12, scale: 0.95 }}
+            className="pointer-events-none fixed left-1/2 z-40 -translate-x-1/2 rounded-full bg-white px-4 py-1.5 text-[12px] font-semibold text-[#0b0b0e] shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
+            style={{ top: 'calc(env(safe-area-inset-top, 10px) + 52px)' }}
+          >
+            {pingToast.from === 'anuj' ? 'Anuj' : 'Anvesha'} sent {pingToast.kind}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* Sticky Top Header */}
-      <header
-        className="pointer-events-none fixed inset-x-0 top-0 z-10 flex justify-center bg-gradient-to-b from-black/95 via-black/70 to-transparent px-3.5 pb-4"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 10px)' }}
-      >
-        <div className="grid w-full max-w-[460px] grid-cols-[1fr_auto_1fr] items-start gap-2.5">
-          {/* Left: Play/Pause + Lock Now */}
-          <div className="pointer-events-auto flex items-center gap-1.5 justify-self-start pt-0.5">
-            <motion.button
-              whileTap={{ scale: 0.9 }}
-              type="button"
-              onClick={() => {
-                haptic(8);
-                setAutoMorph((v) => !v);
-              }}
-              title={autoMorph ? 'Pause auto-cycle' : 'Play auto-cycle'}
-              aria-label="Toggle auto-cycle"
-              className={`inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border transition-colors ${
-                autoMorph
-                  ? 'border-white bg-white text-[#0b0b0e]'
-                  : 'border-white/15 bg-white/10 text-white/90'
-              }`}
-            >
-              {autoMorph ? <Pause className="h-3.5 w-3.5 fill-current" /> : <Play className="h-3.5 w-3.5 fill-current pl-0.5" />}
-            </motion.button>
+      {/* Tab 1: Living Portrait */}
+      {activeTab === 'portrait' && (
+        <>
+          <PortraitCanvas
+            ref={canvasApiRef}
+            portraits={portraits}
+            currentIndex={currentIndex}
+            motion={motionMode}
+            renderMode={renderMode}
+            autoMorph={autoMorph && !lockState.locked}
+            onAutoAdvance={handleAutoAdvance}
+          />
 
-            <motion.button
-              whileTap={{ scale: 0.9 }}
-              type="button"
-              onClick={() => {
-                haptic(8);
-                setLockState({ checked: true, locked: true, mode: hasStoredPin() ? 'unlock' : 'setup' });
-              }}
-              title="Lock app"
-              aria-label="Lock app"
-              className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/90"
-            >
-              <Lock className="h-3.5 w-3.5" />
-            </motion.button>
-          </div>
-
-          {/* Center: Rotating Romantic Line + Day Badge + Milestone Card */}
-          <div className="flex min-w-0 flex-col items-center gap-1.5">
-            <div className="flex min-h-[20px] items-center justify-center">
-              <AnimatePresence mode="wait">
-                <motion.span
-                  key={lineIndex}
-                  initial={{ opacity: 0, y: 3 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -3 }}
-                  transition={{ duration: 0.28 }}
-                  className="font-editorial max-w-[215px] text-center text-[14px] font-medium italic leading-snug text-white/95"
-                >
-                  {ROMANTIC_LINES[lineIndex]}
-                </motion.span>
-              </AnimatePresence>
-            </div>
-
-            <div
-              ref={dayWrapRef}
-              className="pointer-events-auto relative inline-flex flex-col items-center"
-              onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPopoverOpen(true)}
-              onMouseLeave={() => window.matchMedia('(hover: hover)').matches && setPopoverOpen(false)}
-            >
-              <motion.button
-                whileTap={{ scale: 0.95 }}
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  haptic(6);
-                  setPopoverOpen((o) => !o);
-                }}
-                aria-expanded={popoverOpen}
-                aria-haspopup="dialog"
-                className={`font-mono-num rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium tracking-wider transition-colors ${
-                  milestone || popoverOpen
-                    ? 'border-white bg-white font-semibold text-[#0b0b0e]'
-                    : 'border-white/15 bg-white/10 text-white/90'
-                }`}
-              >
-                {istStatus.dayLabel}
-              </motion.button>
-
-              <AnimatePresence>
-                {popoverOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -6, scale: 0.95 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -4, scale: 0.96 }}
-                    transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                    role="dialog"
-                    aria-label="Propose Day Details"
-                    className="absolute top-[calc(100%+9px)] left-1/2 z-30 w-[238px] -translate-x-1/2 rounded-[14px] bg-white px-4 py-3 text-center text-[#0b0b0e] shadow-[0_14px_36px_rgba(0,0,0,0.65)]"
-                  >
-                    <div className="absolute -top-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 rounded-[1px] bg-white" />
-                    <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#0b0b0e]/50">
-                      Propose Day
-                    </div>
-                    <div className="mb-1.5 text-[15px] font-bold tracking-tight text-[#0b0b0e]">
-                      18 November 2026
-                    </div>
-                    <div className="font-mono-num mb-1.5 rounded-[7px] bg-[#f9efed] px-2 py-1 text-[11px] font-medium text-[#8f473a]">
-                      {istStatus.liveText}
-                    </div>
-                    <div className="text-[11px] italic text-[#0b0b0e]/60">
-                      {milestone ? milestone.line : 'Counting every moment since then'}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            <AnimatePresence>
-              {showMilestoneBanner && (
-                <motion.div
-                  initial={{ opacity: 0, y: -6, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                  className="pointer-events-auto mt-1 flex w-[min(305px,80vw)] items-start justify-between gap-2.5 rounded-xl bg-white px-3 py-2.5 text-left text-[#0b0b0e] shadow-[0_12px_30px_rgba(0,0,0,0.6)]"
-                >
-                  <div className="min-w-0">
-                    <div className="mb-0.5 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#8f473a]">
-                      {milestone.title}
-                    </div>
-                    <div className="font-editorial text-[12.5px] italic leading-snug text-[#0b0b0e]">
-                      {milestone.line}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      haptic(6);
-                      setDismissedMilestoneKey(milestone.key);
-                    }}
-                    aria-label="Dismiss reminder"
-                    className="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[#0b0b0e]/10 text-[#0b0b0e]/70"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* Right: Delete custom + Share/Save */}
-          <div className="pointer-events-auto flex items-center gap-1.5 justify-self-end pt-0.5">
-            {activePortrait?.isCustom && (
-              <motion.button
-                whileTap={{ scale: 0.9 }}
-                type="button"
-                onClick={handleRemoveCustom}
-                title="Remove saved photo"
-                aria-label="Remove saved photo"
-                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/90"
-              >
-                <Trash2 className="h-4 w-4" />
-              </motion.button>
-            )}
-            <motion.button
-              whileTap={{ scale: 0.9 }}
-              type="button"
-              onClick={handleSave}
-              title="Save or share snapshot"
-              aria-label="Save snapshot"
-              className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/90"
-            >
-              <Download className="h-4 w-4" />
-            </motion.button>
-          </div>
-        </div>
-      </header>
-
-      {/* Crisp White Sticky Bottom Console */}
-      <footer
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-10 flex justify-center bg-gradient-to-t from-black/95 via-black/80 to-transparent px-3 pt-2"
-        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 10px) + 10px)' }}
-      >
-        <div
-          onTouchStart={(e) => {
-            if (e.touches.length === 1) {
-              swipeStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-            }
-          }}
-          onTouchEnd={(e) => {
-            if (e.changedTouches.length !== 1 || portraits.length < 2) return;
-            const dx = e.changedTouches[0].clientX - swipeStartRef.current.x;
-            const dy = e.changedTouches[0].clientY - swipeStartRef.current.y;
-            if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-              haptic(8);
-              setCurrentIndex((prev) => (prev + (dx < 0 ? 1 : -1) + portraits.length) % portraits.length);
-            }
-          }}
-          className="pointer-events-auto flex w-full max-w-[440px] flex-col gap-2.5 rounded-2xl border border-white/95 bg-white p-2.5 text-[#0b0b0e] shadow-[0_14px_36px_rgba(0,0,0,0.58)]"
-        >
-          <div className="flex w-full flex-wrap items-center justify-center gap-2 px-0.5 py-0.5" role="tablist" aria-label="Portraits">
-            {portraits.map((p, idx) => {
-              const isActive = idx === currentIndex;
-              return (
+          <header
+            className="pointer-events-none fixed inset-x-0 top-0 z-10 flex justify-center bg-gradient-to-b from-black/95 via-black/70 to-transparent px-3.5 pb-4"
+            style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 10px)' }}
+          >
+            <div className="grid w-full max-w-[460px] grid-cols-[1fr_auto_1fr] items-start gap-2.5">
+              <div className="pointer-events-auto flex items-center gap-1.5 justify-self-start pt-0.5">
                 <motion.button
-                  key={p.id}
+                  whileTap={{ scale: 0.9 }}
                   type="button"
-                  whileTap={{ scale: 0.92 }}
-                  animate={{ scale: isActive ? 1.07 : 1, opacity: isActive ? 1 : 0.56 }}
-                  transition={{ type: 'spring', stiffness: 450, damping: 28 }}
-                  role="tab"
-                  aria-label={p.label}
-                  aria-selected={isActive}
                   onClick={() => {
-                    haptic(6);
-                    setCurrentIndex(idx);
+                    haptic(8);
+                    setAutoMorph((v) => !v);
                   }}
-                  className={`h-10 w-10 max-[350px]:h-[34px] max-[350px]:w-[34px] shrink-0 overflow-hidden rounded-[9px] bg-[#ececef] ${
-                    isActive
-                      ? 'shadow-[0_0_0_2px_#0b0b0e,0_4px_10px_rgba(0,0,0,0.18)]'
-                      : 'shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]'
+                  title={autoMorph ? 'Pause auto-cycle' : 'Play auto-cycle'}
+                  aria-label="Toggle auto-cycle"
+                  className={`inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border transition-colors ${
+                    autoMorph
+                      ? 'border-white bg-white text-[#0b0b0e]'
+                      : 'border-white/15 bg-white/10 text-white/90'
                   }`}
                 >
-                  <img
-                    src={p.src}
-                    alt={p.label}
-                    className="block h-full w-full object-cover"
-                    style={p.thumbPos ? { objectPosition: p.thumbPos } : undefined}
-                  />
+                  {autoMorph ? <Pause className="h-3.5 w-3.5 fill-current" /> : <Play className="h-3.5 w-3.5 fill-current pl-0.5" />}
                 </motion.button>
-              );
-            })}
-          </div>
 
-          <div className="h-px w-full bg-black/8" aria-hidden="true" />
-
-          <div className="grid grid-cols-4 rounded-[10px] bg-[#f0f0f4] p-[3px]" role="group" aria-label="Motion">
-            {MOTIONS.map((m) => {
-              const active = motionMode === m.id;
-              return (
-                <button
-                  key={m.id}
+                <motion.button
+                  whileTap={{ scale: 0.9 }}
                   type="button"
-                  onClick={() => {
-                    haptic(6);
-                    setMotionMode(m.id);
-                  }}
-                  className={`relative z-0 h-[30px] rounded-[7px] px-1 text-[12px] whitespace-nowrap transition-colors ${
-                    active ? 'font-semibold text-[#0b0b0e]' : 'font-medium text-[#0b0b0e]/55'
-                  }`}
+                  onClick={triggerLock}
+                  title="Lock app"
+                  aria-label="Lock app"
+                  className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/90"
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="motion-pill"
-                      transition={{ type: 'spring', stiffness: 480, damping: 34 }}
-                      className="absolute inset-0 -z-10 rounded-[7px] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
-                    />
-                  )}
-                  {m.label}
-                </button>
-              );
-            })}
-          </div>
+                  <Lock className="h-3.5 w-3.5" />
+                </motion.button>
+              </div>
 
-          <div className="grid w-full grid-cols-[1.15fr_1fr] gap-2">
-            <div className="grid grid-cols-2 rounded-[10px] bg-[#f0f0f4] p-[3px]" role="group" aria-label="Portrait style">
-              {MODES.map((m) => {
-                const active = renderMode === m.id;
-                return (
-                  <button
-                    key={m.id}
+              <div className="flex min-w-0 flex-col items-center gap-1.5">
+                <div className="flex min-h-[20px] items-center justify-center">
+                  <AnimatePresence mode="wait">
+                    <motion.span
+                      key={lineIndex}
+                      initial={{ opacity: 0, y: 3 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -3 }}
+                      transition={{ duration: 0.28 }}
+                      className="font-editorial max-w-[215px] text-center text-[14px] font-medium italic leading-snug text-white/95"
+                    >
+                      {ROMANTIC_LINES[lineIndex]}
+                    </motion.span>
+                  </AnimatePresence>
+                </div>
+
+                <div
+                  ref={dayWrapRef}
+                  className="pointer-events-auto relative inline-flex flex-col items-center"
+                  onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPopoverOpen(true)}
+                  onMouseLeave={() => window.matchMedia('(hover: hover)').matches && setPopoverOpen(false)}
+                >
+                  <motion.button
+                    whileTap={{ scale: 0.95 }}
                     type="button"
-                    onClick={() => {
-                      haptic(8);
-                      setRenderMode(m.id);
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      haptic(6);
+                      setPopoverOpen((o) => !o);
                     }}
-                    className={`relative z-0 h-[29px] rounded-[7px] px-1.5 text-[11.5px] whitespace-nowrap transition-colors ${
-                      active ? 'font-semibold text-[#0b0b0e]' : 'font-medium text-[#0b0b0e]/55'
+                    aria-expanded={popoverOpen}
+                    aria-haspopup="dialog"
+                    className={`font-mono-num rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium tracking-wider transition-colors ${
+                      milestone || popoverOpen
+                        ? 'border-white bg-white font-semibold text-[#0b0b0e]'
+                        : 'border-white/15 bg-white/10 text-white/90'
                     }`}
                   >
-                    {active && (
-                      <motion.span
-                        layoutId="mode-pill"
-                        transition={{ type: 'spring', stiffness: 480, damping: 34 }}
-                        className="absolute inset-0 -z-10 rounded-[7px] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
-                      />
-                    )}
-                    {m.label}
-                  </button>
-                );
-              })}
-            </div>
+                    {istStatus.dayLabel}
+                  </motion.button>
 
-            <motion.label
-              whileTap={{ scale: 0.97 }}
-              title="Add photos to upload and save more living portraits"
-              className={`inline-flex h-[35px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[#0b0b0e] px-2.5 text-[12px] font-semibold tracking-wide text-white whitespace-nowrap transition-colors active:bg-[#222228] ${
-                uploading ? 'pointer-events-none opacity-75' : ''
-              }`}
+                  <AnimatePresence>
+                    {popoverOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -6, scale: 0.95 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -4, scale: 0.96 }}
+                        transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                        role="dialog"
+                        aria-label="Propose Day Details"
+                        className="absolute top-[calc(100%+9px)] left-1/2 z-30 w-[238px] -translate-x-1/2 rounded-[14px] bg-white px-4 py-3 text-center text-[#0b0b0e] shadow-[0_14px_36px_rgba(0,0,0,0.65)]"
+                      >
+                        <div className="absolute -top-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 rounded-[1px] bg-white" />
+                        <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#0b0b0e]/50">
+                          Propose Day
+                        </div>
+                        <div className="mb-1.5 text-[15px] font-bold tracking-tight text-[#0b0b0e]">
+                          18 November 2026
+                        </div>
+                        <div className="font-mono-num mb-1.5 rounded-[7px] bg-[#f9efed] px-2 py-1 text-[11px] font-medium text-[#8f473a]">
+                          {istStatus.liveText}
+                        </div>
+                        <div className="text-[11px] italic text-[#0b0b0e]/60">
+                          {milestone ? milestone.line : 'Counting every moment since then'}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                <AnimatePresence>
+                  {showMilestoneBanner && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                      className="pointer-events-auto mt-1 flex w-[min(305px,80vw)] items-start justify-between gap-2.5 rounded-xl bg-white px-3 py-2.5 text-left text-[#0b0b0e] shadow-[0_12px_30px_rgba(0,0,0,0.6)]"
+                    >
+                      <div className="min-w-0">
+                        <div className="mb-0.5 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#8f473a]">
+                          {milestone.title}
+                        </div>
+                        <div className="font-editorial text-[12.5px] italic leading-snug text-[#0b0b0e]">
+                          {milestone.line}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          haptic(6);
+                          setDismissedMilestoneKey(milestone.key);
+                        }}
+                        aria-label="Dismiss reminder"
+                        className="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[#0b0b0e]/10 text-[#0b0b0e]/70"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              <div className="pointer-events-auto flex items-center gap-1.5 justify-self-end pt-0.5">
+                {activePortrait?.isCustom && (
+                  <motion.button
+                    whileTap={{ scale: 0.9 }}
+                    type="button"
+                    onClick={handleRemoveCustom}
+                    title="Remove saved photo"
+                    aria-label="Remove saved photo"
+                    className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/90"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </motion.button>
+                )}
+                <motion.button
+                  whileTap={{ scale: 0.9 }}
+                  type="button"
+                  onClick={handleSave}
+                  title="Save or share snapshot"
+                  aria-label="Save snapshot"
+                  className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/90"
+                >
+                  <Download className="h-4 w-4" />
+                </motion.button>
+              </div>
+            </div>
+          </header>
+
+          {/* Crisp White Portrait Console above the bottom Tab Bar */}
+          <div
+            className="pointer-events-none fixed inset-x-0 z-10 flex justify-center px-3"
+            style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 64px)' }}
+          >
+            <div
+              onTouchStart={(e) => {
+                if (e.touches.length === 1) {
+                  swipeStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                }
+              }}
+              onTouchEnd={(e) => {
+                if (e.changedTouches.length !== 1 || portraits.length < 2) return;
+                const dx = e.changedTouches[0].clientX - swipeStartRef.current.x;
+                const dy = e.changedTouches[0].clientY - swipeStartRef.current.y;
+                if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                  haptic(8);
+                  setCurrentIndex((prev) => (prev + (dx < 0 ? 1 : -1) + portraits.length) % portraits.length);
+                }
+              }}
+              className="pointer-events-auto flex w-full max-w-[440px] flex-col gap-2 rounded-2xl border border-white/95 bg-white p-2 text-[#0b0b0e] shadow-[0_14px_36px_rgba(0,0,0,0.58)]"
             >
-              {uploading ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Saving...</span>
-                </>
-              ) : (
-                <>
-                  <Plus className="h-3.5 w-3.5 stroke-[2.2]" />
-                  <span>Make More</span>
-                </>
-              )}
-              <input type="file" accept="image/*" multiple hidden disabled={uploading} onChange={handleAddFiles} />
-            </motion.label>
+              <div className="flex w-full flex-wrap items-center justify-center gap-2 px-0.5 py-0.5" role="tablist" aria-label="Portraits">
+                {portraits.map((p, idx) => {
+                  const isActive = idx === currentIndex;
+                  return (
+                    <motion.button
+                      key={p.id}
+                      type="button"
+                      whileTap={{ scale: 0.92 }}
+                      animate={{ scale: isActive ? 1.07 : 1, opacity: isActive ? 1 : 0.56 }}
+                      transition={{ type: 'spring', stiffness: 450, damping: 28 }}
+                      role="tab"
+                      aria-label={p.label}
+                      aria-selected={isActive}
+                      onClick={() => {
+                        haptic(6);
+                        setCurrentIndex(idx);
+                      }}
+                      className={`h-9 w-9 max-[350px]:h-[32px] max-[350px]:w-[32px] shrink-0 overflow-hidden rounded-[8px] bg-[#ececef] ${
+                        isActive
+                          ? 'shadow-[0_0_0_2px_#0b0b0e,0_4px_10px_rgba(0,0,0,0.18)]'
+                          : 'shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]'
+                      }`}
+                    >
+                      <img
+                        src={p.src}
+                        alt={p.label}
+                        className="block h-full w-full object-cover"
+                        style={p.thumbPos ? { objectPosition: p.thumbPos } : undefined}
+                      />
+                    </motion.button>
+                  );
+                })}
+              </div>
+
+              <div className="h-px w-full bg-black/8" aria-hidden="true" />
+
+              <div className="grid grid-cols-4 rounded-[10px] bg-[#f0f0f4] p-[3px]" role="group" aria-label="Motion">
+                {MOTIONS.map((m) => {
+                  const active = motionMode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        haptic(6);
+                        setMotionMode(m.id);
+                      }}
+                      className={`relative z-0 h-[28px] rounded-[7px] px-1 text-[11.5px] whitespace-nowrap transition-colors ${
+                        active ? 'font-semibold text-[#0b0b0e]' : 'font-medium text-[#0b0b0e]/55'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="motion-pill"
+                          transition={{ type: 'spring', stiffness: 480, damping: 34 }}
+                          className="absolute inset-0 -z-10 rounded-[7px] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
+                        />
+                      )}
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid w-full grid-cols-[1.15fr_1fr] gap-2">
+                <div className="grid grid-cols-2 rounded-[10px] bg-[#f0f0f4] p-[3px]" role="group" aria-label="Portrait style">
+                  {MODES.map((m) => {
+                    const active = renderMode === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          haptic(8);
+                          setRenderMode(m.id);
+                        }}
+                        className={`relative z-0 h-[28px] rounded-[7px] px-1.5 text-[11px] whitespace-nowrap transition-colors ${
+                          active ? 'font-semibold text-[#0b0b0e]' : 'font-medium text-[#0b0b0e]/55'
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="mode-pill"
+                            transition={{ type: 'spring', stiffness: 480, damping: 34 }}
+                            className="absolute inset-0 -z-10 rounded-[7px] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
+                          />
+                        )}
+                        {m.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <motion.label
+                  whileTap={{ scale: 0.97 }}
+                  title="Add photos to upload and save more living portraits"
+                  className={`inline-flex h-[34px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[#0b0b0e] px-2.5 text-[11.5px] font-semibold tracking-wide text-white whitespace-nowrap transition-colors active:bg-[#222228] ${
+                    uploading ? 'pointer-events-none opacity-75' : ''
+                  }`}
+                >
+                  {uploading ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="h-3.5 w-3.5 stroke-[2.2]" />
+                      <span>Make More</span>
+                    </>
+                  )}
+                  <input type="file" accept="image/*" multiple hidden disabled={uploading} onChange={handleAddFiles} />
+                </motion.label>
+              </div>
+            </div>
           </div>
+        </>
+      )}
+
+      {/* Tab 2: Live Conversation */}
+      {activeTab === 'chat' && (
+        <ChatView
+          me={me}
+          onSwitchMe={toggleMe}
+          partnerMood={partnerMood}
+          onLock={triggerLock}
+          haptic={haptic}
+        />
+      )}
+
+      {/* Tab 3: Couple Space (Pings, Moods, Bucket List, Love Notes) */}
+      {activeTab === 'couple' && (
+        <CoupleSpaceView
+          me={me}
+          onSwitchMe={toggleMe}
+          coupleState={coupleState}
+          istStatus={istStatus}
+          onLock={triggerLock}
+          haptic={haptic}
+        />
+      )}
+
+      {/* Native-style 3-Tab Bottom Bar */}
+      <nav
+        aria-label="Primary navigation"
+        className="fixed inset-x-0 bottom-0 z-20 flex justify-center border-t border-white/10 bg-[#08080a]/95 backdrop-blur-lg"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+      >
+        <div className="grid h-[56px] w-full max-w-[460px] grid-cols-3">
+          {TABS.map(({ id, label, Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  haptic(6);
+                  setActiveTab(id);
+                  if (id === 'chat') setUnreadChat(false);
+                }}
+                className={`relative flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                  active ? 'text-[#eab6aa]' : 'text-white/45'
+                }`}
+              >
+                <div className="relative">
+                  <Icon className={`h-[18px] w-[18px] ${active && id === 'couple' ? 'fill-current' : ''}`} />
+                  {id === 'chat' && unreadChat && (
+                    <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-[#eab6aa]" />
+                  )}
+                </div>
+                <span className="text-[10.5px] font-medium tracking-wide">{label}</span>
+              </button>
+            );
+          })}
         </div>
-      </footer>
+      </nav>
 
       {/* App Lock Overlay */}
       <AnimatePresence>

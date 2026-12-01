@@ -204,19 +204,19 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
       if (screenAspect < 0.72) {
         const targetBoxAspect = (focal.portraitAspect || 0.82) * 0.9;
         const boxW = totalW * 0.98;
-        const boxH = Math.min(totalH * 0.65, boxW / targetBoxAspect);
+        const boxH = Math.min(totalH * 0.58, boxW / targetBoxAspect);
         boxCols = Math.max(20, Math.round(boxW / cellW));
         boxRows = Math.max(20, Math.round(boxH / cellH));
         offsetCol = Math.floor((cols - boxCols) / 2);
-        offsetRow = Math.floor((rows - boxRows) * 0.38);
+        offsetRow = Math.floor((rows - boxRows) * 0.30);
       } else {
         const targetBoxAspect = focal.portraitAspect || 0.82;
-        const boxH = totalH * 0.70;
+        const boxH = totalH * 0.64;
         const boxW = Math.min(totalW * 0.92, boxH * targetBoxAspect);
         boxCols = Math.max(20, Math.round(boxW / cellW));
         boxRows = Math.max(20, Math.round(boxH / cellH));
         offsetCol = Math.floor((cols - boxCols) / 2);
-        offsetRow = Math.floor((rows - boxRows) * 0.36);
+        offsetRow = Math.floor((rows - boxRows) * 0.32);
       }
 
       const startX = (eng.width - cols * cellW) * 0.5;
@@ -460,7 +460,7 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
       const breathWave = Math.sin(t * 1.35);
       const breathScale = curMotion === 'breathe' ? 1 + breathWave * 0.011 : 1 + breathWave * 0.004;
       const centerX = eng.width * 0.5;
-      const centerY = eng.height * 0.39;
+      const centerY = eng.height * 0.36;
       const pointerRadius = Math.min(eng.width, eng.height) * 0.24;
 
       if (eng.boxRect.w > 0 && curMotion !== 'particles') {
