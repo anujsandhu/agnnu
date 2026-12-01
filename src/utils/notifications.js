@@ -158,6 +158,44 @@ export async function showInstantNotification(title, body) {
   }
 }
 
+export async function showAlarmNotification(title, body, mode = 'both') {
+  const shouldVibrate = mode === 'both' || mode === 'vibrate';
+  const shouldRing = mode === 'both' || mode === 'ring';
+
+  if (isCapacitorNative()) {
+    try {
+      const perm = await LocalNotifications.checkPermissions();
+      if (perm.display !== 'granted') return;
+      const channelId = `anvesha_alarm_${mode}`;
+      await LocalNotifications.createChannel({
+        id: channelId,
+        name: `Couple Alarm (${mode})`,
+        importance: 5,
+        vibration: shouldVibrate,
+        sound: shouldRing ? 'default' : undefined
+      }).catch(() => {});
+
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: Math.floor(Date.now() % 2147483000),
+            title,
+            body,
+            channelId,
+            sound: shouldRing ? 'default' : undefined,
+            schedule: { at: new Date(Date.now() + 100), allowWhileIdle: true }
+          }
+        ]
+      });
+    } catch {
+      // Fallback gracefully
+    }
+    return;
+  }
+
+  await showInstantNotification(title, body);
+}
+
 /**
  * Schedules mandatory Morning (9:00 AM, 12:30 PM) & Evening (6:30 PM, 9:30 PM) daily photo
  * check-in alarms plus special occasion reminders inside Capacitor Android APK.

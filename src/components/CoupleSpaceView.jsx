@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  Alarm,
   ArrowSquareOut,
   At,
   Bell,
@@ -19,7 +20,9 @@ import {
   PaperPlaneTilt,
   Plus,
   ShareNetwork,
-  Trash
+  SpeakerHigh,
+  Trash,
+  Vibrate
 } from '@phosphor-icons/react';
 import confetti from 'canvas-confetti';
 import AvatarChip from './AvatarChip.jsx';
@@ -34,6 +37,7 @@ import {
   normalizeUsername,
   saveDailyAnswer,
   saveSecretWhisper,
+  sendCoupleAlarm,
   sendCouplePing,
   subscribeBucketList,
   subscribeLoveNotes,
@@ -41,6 +45,7 @@ import {
   updatePartnerMood,
   updatePartnerProfile
 } from '../services/firestore.js';
+import { primeAlarmAudio, startAlarmFeedback } from '../utils/alarmAudio.js';
 import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
 import { compressImageForCache } from '../utils/imageCache.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
@@ -72,6 +77,21 @@ const QUICK_NOTES = [
   { label: 'Reached safely?', text: 'Text me once you reach safely 🤍' },
   { label: 'Call me 📞', text: 'Free for a quick call? Wanna hear your voice 📞✨' },
   { label: 'Good night 🌙', text: 'Good night jaan 🌙🤍 Sweet dreams, love you!' }
+];
+
+const ALARM_MODES = [
+  { id: 'both', label: 'Vibrate + Ring', Icon: Alarm },
+  { id: 'vibrate', label: 'Vibrate', Icon: Vibrate },
+  { id: 'ring', label: 'Ring', Icon: SpeakerHigh }
+];
+
+const ALARM_QUICK_MSGS = [
+  'Wake up! ⏰',
+  'Call me now 📞',
+  'Send daily photo 📸',
+  'Missing you ❤️',
+  'Look at your phone ✨',
+  'Come online fast 🤍'
 ];
 
 function formatRelative(ts) {
@@ -125,6 +145,16 @@ export default function CoupleSpaceView({
   const [partnerUserDraft, setPartnerUserDraft] = useState('');
   const [profileError, setProfileError] = useState('');
   const [profileMsg, setProfileMsg] = useState('');
+  const [alarmMode, setAlarmMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem('anvesha_alarm_mode_v1');
+      return ['both', 'vibrate', 'ring'].includes(saved) ? saved : 'both';
+    } catch {
+      return 'both';
+    }
+  });
+  const [alarmDraft, setAlarmDraft] = useState('');
+  const [alarmStatus, setAlarmStatus] = useState('');
   const [sentBadge, setSentBadge] = useState('');
   const isCloudLive = isFirebaseConfigured();
 
@@ -369,6 +399,43 @@ export default function CoupleSpaceView({
       setTimeout(() => setProfileMsg(''), 2500);
     } catch {
       setProfileMsg(`Send @${cleanPartnerUser} to ${partnerName}`);
+    }
+  };
+
+  const handleSendAlarm = async (messageText) => {
+    const clean = (messageText ?? alarmDraft).trim() || 'Check your phone!';
+    primeAlarmAudio();
+    haptic?.(16);
+    if (!messageText) setAlarmDraft('');
+    await sendCoupleAlarm({
+      from: me,
+      fromName: myDisplayName,
+      message: clean,
+      mode: alarmMode
+    });
+    setAlarmStatus(`Alarm sent (${alarmMode === 'both' ? 'Vibrate + Ring' : alarmMode === 'vibrate' ? 'Vibrate' : 'Ring'})`);
+    setTimeout(() => setAlarmStatus(''), 2500);
+  };
+
+  const handleTestAlarm = () => {
+    primeAlarmAudio();
+    haptic?.(14);
+    const stop = startAlarmFeedback(alarmMode, { maxDurationMs: 2200 });
+    setAlarmStatus('Testing alarm…');
+    setTimeout(() => {
+      stop();
+      setAlarmStatus('');
+    }, 2200);
+  };
+
+  const handleSelectAlarmMode = (mode) => {
+    haptic?.(6);
+    primeAlarmAudio();
+    setAlarmMode(mode);
+    try {
+      localStorage.setItem('anvesha_alarm_mode_v1', mode);
+    } catch {
+      // Ignore
     }
   };
 
@@ -950,6 +1017,90 @@ export default function CoupleSpaceView({
                 className="h-9 shrink-0 rounded-xl bg-[var(--accent)] px-3.5 text-[12px] font-semibold text-[var(--accent-ink)] disabled:opacity-40"
               >
                 Seal
+              </button>
+            </form>
+          </div>
+
+          {/* One-Click Couple Alarm / Buzzer */}
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 backdrop-blur-xl">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Alarm className="h-4 w-4 text-[var(--accent)]" weight="duotone" />
+                <h2 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
+                  One-click alarm
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={handleTestAlarm}
+                className="text-[11px] font-medium text-[var(--accent)] underline underline-offset-2"
+              >
+                {alarmStatus || 'Test'}
+              </button>
+            </div>
+
+            {/* Mode Picker: Vibrate + Ring, Vibrate only, Ring only */}
+            <div
+              className="grid grid-cols-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-1"
+              role="group"
+              aria-label="Alarm mode"
+            >
+              {ALARM_MODES.map((opt) => {
+                const active = alarmMode === opt.id;
+                const ModeIcon = opt.Icon;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleSelectAlarmMode(opt.id)}
+                    className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] font-medium whitespace-nowrap transition-all ${
+                      active
+                        ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)] shadow-sm'
+                        : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    <ModeIcon className="h-3.5 w-3.5 shrink-0" weight={active ? 'fill' : 'regular'} />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 1-Click Quick Alarm Messages */}
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
+              {ALARM_QUICK_MSGS.map((msg) => (
+                <motion.button
+                  key={msg}
+                  whileTap={{ scale: 0.96 }}
+                  type="button"
+                  onClick={() => handleSendAlarm(msg)}
+                  className="flex h-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2 text-[11.5px] font-medium text-[var(--text-primary)] active:opacity-80"
+                >
+                  {msg}
+                </motion.button>
+              ))}
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSendAlarm();
+              }}
+              className="mt-2.5 flex items-center gap-2"
+            >
+              <input
+                type="text"
+                value={alarmDraft}
+                onChange={(e) => setAlarmDraft(e.target.value)}
+                placeholder={`Alarm message for ${partnerName}…`}
+                className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
+              />
+              <button
+                type="submit"
+                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-[var(--accent)] px-3 text-[12px] font-semibold text-[var(--accent-ink)] active:scale-95"
+              >
+                <Alarm className="h-3.5 w-3.5" weight="fill" />
+                <span>Buzz</span>
               </button>
             </form>
           </div>

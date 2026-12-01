@@ -262,7 +262,8 @@ const DEFAULT_COUPLE_STATE = {
     text: 'No matter how late it gets, you are always my favorite thought.',
     createdAt: Date.parse('2026-11-18T23:30:00+05:30')
   },
-  lastPing: null
+  lastPing: null,
+  activeAlarm: null
 };
 
 function mergeCoupleState(data) {
@@ -401,6 +402,35 @@ export async function sendCouplePing(from, kind) {
   }
   await setDoc(doc(db, ...COUPLE_DOC_PATH), { lastPing: ping }, { merge: true });
   return ping;
+}
+
+export async function sendCoupleAlarm({ from, fromName, message, mode = 'both' }) {
+  const alarm = {
+    id: `alarm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    from,
+    fromName: fromName || (from === 'anuj' ? 'Anuj' : 'Anvesha'),
+    message: (message || '').trim() || 'Look at your phone!',
+    mode: ['both', 'vibrate', 'ring'].includes(mode) ? mode : 'both',
+    at: Date.now()
+  };
+  const db = getDb();
+  if (!db) {
+    const cur = mergeCoupleState(readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE));
+    writeLocal(LOCAL_KEYS.couple, { ...cur, activeAlarm: alarm });
+    return alarm;
+  }
+  await setDoc(doc(db, ...COUPLE_DOC_PATH), { activeAlarm: alarm }, { merge: true });
+  return alarm;
+}
+
+export async function clearCoupleAlarm() {
+  const db = getDb();
+  if (!db) {
+    const cur = mergeCoupleState(readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE));
+    writeLocal(LOCAL_KEYS.couple, { ...cur, activeAlarm: null });
+    return;
+  }
+  await setDoc(doc(db, ...COUPLE_DOC_PATH), { activeAlarm: null }, { merge: true });
 }
 
 export async function updateSharedWallpaper(wallpaper) {

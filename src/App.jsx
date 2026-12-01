@@ -26,6 +26,7 @@ const CoupleSpaceView = lazy(() => import('./components/CoupleSpaceView.jsx'));
 const CameraCaptureModal = lazy(() => import('./components/CameraCaptureModal.jsx'));
 const IdentityPickerModal = lazy(() => import('./components/IdentityPickerModal.jsx'));
 const PermissionGateModal = lazy(() => import('./components/PermissionGateModal.jsx'));
+const AlarmOverlayModal = lazy(() => import('./components/AlarmOverlayModal.jsx'));
 import { BUILT_IN_PORTRAITS, ROMANTIC_LINES } from './data/portraits.js';
 import { BUILT_IN_WALLPAPERS, DARK_ROMANCE_LINES, DEFAULT_WALLPAPER } from './data/themesAndWallpapers.js';
 import { getIstStatus } from './utils/istTime.js';
@@ -38,6 +39,7 @@ import {
 } from './utils/imageCache.js';
 import { isCloudinaryConfigured, uploadToCloudinary } from './services/cloudinary.js';
 import {
+  clearCoupleAlarm,
   deleteFirestorePortrait,
   fetchRemoteLockHash,
   isFirebaseConfigured,
@@ -50,8 +52,10 @@ import {
   toggleFirestorePortraitLike,
   updatePartnerLocation,
   updatePartnerPresence,
-  updateSharedWallpaper
+  updateSharedWallpaper,
+  sendCouplePing
 } from './services/firestore.js';
+import { primeAlarmAudio, startAlarmFeedback } from './utils/alarmAudio.js';
 import { hasStoredPin, setLocalPinHash } from './utils/appLock.js';
 import {
   formatDistanceLabel,
@@ -65,6 +69,7 @@ import {
   getNotificationsPref,
   requestNotificationAccess,
   setNotificationsPref,
+  showAlarmNotification,
   showInstantNotification,
   syncScheduledReminders
 } from './utils/notifications.js';
@@ -170,6 +175,8 @@ export default function App() {
   const confettiFiredRef = useRef(null);
   const hiddenAtRef = useRef(0);
   const lastPingIdRef = useRef(null);
+  const lastAlarmIdRef = useRef(null);
+  const stopAlarmRef = useRef(null);
   const lastCheckinAtRef = useRef(0);
 
   const [autoLockMins, setAutoLockMins] = useState(getSavedAutoLockMins);
@@ -234,6 +241,7 @@ export default function App() {
   const [locationError, setLocationError] = useState('');
   const [notifEnabled, setNotifEnabled] = useState(() => getNotificationsPref());
   const [pingToast, setPingToast] = useState(null);
+  const [incomingAlarm, setIncomingAlarm] = useState(null);
   const [checkins, setCheckins] = useState([]);
   const [unreadCheckin, setUnreadCheckin] = useState(false);
   const [permStatus, setPermStatus] = useState({
@@ -468,6 +476,25 @@ export default function App() {
             showInstantNotification(`${senderName} sent love`, lp.kind);
           }
           setTimeout(() => setPingToast(null), 4000);
+        }
+      }
+
+      const alarm = next?.activeAlarm;
+      if (!alarm) {
+        if (stopAlarmRef.current) {
+          stopAlarmRef.current();
+          stopAlarmRef.current = null;
+        }
+        setIncomingAlarm(null);
+      } else if (alarm.id !== lastAlarmIdRef.current) {
+        const firstAlarmLoad = lastAlarmIdRef.current === null;
+        lastAlarmIdRef.current = alarm.id;
+        if (!firstAlarmLoad && alarm.from !== me && Date.now() - (alarm.at || 0) < 120_000) {
+          if (stopAlarmRef.current) stopAlarmRef.current();
+          setIncomingAlarm(alarm);
+          stopAlarmRef.current = startAlarmFeedback(alarm.mode || 'both');
+          const senderName = next?.profiles?.[alarm.from]?.displayName || alarm.fromName || 'Partner';
+          showAlarmNotification(`${senderName} is buzzing you`, alarm.message, alarm.mode || 'both');
         }
       }
     });
@@ -752,9 +779,24 @@ export default function App() {
   };
 
   const handleUnlock = useCallback(() => {
+    primeAlarmAudio();
     writeUnlockSession(Date.now(), false);
     setLockState({ checked: true, locked: false, mode: 'unlock' });
   }, []);
+
+  const stopIncomingAlarm = useCallback(async () => {
+    if (stopAlarmRef.current) {
+      stopAlarmRef.current();
+      stopAlarmRef.current = null;
+    }
+    setIncomingAlarm(null);
+    await clearCoupleAlarm().catch(() => {});
+  }, []);
+
+  const acknowledgeIncomingAlarm = useCallback(async () => {
+    await stopIncomingAlarm();
+    await sendCouplePing(me, 'Coming ✓').catch(() => {});
+  }, [stopIncomingAlarm, me]);
 
   const triggerLock = () => {
     haptic(8);
@@ -1498,6 +1540,18 @@ export default function App() {
             onSelect={handleSelectIdentity}
             onClose={() => setIdentityPickerOpen(false)}
             haptic={haptic}
+          />
+        </Suspense>
+      )}
+
+      {/* Urgent In-App Couple Alarm Overlay */}
+      {incomingAlarm && (
+        <Suspense fallback={null}>
+          <AlarmOverlayModal
+            alarm={incomingAlarm}
+            senderProfile={coupleState?.profiles?.[incomingAlarm.from]}
+            onStop={stopIncomingAlarm}
+            onAcknowledge={acknowledgeIncomingAlarm}
           />
         </Suspense>
       )}
