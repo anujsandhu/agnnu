@@ -26,6 +26,7 @@ import {
 } from '@phosphor-icons/react';
 import confetti from 'canvas-confetti';
 import AvatarChip from './AvatarChip.jsx';
+import CameraCaptureModal from './CameraCaptureModal.jsx';
 import {
   addBucketItem,
   addLoveNote,

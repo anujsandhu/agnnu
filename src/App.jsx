@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Camera,
@@ -167,6 +167,46 @@ const haptic = (ms = 8) => {
     }
   }
 };
+
+class TabErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+
+  componentDidUpdate(prevProps) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.error) {
+      this.setState({ error: null });
+    }
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <section className="relative z-10 flex h-full w-full items-center justify-center p-6 text-center text-[var(--text-primary)]">
+          <div className="w-full max-w-sm rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-5 backdrop-blur-xl">
+            <h2 className="font-editorial m-0 text-[20px] font-medium italic">Something slipped</h2>
+            <p className="m-0 mt-1.5 text-[12px] text-[var(--text-muted)]">
+              {this.state.error?.message || 'Unable to render this view right now.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => this.setState({ error: null })}
+              className="mt-4 h-9 rounded-xl bg-[var(--accent)] px-4 text-[12px] font-semibold text-[var(--accent-ink)]"
+            >
+              Try again
+            </button>
+          </div>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export default function App() {
   const canvasApiRef = useRef(null);
@@ -1468,46 +1508,48 @@ export default function App() {
       )}
 
       {/* Tab 2 & Tab 3 (lazy-loaded for fast initial open) */}
-      <Suspense fallback={null}>
-        {activeTab === 'checkin' && (
-          <DailyCheckinView
-            me={me}
-            profiles={coupleState?.profiles}
-            onSwitchMe={openIdentityPicker}
-            checkins={checkins}
-            onSaveDailyToAlbum={handleSaveDailyToAlbum}
-            onLock={triggerLock}
-            haptic={haptic}
-          />
-        )}
+      <TabErrorBoundary resetKey={activeTab}>
+        <Suspense fallback={null}>
+          {activeTab === 'checkin' && (
+            <DailyCheckinView
+              me={me}
+              profiles={coupleState?.profiles}
+              onSwitchMe={openIdentityPicker}
+              checkins={checkins}
+              onSaveDailyToAlbum={handleSaveDailyToAlbum}
+              onLock={triggerLock}
+              haptic={haptic}
+            />
+          )}
 
-        {activeTab === 'couple' && (
-          <CoupleSpaceView
-            me={me}
-            onSwitchMe={openIdentityPicker}
-            coupleState={coupleState}
-            portraits={portraits}
-            specialDates={specialDates}
-            istStatus={istStatus}
-            sharingLocation={sharingLocation}
-            locationError={locationError}
-            onToggleLocation={handleToggleLocation}
-            notifEnabled={notifEnabled}
-            onToggleNotif={handleToggleNotif}
-            themePref={themePref}
-            onChangeTheme={handleChangeTheme}
-            deviceWallpaper={deviceWallpaper}
-            onChangeWallpaper={handleChangeWallpaper}
-            bgStyle={bgStyle}
-            onChangeBgStyle={handleChangeBgStyle}
-            autoLockMins={autoLockMins}
-            onChangeAutoLockMins={handleChangeAutoLockMins}
-            resolvedTheme={resolvedTheme}
-            onLock={triggerLock}
-            haptic={haptic}
-          />
-        )}
-      </Suspense>
+          {activeTab === 'couple' && (
+            <CoupleSpaceView
+              me={me}
+              onSwitchMe={openIdentityPicker}
+              coupleState={coupleState}
+              portraits={portraits}
+              specialDates={specialDates}
+              istStatus={istStatus}
+              sharingLocation={sharingLocation}
+              locationError={locationError}
+              onToggleLocation={handleToggleLocation}
+              notifEnabled={notifEnabled}
+              onToggleNotif={handleToggleNotif}
+              themePref={themePref}
+              onChangeTheme={handleChangeTheme}
+              deviceWallpaper={deviceWallpaper}
+              onChangeWallpaper={handleChangeWallpaper}
+              bgStyle={bgStyle}
+              onChangeBgStyle={handleChangeBgStyle}
+              autoLockMins={autoLockMins}
+              onChangeAutoLockMins={handleChangeAutoLockMins}
+              resolvedTheme={resolvedTheme}
+              onLock={triggerLock}
+              haptic={haptic}
+            />
+          )}
+        </Suspense>
+      </TabErrorBoundary>
 
       {/* Mandatory Daily Morning/Evening Photo In-App Alert Banner */}
       {!lockState.locked && identityChosen && allPermissionsGranted && myCurrentSlotMissing && activeTab !== 'checkin' && (
