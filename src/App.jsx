@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Camera, Download, Heart, Loader2, Lock, MessageCircle, Pause, Play, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import PortraitCanvas from './components/PortraitCanvas.jsx';
-import ChatView from './components/ChatView.jsx';
-import CoupleSpaceView from './components/CoupleSpaceView.jsx';
-import CameraCaptureModal from './components/CameraCaptureModal.jsx';
 import AppLock from './components/AppLock.jsx';
+import { sanitizeImageUrl } from './utils/sanitizeUrl.js';
+
+const ChatView = lazy(() => import('./components/ChatView.jsx'));
+const CoupleSpaceView = lazy(() => import('./components/CoupleSpaceView.jsx'));
+const CameraCaptureModal = lazy(() => import('./components/CameraCaptureModal.jsx'));
 import { BUILT_IN_PORTRAITS, ROMANTIC_LINES } from './data/portraits.js';
 import { BUILT_IN_WALLPAPERS, DARK_ROMANCE_LINES } from './data/themesAndWallpapers.js';
 import { getIstStatus } from './utils/istTime.js';
@@ -393,6 +395,24 @@ export default function App() {
     setCurrentIndex((prev) => (portraits.length ? (prev + 1) % portraits.length : 0));
   }, [portraits.length]);
 
+  // Laptop / desktop keyboard shortcuts on Portrait tab
+  useEffect(() => {
+    if (lockState.locked || activeTab !== 'portrait' || portraitCamOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (/^(INPUT|TEXTAREA)$/.test(e.target?.tagName)) return;
+      if (e.key === 'ArrowRight' && portraits.length > 1) {
+        setCurrentIndex((prev) => (prev + 1) % portraits.length);
+      } else if (e.key === 'ArrowLeft' && portraits.length > 1) {
+        setCurrentIndex((prev) => (prev - 1 + portraits.length) % portraits.length);
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        setAutoMorph((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lockState.locked, activeTab, portraitCamOpen, portraits.length]);
+
   const activePortrait = portraits[currentIndex];
   const partnerKey = me === 'anuj' ? 'anvesha' : 'anuj';
   const partnerMood = coupleState?.moods?.[partnerKey] || '';
@@ -548,6 +568,7 @@ export default function App() {
 
   const wallpaperState = coupleState?.wallpaper || { id: BUILT_IN_WALLPAPERS[0].id, customUrl: null };
   const activeWallpaperPreset = BUILT_IN_WALLPAPERS.find((w) => w.id === wallpaperState.id) || BUILT_IN_WALLPAPERS[0];
+  const safeCustomWallpaperUrl = sanitizeImageUrl(wallpaperState.customUrl);
 
   return (
     <main
@@ -562,9 +583,9 @@ export default function App() {
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 transition-all duration-700"
         style={
-          wallpaperState.customUrl
+          safeCustomWallpaperUrl
             ? {
-                backgroundImage: `url(${wallpaperState.customUrl})`,
+                backgroundImage: `url(${safeCustomWallpaperUrl})`,
                 backgroundSize: 'cover',
                 backgroundPosition: 'center'
               }
@@ -616,7 +637,7 @@ export default function App() {
             className="pointer-events-none fixed inset-x-0 top-0 z-10 flex justify-center bg-gradient-to-b from-black/95 via-black/70 to-transparent px-3.5 pb-4"
             style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 10px)' }}
           >
-            <div className="grid w-full max-w-[460px] grid-cols-[1fr_auto_1fr] items-start gap-2.5">
+            <div className="grid w-full max-w-[460px] md:max-w-[600px] grid-cols-[1fr_auto_1fr] items-start gap-2.5">
               <div className="pointer-events-auto flex items-center gap-1.5 justify-self-start pt-0.5">
                 <motion.button
                   whileTap={{ scale: 0.9 }}
@@ -779,8 +800,7 @@ export default function App() {
 
           {/* Crisp White Portrait Console above the bottom Tab Bar */}
           <div
-            className="pointer-events-none fixed inset-x-0 z-10 flex justify-center px-3"
-            style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 64px)' }}
+            className="pointer-events-none fixed inset-x-0 z-10 flex justify-center px-3 bottom-[calc(env(safe-area-inset-bottom,0px)+64px)] md:bottom-[86px]"
           >
             <div
               onTouchStart={(e) => {
@@ -797,7 +817,7 @@ export default function App() {
                   setCurrentIndex((prev) => (prev + (dx < 0 ? 1 : -1) + portraits.length) % portraits.length);
                 }
               }}
-              className="pointer-events-auto flex w-full max-w-[440px] flex-col gap-2 rounded-2xl border border-white/95 bg-white p-2 text-[#0b0b0e] shadow-[0_14px_36px_rgba(0,0,0,0.58)]"
+              className="pointer-events-auto flex w-full max-w-[440px] md:max-w-[540px] flex-col gap-2 rounded-2xl border border-white/95 bg-white p-2 text-[#0b0b0e] shadow-[0_14px_36px_rgba(0,0,0,0.58)]"
             >
               <div className="flex w-full flex-wrap items-center justify-center gap-2 px-0.5 py-0.5" role="tablist" aria-label="Portraits">
                 {portraits.map((p, idx) => {
@@ -933,43 +953,44 @@ export default function App() {
         </>
       )}
 
-      {/* Tab 2: Live Conversation */}
-      {activeTab === 'chat' && (
-        <ChatView
-          me={me}
-          onSwitchMe={toggleMe}
-          partnerMood={partnerMood}
-          resolvedTheme={resolvedTheme}
-          onLock={triggerLock}
-          haptic={haptic}
-        />
-      )}
+      {/* Tab 2 & Tab 3 (lazy-loaded for fast initial open) */}
+      <Suspense fallback={null}>
+        {activeTab === 'chat' && (
+          <ChatView
+            me={me}
+            onSwitchMe={toggleMe}
+            partnerMood={partnerMood}
+            resolvedTheme={resolvedTheme}
+            onLock={triggerLock}
+            haptic={haptic}
+          />
+        )}
 
-      {/* Tab 3: Couple Space (Themes, Shared Wallpapers, Live Location, Morning/Night, Occasions, Quick Msgs, Bucket List, Notes) */}
-      {activeTab === 'couple' && (
-        <CoupleSpaceView
-          me={me}
-          onSwitchMe={toggleMe}
-          coupleState={coupleState}
-          specialDates={specialDates}
-          istStatus={istStatus}
-          sharingLocation={sharingLocation}
-          locationError={locationError}
-          onToggleLocation={handleToggleLocation}
-          notifEnabled={notifEnabled}
-          onToggleNotif={handleToggleNotif}
-          themePref={themePref}
-          onChangeTheme={handleChangeTheme}
-          resolvedTheme={resolvedTheme}
-          onLock={triggerLock}
-          haptic={haptic}
-        />
-      )}
+        {activeTab === 'couple' && (
+          <CoupleSpaceView
+            me={me}
+            onSwitchMe={toggleMe}
+            coupleState={coupleState}
+            specialDates={specialDates}
+            istStatus={istStatus}
+            sharingLocation={sharingLocation}
+            locationError={locationError}
+            onToggleLocation={handleToggleLocation}
+            notifEnabled={notifEnabled}
+            onToggleNotif={handleToggleNotif}
+            themePref={themePref}
+            onChangeTheme={handleChangeTheme}
+            resolvedTheme={resolvedTheme}
+            onLock={triggerLock}
+            haptic={haptic}
+          />
+        )}
+      </Suspense>
 
-      {/* Native-style 3-Tab Bottom Bar */}
+      {/* Responsive 3-Tab Bottom Bar (Mobile docked, Laptop floating pill dock) */}
       <nav
         aria-label="Primary navigation"
-        className="fixed inset-x-0 bottom-0 z-20 flex justify-center border-t border-[var(--border-subtle)] bg-[var(--surface-nav)] backdrop-blur-lg transition-colors duration-300"
+        className="fixed inset-x-0 bottom-0 z-20 flex justify-center border-t border-[var(--border-subtle)] bg-[var(--surface-nav)] backdrop-blur-lg transition-all duration-300 md:inset-x-auto md:bottom-4 md:left-1/2 md:w-[440px] md:-translate-x-1/2 md:rounded-2xl md:border md:shadow-2xl"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
         <div className="grid h-[56px] w-full max-w-[460px] grid-cols-3">
@@ -1002,13 +1023,17 @@ export default function App() {
       </nav>
 
       {/* Portrait In-App Camera Modal */}
-      <CameraCaptureModal
-        open={portraitCamOpen}
-        title="Click Living Portrait"
-        onClose={() => setPortraitCamOpen(false)}
-        onCapture={(file) => processPortraitFiles([file])}
-        haptic={haptic}
-      />
+      {portraitCamOpen && (
+        <Suspense fallback={null}>
+          <CameraCaptureModal
+            open={portraitCamOpen}
+            title="Click Living Portrait"
+            onClose={() => setPortraitCamOpen(false)}
+            onCapture={(file) => processPortraitFiles([file])}
+            haptic={haptic}
+          />
+        </Suspense>
+      )}
 
       {/* App Lock Overlay */}
       <AnimatePresence>

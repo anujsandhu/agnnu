@@ -1,7 +1,41 @@
 const PIN_HASH_KEY = 'anvesha_app_lock_hash_v1';
 const BIO_CRED_KEY = 'anvesha_app_lock_bio_id_v1';
+const ATTEMPTS_KEY = 'anvesha_app_lock_attempts_v1';
 const LOCK_SALT = 'anvesha-gunnu-18nov2026';
+const MAX_FAILED_ATTEMPTS = 5;
+const COOLDOWN_MS = 30_000;
 export const DEFAULT_PIN = '1225';
+
+export function getLockCooldownRemainingMs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ATTEMPTS_KEY) || 'null');
+    if (!raw?.lockedUntil) return 0;
+    const rem = raw.lockedUntil - Date.now();
+    return rem > 0 ? rem : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function recordFailedPinAttempt() {
+  try {
+    const prev = JSON.parse(localStorage.getItem(ATTEMPTS_KEY) || '{"count":0}');
+    const count = (prev.count || 0) + 1;
+    const lockedUntil = count >= MAX_FAILED_ATTEMPTS ? Date.now() + COOLDOWN_MS : 0;
+    localStorage.setItem(ATTEMPTS_KEY, JSON.stringify({ count: lockedUntil ? 0 : count, lockedUntil }));
+    return lockedUntil ? COOLDOWN_MS : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function clearFailedPinAttempts() {
+  try {
+    localStorage.removeItem(ATTEMPTS_KEY);
+  } catch {
+    // Ignore
+  }
+}
 
 export function hasStoredPin() {
   try {

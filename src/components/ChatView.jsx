@@ -11,6 +11,7 @@ import {
 } from '../services/firestore.js';
 import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
 import { compressImageForCache } from '../utils/imageCache.js';
+import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
 
 const SWEET_QUICK_PHRASES = [
   'Good morning ☀️',
@@ -120,9 +121,9 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
 
   return (
     <section
-      className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)]"
-      style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 56px)' }}
+      className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+56px)] md:px-4 md:pt-3 md:pb-[84px]"
     >
+      <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col md:overflow-hidden md:rounded-3xl md:border md:border-[var(--border-subtle)] md:bg-[var(--surface-card)]/40 md:shadow-2xl md:backdrop-blur-md">
       {/* Top Chat Header */}
       <header
         className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3 backdrop-blur-md"
@@ -193,7 +194,7 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
             >
               <div
                 onClick={() => handleMessageTap(msg)}
-                className={`group relative max-w-[78%] rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed shadow-sm backdrop-blur-md select-text ${
+                className={`group relative max-w-[78%] md:max-w-[64%] rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed shadow-sm backdrop-blur-md select-text ${
                   isMine
                     ? isLight
                       ? 'rounded-br-sm bg-[#1a1115] text-white'
@@ -201,11 +202,12 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
                     : 'rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--bubble-in)] text-[var(--text-primary)]'
                 }`}
               >
-                {msg.imageUrl && (
+                {sanitizeImageUrl(msg.imageUrl) && (
                   <img
-                    src={msg.imageUrl}
+                    src={sanitizeImageUrl(msg.imageUrl)}
                     alt="Shared memory"
-                    className="mb-1.5 max-h-60 w-full rounded-xl object-cover"
+                    loading="lazy"
+                    className="mb-1.5 max-h-60 md:max-h-80 w-full rounded-xl object-cover"
                   />
                 )}
                 {msg.text && <p className="m-0 break-words whitespace-pre-wrap">{msg.text}</p>}
@@ -302,6 +304,7 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
             <Send className="h-4 w-4" />
           </button>
         </form>
+      </div>
       </div>
       <CameraCaptureModal
         open={cameraOpen}

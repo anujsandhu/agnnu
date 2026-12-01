@@ -8,3 +8,7 @@ public/*.png
 *.log
 .env*
 !.env.example
+*firebase-adminsdk*.json
+*.jks
+*.keystore
+android/keystore.properties

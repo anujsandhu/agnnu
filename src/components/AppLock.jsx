@@ -2,11 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Delete, Fingerprint, Lock, ShieldCheck } from 'lucide-react';
 import {
+  clearFailedPinAttempts,
   disableBiometricLock,
   enableBiometricLock,
+  getLockCooldownRemainingMs,
   hasBiometricEnabled,
   hashPin,
   isBiometricSupported,
+  recordFailedPinAttempt,
   setLocalPinHash,
   unlockWithBiometric,
   verifyPin
@@ -35,6 +38,19 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
   const [bioAvailable, setBioAvailable] = useState(false);
   const [bioEnabled, setBioEnabled] = useState(() => hasBiometricEnabled());
   const [busy, setBusy] = useState(false);
+  const [cooldownSec, setCooldownSec] = useState(() =>
+    Math.ceil(getLockCooldownRemainingMs() / 1000)
+  );
+
+  useEffect(() => {
+    if (cooldownSec <= 0) return undefined;
+    const id = setInterval(() => {
+      const rem = Math.ceil(getLockCooldownRemainingMs() / 1000);
+      setCooldownSec(rem);
+      if (rem <= 0) setErrorMsg('');
+    }, 500);
+    return () => clearInterval(id);
+  }, [cooldownSec]);
 
   useEffect(() => {
     let alive = true;
@@ -126,11 +142,20 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
         }
 
         if (stage === 'unlock') {
+          if (cooldownSec > 0) return;
           const valid = await verifyPin(completed);
           if (!valid) {
-            triggerError('Incorrect PIN');
+            const waitMs = recordFailedPinAttempt();
+            if (waitMs > 0) {
+              const secs = Math.ceil(waitMs / 1000);
+              setCooldownSec(secs);
+              triggerError(`Too many attempts — wait ${secs}s`);
+            } else {
+              triggerError('Incorrect PIN');
+            }
             return;
           }
+          clearFailedPinAttempts();
           haptic(10);
           onUnlock?.();
         }
@@ -138,25 +163,43 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
         setBusy(false);
       }
     },
-    [stage, draftPin, bioAvailable, bioEnabled, onUnlock, triggerError]
+    [stage, draftPin, bioAvailable, bioEnabled, cooldownSec, onUnlock, triggerError]
   );
 
-  const pressDigit = (d) => {
-    if (busy || pin.length >= 4) return;
-    haptic(6);
-    setErrorMsg('');
-    const next = pin + d;
-    setPin(next);
-    if (next.length === 4) {
-      setTimeout(() => handleCompletePin(next), 90);
-    }
-  };
+  const pressDigit = useCallback(
+    (d) => {
+      if (busy || cooldownSec > 0 || pin.length >= 4) return;
+      haptic(6);
+      setErrorMsg('');
+      const next = pin + d;
+      setPin(next);
+      if (next.length === 4) {
+        setTimeout(() => handleCompletePin(next), 90);
+      }
+    },
+    [busy, cooldownSec, pin, handleCompletePin]
+  );
 
-  const handleBackspace = () => {
+  const handleBackspace = useCallback(() => {
     if (busy || !pin.length) return;
     haptic(4);
     setPin((p) => p.slice(0, -1));
-  };
+  }, [busy, pin.length]);
+
+  useEffect(() => {
+    if (stage === 'bio-offer') return undefined;
+    const onKeyDown = (e) => {
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        pressDigit(e.key);
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        handleBackspace();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [stage, pressDigit, handleBackspace]);
 
   const handleEnableBio = async () => {
     setBusy(true);
@@ -207,7 +250,7 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-black px-6 text-white"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-black px-6 text-white md:justify-center md:gap-8"
       style={{
         paddingTop: 'calc(env(safe-area-inset-top, 16px) + 42px)',
         paddingBottom: 'calc(env(safe-area-inset-bottom, 16px) + 28px)'
@@ -251,7 +294,7 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
         )}
 
         <div className="mt-4 min-h-[18px] text-[12px] font-medium text-[#f4978e]">
-          {errorMsg}
+          {cooldownSec > 0 ? `Too many wrong PIN attempts · wait ${cooldownSec}s` : errorMsg}
         </div>
       </div>
 

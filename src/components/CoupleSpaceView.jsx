@@ -46,6 +46,7 @@ import {
 } from '../services/firestore.js';
 import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
 import { compressImageForCache } from '../utils/imageCache.js';
+import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
 import {
   BUILT_IN_WALLPAPERS,
   DARK_ROMANCE_PINGS,
@@ -132,6 +133,7 @@ export default function CoupleSpaceView({
   const partnerMood = coupleState?.moods?.[partnerKey] || 'Happy 😊';
   const lastPing = coupleState?.lastPing;
   const activeWallpaper = coupleState?.wallpaper || { id: BUILT_IN_WALLPAPERS[0].id, customUrl: null };
+  const safeCustomWallpaperUrl = sanitizeImageUrl(activeWallpaper.customUrl);
   const secretWhisper = coupleState?.secretWhisper || null;
 
   const myLoc = coupleState?.locations?.[me];
@@ -272,14 +274,14 @@ export default function CoupleSpaceView({
 
   return (
     <section
-      className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)]"
-      style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 64px)' }}
+      className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+58px)] md:pb-[84px]"
     >
       {/* Header */}
       <header
-        className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3 backdrop-blur-md"
+        className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3 backdrop-blur-md"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 10px)' }}
       >
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between">
         <div>
           <div className="flex items-center gap-2">
             <h1 className="font-editorial m-0 text-[18px] font-medium italic text-[var(--text-primary)]">
@@ -320,13 +322,15 @@ export default function CoupleSpaceView({
             <Lock className="h-3.5 w-3.5" />
           </button>
         </div>
+        </div>
       </header>
 
-      {/* Scrollable Couple Cards */}
+      {/* Scrollable Couple Cards (1-col mobile, 2-3 col laptop grid) */}
       <div
-        className="flex-1 space-y-3.5 overflow-y-auto px-3.5 py-3.5"
+        className="flex-1 overflow-y-auto px-3.5 py-3.5 md:px-6 md:py-5"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
+        <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-3.5 md:grid-cols-2 md:items-start md:gap-4 lg:grid-cols-3">
         {/* Greeting + Notifications + Live Distance Card */}
         <div className="rounded-2xl border border-black/8 bg-white/95 p-3.5 text-[#0b0b0e] shadow-[0_12px_30px_rgba(0,0,0,0.3)] backdrop-blur-md">
           <div className="flex items-start justify-between gap-2">
@@ -495,12 +499,12 @@ export default function CoupleSpaceView({
             {/* Custom Uploaded Shared Wallpaper */}
             <label
               className={`relative flex h-16 cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--input-bg)] p-1 text-center text-[var(--text-primary)] ${
-                activeWallpaper.customUrl ? 'ring-2 ring-[var(--accent)]' : ''
+                safeCustomWallpaperUrl ? 'ring-2 ring-[var(--accent)]' : ''
               }`}
               style={
-                activeWallpaper.customUrl
+                safeCustomWallpaperUrl
                   ? {
-                      backgroundImage: `linear-gradient(rgba(0,0,0,0.35), rgba(0,0,0,0.55)), url(${activeWallpaper.customUrl})`,
+                      backgroundImage: `linear-gradient(rgba(0,0,0,0.35), rgba(0,0,0,0.55)), url(${safeCustomWallpaperUrl})`,
                       backgroundSize: 'cover',
                       backgroundPosition: 'center'
                     }
@@ -510,10 +514,10 @@ export default function CoupleSpaceView({
               {uploadingWallpaper ? (
                 <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
               ) : (
-                <ImagePlus className={`h-4 w-4 ${activeWallpaper.customUrl ? 'text-white' : 'text-[var(--accent)]'}`} />
+                <ImagePlus className={`h-4 w-4 ${safeCustomWallpaperUrl ? 'text-white' : 'text-[var(--accent)]'}`} />
               )}
-              <span className={`text-[9.5px] font-semibold ${activeWallpaper.customUrl ? 'text-white' : ''}`}>
-                {uploadingWallpaper ? 'Saving...' : activeWallpaper.customUrl ? 'Change Own' : '+ Gallery'}
+              <span className={`text-[9.5px] font-semibold ${safeCustomWallpaperUrl ? 'text-white' : ''}`}>
+                {uploadingWallpaper ? 'Saving...' : safeCustomWallpaperUrl ? 'Change Own' : '+ Gallery'}
               </span>
               <input
                 type="file"
@@ -952,6 +956,7 @@ export default function CoupleSpaceView({
               </div>
             ))}
           </div>
+        </div>
         </div>
       </div>
       <CameraCaptureModal
