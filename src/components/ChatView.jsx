@@ -11,7 +11,7 @@ import {
 import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
 import { compressImageForCache } from '../utils/imageCache.js';
 
-const QUICK_PHRASES = [
+const SWEET_QUICK_PHRASES = [
   'Good morning ☀️',
   'Missing you 🤍',
   'Ate yet? 🍽️',
@@ -19,6 +19,14 @@ const QUICK_PHRASES = [
   'Kiss ❤️',
   'Hug 🫂',
   'Good night 🌙'
+];
+
+const ROMANCE_QUICK_PHRASES = [
+  'Obsessed with you 🥀',
+  'Come closer tonight 🖤',
+  'Yours only 💋',
+  'Thinking of you 🕯️',
+  'Good night my love 🌙'
 ];
 
 const formatIstClock = (ts) => {
@@ -34,13 +42,17 @@ const formatIstClock = (ts) => {
   }
 };
 
-export default function ChatView({ me, onSwitchMe, partnerMood, onLock, haptic }) {
+export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, onLock, haptic }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const bottomRef = useRef(null);
   const lastTapRef = useRef({ id: null, at: 0 });
   const isCloudLive = isFirebaseConfigured();
+  const isLight = resolvedTheme === 'light';
+  const quickPhrases = resolvedTheme === 'romance'
+    ? [...ROMANCE_QUICK_PHRASES, ...SWEET_QUICK_PHRASES]
+    : SWEET_QUICK_PHRASES;
 
   useEffect(() => {
     const unsub = subscribeMessages((list) => setMessages(list));
@@ -102,32 +114,36 @@ export default function ChatView({ me, onSwitchMe, partnerMood, onLock, haptic }
 
   return (
     <section
-      className="flex h-full w-full flex-col bg-black text-white"
-      style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 64px)' }}
+      className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)]"
+      style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 56px)' }}
     >
       {/* Top Chat Header */}
       <header
-        className="flex items-center justify-between border-b border-white/10 bg-black/95 px-4 pb-3"
+        className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3 backdrop-blur-md"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 10px)' }}
       >
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#eab6aa]/15 text-[14px] font-semibold text-[#eab6aa]">
+          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--accent)]/20 text-[14px] font-semibold text-[var(--accent)]">
             {partnerName[0]}
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-editorial text-[16px] font-medium italic text-white">{partnerName}</span>
+              <span className="font-editorial text-[16px] font-medium italic text-[var(--text-primary)]">
+                {partnerName}
+              </span>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium ${
-                  isCloudLive ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-white/55'
+                  isCloudLive
+                    ? 'bg-emerald-500/15 text-emerald-500'
+                    : 'bg-[var(--border-subtle)] text-[var(--text-muted)]'
                 }`}
               >
-                <span className={`h-1.5 w-1.5 rounded-full ${isCloudLive ? 'bg-emerald-400' : 'bg-white/45'}`} />
+                <span className={`h-1.5 w-1.5 rounded-full ${isCloudLive ? 'bg-emerald-500' : 'bg-current'}`} />
                 {isCloudLive ? 'Live' : 'Local'}
               </span>
             </div>
-            <div className="text-[11px] text-white/50">
-              {partnerMood ? `Mood: ${partnerMood}` : 'Tap a message twice to ❤️'}
+            <div className="text-[11px] text-[var(--text-muted)]">
+              {partnerMood ? `Mood: ${partnerMood}` : 'Double-tap any message to ❤️'}
             </div>
           </div>
         </div>
@@ -139,23 +155,22 @@ export default function ChatView({ me, onSwitchMe, partnerMood, onLock, haptic }
               haptic?.(6);
               onSwitchMe();
             }}
-            className="rounded-full border border-white/15 bg-white/8 px-2.5 py-1 text-[11px] font-medium text-white/85 active:scale-95"
-            title="Switch who is typing on this device"
+            className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] active:scale-95"
           >
-            You: <span className="font-semibold text-[#eab6aa]">{me === 'anuj' ? 'Anuj' : 'Anvesha'}</span>
+            You: <span className="font-semibold text-[var(--accent)]">{me === 'anuj' ? 'Anuj' : 'Anvesha'}</span>
           </button>
           <button
             type="button"
             onClick={onLock}
             aria-label="Lock app"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/8 text-white/85 active:scale-95"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-primary)] active:scale-95"
           >
             <Lock className="h-3.5 w-3.5" />
           </button>
         </div>
       </header>
 
-      {/* Scrollable Messages */}
+      {/* Scrollable Messages over shared wallpaper */}
       <div
         className="flex-1 space-y-2.5 overflow-y-auto px-3.5 py-3"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
@@ -172,10 +187,12 @@ export default function ChatView({ me, onSwitchMe, partnerMood, onLock, haptic }
             >
               <div
                 onClick={() => handleMessageTap(msg)}
-                className={`group relative max-w-[78%] rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed select-text ${
+                className={`group relative max-w-[78%] rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed shadow-sm backdrop-blur-md select-text ${
                   isMine
-                    ? 'rounded-br-sm bg-white text-[#0b0b0e]'
-                    : 'rounded-bl-sm border border-white/10 bg-[#16161a] text-white/95'
+                    ? isLight
+                      ? 'rounded-br-sm bg-[#1a1115] text-white'
+                      : 'rounded-br-sm bg-white text-[#0b0b0e]'
+                    : 'rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--bubble-in)] text-[var(--text-primary)]'
                 }`}
               >
                 {msg.imageUrl && (
@@ -189,7 +206,9 @@ export default function ChatView({ me, onSwitchMe, partnerMood, onLock, haptic }
 
                 <div
                   className={`mt-1 flex items-center justify-end gap-2 text-[10px] ${
-                    isMine ? 'text-[#0b0b0e]/45' : 'text-white/40'
+                    isMine
+                      ? isLight ? 'text-white/55' : 'text-[#0b0b0e]/45'
+                      : 'text-[var(--text-muted)]'
                   }`}
                 >
                   <span>{formatIstClock(msg.createdAt)}</span>
@@ -217,14 +236,14 @@ export default function ChatView({ me, onSwitchMe, partnerMood, onLock, haptic }
       </div>
 
       {/* Quick Love Chips + Composer */}
-      <div className="border-t border-white/10 bg-black/95 px-3 pt-2 pb-2.5">
+      <div className="border-t border-[var(--border-subtle)] bg-[var(--surface-header)] px-3 pt-2 pb-2.5 backdrop-blur-md">
         <div className="mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
-          {QUICK_PHRASES.map((phrase) => (
+          {quickPhrases.map((phrase) => (
             <button
               key={phrase}
               type="button"
               onClick={() => handleSend(phrase)}
-              className="shrink-0 rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[11.5px] text-white/85 active:scale-95"
+              className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-[11.5px] text-[var(--text-primary)] active:scale-95"
             >
               {phrase}
             </button>
@@ -240,7 +259,7 @@ export default function ChatView({ me, onSwitchMe, partnerMood, onLock, haptic }
         >
           <label
             title="Send photo"
-            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/8 text-white/80 active:scale-95"
+            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-primary)] active:scale-95"
           >
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
             <input type="file" accept="image/*" hidden disabled={sending} onChange={handleSendPhoto} />
@@ -250,15 +269,15 @@ export default function ChatView({ me, onSwitchMe, partnerMood, onLock, haptic }
             type="text"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder={`Write something sweet as ${me === 'anuj' ? 'Anuj' : 'Anvesha'}...`}
-            className="h-10 min-w-0 flex-1 rounded-full border border-white/15 bg-[#121215] px-4 text-[13.5px] text-white placeholder:text-white/40 focus:border-[#eab6aa]/60 focus:outline-none select-text"
+            placeholder={`Message as ${me === 'anuj' ? 'Anuj' : 'Anvesha'}...`}
+            className="h-10 min-w-0 flex-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-4 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none select-text"
           />
 
           <button
             type="submit"
             disabled={!draft.trim() || sending}
             aria-label="Send message"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#0b0b0e] disabled:opacity-40 active:scale-95"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)] disabled:opacity-40 active:scale-95"
           >
             <Send className="h-4 w-4" />
           </button>

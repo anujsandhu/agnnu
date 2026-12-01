@@ -34,20 +34,33 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
 
   const engineRef = useRef(null);
 
+  const buildExportCanvas = () => {
+    const src = canvasRef.current;
+    if (!src) return null;
+    const out = document.createElement('canvas');
+    out.width = src.width;
+    out.height = src.height;
+    const octx = out.getContext('2d');
+    octx.fillStyle = '#070305';
+    octx.fillRect(0, 0, out.width, out.height);
+    octx.drawImage(src, 0, 0);
+    return out;
+  };
+
   useImperativeHandle(ref, () => ({
     toBlob: () =>
       new Promise((resolve) => {
-        const c = canvasRef.current;
-        if (c?.toBlob) c.toBlob(resolve, 'image/png');
+        const out = buildExportCanvas();
+        if (out?.toBlob) out.toBlob(resolve, 'image/png');
         else resolve(null);
       }),
-    toDataURL: () => canvasRef.current?.toDataURL('image/png') || ''
+    toDataURL: () => buildExportCanvas()?.toDataURL('image/png') || ''
   }));
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
-    const ctx = canvas.getContext('2d', { alpha: false });
+    const ctx = canvas.getContext('2d', { alpha: true });
 
     const sampleCanvas = document.createElement('canvas');
     const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
@@ -438,7 +451,15 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
       }
 
       ctx.setTransform(eng.dpr, 0, 0, eng.dpr, 0, 0);
-      ctx.fillStyle = '#000000';
+      ctx.clearRect(0, 0, eng.width, eng.height);
+
+      // Soft dark vignette aura behind portrait ensures crisp readability over any shared wallpaper
+      const auraR = Math.max(eng.boxRect.w, eng.boxRect.h) * 0.68 || Math.min(eng.width, eng.height) * 0.55;
+      const aura = ctx.createRadialGradient(eng.width * 0.5, eng.height * 0.36, auraR * 0.15, eng.width * 0.5, eng.height * 0.36, auraR);
+      aura.addColorStop(0, 'rgba(5, 2, 4, 0.78)');
+      aura.addColorStop(0.65, 'rgba(5, 2, 4, 0.42)');
+      aura.addColorStop(1, 'rgba(5, 2, 4, 0)');
+      ctx.fillStyle = aura;
       ctx.fillRect(0, 0, eng.width, eng.height);
 
       const isRain = curMotion === 'rain';

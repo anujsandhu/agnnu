@@ -7,6 +7,7 @@ import ChatView from './components/ChatView.jsx';
 import CoupleSpaceView from './components/CoupleSpaceView.jsx';
 import AppLock from './components/AppLock.jsx';
 import { BUILT_IN_PORTRAITS, ROMANTIC_LINES } from './data/portraits.js';
+import { BUILT_IN_WALLPAPERS, DARK_ROMANCE_LINES } from './data/themesAndWallpapers.js';
 import { getIstStatus } from './utils/istTime.js';
 import {
   compressImageForCache,
@@ -56,6 +57,12 @@ const TABS = [
 ];
 
 const ME_STORAGE_KEY = 'anvesha_active_partner_v1';
+const THEME_STORAGE_KEY = 'anvesha_theme_pref_v1';
+
+const getSystemPrefersDark = () => {
+  if (typeof window === 'undefined' || !window.matchMedia) return true;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+};
 
 const haptic = (ms = 8) => {
   if (navigator.vibrate) {
@@ -89,7 +96,23 @@ export default function App() {
       return 'anuj';
     }
   });
-  const [coupleState, setCoupleState] = useState({ moods: {}, locations: {}, dailyAnswers: {}, lastPing: null });
+  const [coupleState, setCoupleState] = useState({
+    moods: {},
+    locations: {},
+    dailyAnswers: {},
+    lastPing: null,
+    wallpaper: { id: BUILT_IN_WALLPAPERS[0].id, customUrl: null },
+    secretWhisper: null
+  });
+  const [themePref, setThemePref] = useState(() => {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      return ['system', 'dark', 'light', 'romance'].includes(saved) ? saved : 'system';
+    } catch {
+      return 'system';
+    }
+  });
+  const [systemDark, setSystemDark] = useState(getSystemPrefersDark);
   const [specialDates, setSpecialDates] = useState([]);
   const [sharingLocation, setSharingLocation] = useState(false);
   const [locationError, setLocationError] = useState('');
@@ -108,6 +131,37 @@ export default function App() {
   const [istStatus, setIstStatus] = useState(() => getIstStatus());
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [dismissedMilestoneKey, setDismissedMilestoneKey] = useState(null);
+
+  const resolvedTheme = themePref === 'system' ? (systemDark ? 'dark' : 'light') : themePref;
+  const activeLines = resolvedTheme === 'romance'
+    ? [...DARK_ROMANCE_LINES, ...ROMANTIC_LINES]
+    : ROMANTIC_LINES;
+
+  const handleChangeTheme = (nextTheme) => {
+    setThemePref(nextTheme);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+    } catch {
+      // Ignore
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e) => setSystemDark(e.matches);
+    setSystemDark(mq.matches);
+    if (mq.addEventListener) {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = resolvedTheme;
+  }, [resolvedTheme]);
 
   const toggleMe = () => {
     setMe((prev) => {
@@ -300,14 +354,14 @@ export default function App() {
   useEffect(() => {
     const id = setInterval(() => {
       setLineIndex((prev) => {
-        if (ROMANTIC_LINES.length <= 1) return 0;
-        let next = Math.floor(Math.random() * ROMANTIC_LINES.length);
-        if (next === prev) next = (next + 1) % ROMANTIC_LINES.length;
+        if (activeLines.length <= 1) return 0;
+        let next = Math.floor(Math.random() * activeLines.length);
+        if (next === prev) next = (next + 1) % activeLines.length;
         return next;
       });
     }, 4500);
     return () => clearInterval(id);
-  }, []);
+  }, [activeLines.length]);
 
   useEffect(() => {
     const m = istStatus.milestone;
@@ -486,12 +540,44 @@ export default function App() {
     }
   };
 
+  const wallpaperState = coupleState?.wallpaper || { id: BUILT_IN_WALLPAPERS[0].id, customUrl: null };
+  const activeWallpaperPreset = BUILT_IN_WALLPAPERS.find((w) => w.id === wallpaperState.id) || BUILT_IN_WALLPAPERS[0];
+
   return (
     <main
-      className={`fixed inset-0 bg-black overflow-hidden transition-opacity duration-500 ${
+      data-theme={resolvedTheme}
+      className={`fixed inset-0 overflow-hidden transition-opacity duration-500 ${
         ready ? 'opacity-100' : 'opacity-0'
       }`}
+      style={{ backgroundColor: resolvedTheme === 'light' ? '#fff7f9' : '#080306' }}
     >
+      {/* Shared Whole-App Love & Dark Romance Wallpaper Layer */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 transition-all duration-700"
+        style={
+          wallpaperState.customUrl
+            ? {
+                backgroundImage: `url(${wallpaperState.customUrl})`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center'
+              }
+            : { background: activeWallpaperPreset.background }
+        }
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 transition-colors duration-500"
+        style={{
+          background: activeTab === 'portrait'
+            ? 'rgba(6, 2, 5, 0.28)'
+            : resolvedTheme === 'light'
+              ? 'rgba(255, 246, 249, 0.56)'
+              : resolvedTheme === 'romance'
+                ? 'rgba(18, 4, 10, 0.36)'
+                : 'rgba(6, 6, 10, 0.42)'
+        }}
+      />
       {/* Live Touch Ping Toast */}
       <AnimatePresence>
         {pingToast && !lockState.locked && (
@@ -560,14 +646,14 @@ export default function App() {
                 <div className="flex min-h-[20px] items-center justify-center">
                   <AnimatePresence mode="wait">
                     <motion.span
-                      key={lineIndex}
+                      key={`${resolvedTheme}-${lineIndex}`}
                       initial={{ opacity: 0, y: 3 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -3 }}
                       transition={{ duration: 0.28 }}
                       className="font-editorial max-w-[215px] text-center text-[14px] font-medium italic leading-snug text-white/95"
                     >
-                      {ROMANTIC_LINES[lineIndex]}
+                      {activeLines[lineIndex % activeLines.length]}
                     </motion.span>
                   </AnimatePresence>
                 </div>
@@ -832,12 +918,13 @@ export default function App() {
           me={me}
           onSwitchMe={toggleMe}
           partnerMood={partnerMood}
+          resolvedTheme={resolvedTheme}
           onLock={triggerLock}
           haptic={haptic}
         />
       )}
 
-      {/* Tab 3: Couple Space (Live Location, Morning/Night, Occasions, Quick Msgs, Bucket List, Notes) */}
+      {/* Tab 3: Couple Space (Themes, Shared Wallpapers, Live Location, Morning/Night, Occasions, Quick Msgs, Bucket List, Notes) */}
       {activeTab === 'couple' && (
         <CoupleSpaceView
           me={me}
@@ -850,6 +937,9 @@ export default function App() {
           onToggleLocation={handleToggleLocation}
           notifEnabled={notifEnabled}
           onToggleNotif={handleToggleNotif}
+          themePref={themePref}
+          onChangeTheme={handleChangeTheme}
+          resolvedTheme={resolvedTheme}
           onLock={triggerLock}
           haptic={haptic}
         />
@@ -858,7 +948,7 @@ export default function App() {
       {/* Native-style 3-Tab Bottom Bar */}
       <nav
         aria-label="Primary navigation"
-        className="fixed inset-x-0 bottom-0 z-20 flex justify-center border-t border-white/10 bg-[#08080a]/95 backdrop-blur-lg"
+        className="fixed inset-x-0 bottom-0 z-20 flex justify-center border-t border-[var(--border-subtle)] bg-[var(--surface-nav)] backdrop-blur-lg transition-colors duration-300"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
         <div className="grid h-[56px] w-full max-w-[460px] grid-cols-3">
@@ -874,13 +964,13 @@ export default function App() {
                   if (id === 'chat') setUnreadChat(false);
                 }}
                 className={`relative flex flex-col items-center justify-center gap-0.5 transition-colors ${
-                  active ? 'text-[#eab6aa]' : 'text-white/45'
+                  active ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
                 }`}
               >
                 <div className="relative">
                   <Icon className={`h-[18px] w-[18px] ${active && id === 'couple' ? 'fill-current' : ''}`} />
                   {id === 'chat' && unreadChat && (
-                    <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-[#eab6aa]" />
+                    <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-[var(--accent)]" />
                   )}
                 </div>
                 <span className="text-[10.5px] font-medium tracking-wide">{label}</span>

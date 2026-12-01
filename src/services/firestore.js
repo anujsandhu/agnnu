@@ -208,7 +208,7 @@ export async function deleteChatMessage(id) {
   await deleteDoc(doc(db, MESSAGES_COL, id));
 }
 
-// ---------- Couple Mood, Live Touch Pings, Live Locations & Daily Answers ----------
+// ---------- Couple Mood, Live Touch Pings, Live Locations, Wallpaper & Secret Whispers ----------
 const DEFAULT_COUPLE_STATE = {
   moods: {
     anuj: 'Missing you 🤍',
@@ -219,6 +219,18 @@ const DEFAULT_COUPLE_STATE = {
     anvesha: null
   },
   dailyAnswers: {},
+  wallpaper: {
+    id: 'velvet-crimson',
+    customUrl: null,
+    updatedBy: 'anuj',
+    updatedAt: 0
+  },
+  secretWhisper: {
+    id: 'w-default',
+    from: 'anuj',
+    text: 'No matter how late it gets, you are always my favorite thought.',
+    createdAt: Date.parse('2026-11-18T23:30:00+05:30')
+  },
   lastPing: null
 };
 
@@ -299,6 +311,42 @@ export async function sendCouplePing(from, kind) {
   }
   await setDoc(doc(db, ...COUPLE_DOC_PATH), { lastPing: ping }, { merge: true });
   return ping;
+}
+
+export async function updateSharedWallpaper(wallpaper) {
+  const payload = {
+    id: wallpaper.id || 'custom',
+    customUrl: wallpaper.customUrl || null,
+    updatedBy: wallpaper.updatedBy || 'anuj',
+    updatedAt: Date.now()
+  };
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    writeLocal(LOCAL_KEYS.couple, { ...cur, wallpaper: payload });
+    return payload;
+  }
+  await setDoc(doc(db, ...COUPLE_DOC_PATH), { wallpaper: payload }, { merge: true });
+  return payload;
+}
+
+export async function saveSecretWhisper(from, text) {
+  const clean = text.trim();
+  if (!clean) return null;
+  const whisper = {
+    id: `w-${Date.now()}`,
+    from,
+    text: clean,
+    createdAt: Date.now()
+  };
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    writeLocal(LOCAL_KEYS.couple, { ...cur, secretWhisper: whisper });
+    return whisper;
+  }
+  await setDoc(doc(db, ...COUPLE_DOC_PATH), { secretWhisper: whisper }, { merge: true });
+  return whisper;
 }
 
 // ---------- Date Bucket List ----------

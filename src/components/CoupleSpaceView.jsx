@@ -6,11 +6,17 @@ import {
   CalendarHeart,
   Check,
   ExternalLink,
+  Eye,
+  EyeOff,
+  Flame,
   Heart,
+  ImagePlus,
+  Loader2,
   Lock,
   MapPin,
   MessageCircleHeart,
   Navigation,
+  Palette,
   Plus,
   Sparkles,
   StickyNote,
@@ -27,13 +33,22 @@ import {
   deleteSpecialDate,
   isFirebaseConfigured,
   saveDailyAnswer,
+  saveSecretWhisper,
   sendChatMessage,
   sendCouplePing,
   subscribeBucketList,
   subscribeLoveNotes,
   toggleBucketItem,
-  updatePartnerMood
+  updatePartnerMood,
+  updateSharedWallpaper
 } from '../services/firestore.js';
+import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
+import { compressImageForCache } from '../utils/imageCache.js';
+import {
+  BUILT_IN_WALLPAPERS,
+  DARK_ROMANCE_PINGS,
+  THEME_OPTIONS
+} from '../data/themesAndWallpapers.js';
 import {
   formatDistanceLabel,
   getTodaysQuestion,
@@ -41,7 +56,7 @@ import {
   haversineDistanceKm
 } from '../utils/istTime.js';
 
-const MOODS = ['Happy 😊', 'Missing you 🤍', 'Sleepy 🌙', 'Need hugs 🫂', 'Thinking of u ✨'];
+const MOODS = ['Happy 😊', 'Missing you 🤍', 'Sleepy 🌙', 'Need hugs 🫂', 'Thinking of u ✨', 'Obsessed 🖤'];
 
 const PINGS = [
   { id: 'miss', label: 'Miss You', emoji: '🤍' },
@@ -80,6 +95,9 @@ export default function CoupleSpaceView({
   onToggleLocation,
   notifEnabled,
   onToggleNotif,
+  themePref,
+  onChangeTheme,
+  resolvedTheme,
   onLock,
   haptic
 }) {
@@ -90,6 +108,9 @@ export default function CoupleSpaceView({
   const [dailyDraft, setDailyDraft] = useState('');
   const [occTitle, setOccTitle] = useState('');
   const [occDate, setOccDate] = useState('');
+  const [whisperDraft, setWhisperDraft] = useState('');
+  const [whisperRevealed, setWhisperRevealed] = useState(false);
+  const [uploadingWallpaper, setUploadingWallpaper] = useState(false);
   const [sentBadge, setSentBadge] = useState('');
   const isCloudLive = isFirebaseConfigured();
 
@@ -107,8 +128,9 @@ export default function CoupleSpaceView({
   const myMood = coupleState?.moods?.[me] || 'Happy 😊';
   const partnerMood = coupleState?.moods?.[partnerKey] || 'Happy 😊';
   const lastPing = coupleState?.lastPing;
+  const activeWallpaper = coupleState?.wallpaper || { id: BUILT_IN_WALLPAPERS[0].id, customUrl: null };
+  const secretWhisper = coupleState?.secretWhisper || null;
 
-  // Live GPS distance calculation
   const myLoc = coupleState?.locations?.[me];
   const partnerLoc = coupleState?.locations?.[partnerKey];
   const distanceKm = useMemo(() => {
@@ -137,7 +159,9 @@ export default function CoupleSpaceView({
       particleCount: 28,
       spread: 55,
       origin: { y: 0.35 },
-      colors: ['#eab6aa', '#ffffff', '#f48fb1']
+      colors: resolvedTheme === 'romance'
+        ? ['#e88d9c', '#9d174d', '#ffffff']
+        : ['#eab6aa', '#ffffff', '#f48fb1']
     });
     await sendCouplePing(me, `${ping.label} ${ping.emoji}`);
     flashSent(`Sent ${ping.emoji}`);
@@ -150,6 +174,55 @@ export default function CoupleSpaceView({
       sendCouplePing(me, label)
     ]);
     flashSent(`Sent "${label}"`);
+  };
+
+  const handleSelectWallpaper = async (presetId) => {
+    haptic?.(8);
+    await updateSharedWallpaper({ id: presetId, customUrl: null, updatedBy: me });
+    const chosen = BUILT_IN_WALLPAPERS.find((w) => w.id === presetId);
+    flashSent(chosen ? `Wallpaper: ${chosen.name}` : 'Wallpaper updated');
+  };
+
+  const handleUploadWallpaper = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    haptic?.(10);
+    setUploadingWallpaper(true);
+    try {
+      const { src: localDataUrl } = await compressImageForCache(file);
+      let finalUrl = localDataUrl;
+      if (isCloudinaryConfigured()) {
+        try {
+          const uploaded = await uploadToCloudinary(localDataUrl);
+          finalUrl = uploaded.secureUrl;
+        } catch (err) {
+          console.warn('Wallpaper upload failed, using compressed image:', err);
+        }
+      }
+      await updateSharedWallpaper({ id: 'custom', customUrl: finalUrl, updatedBy: me });
+      flashSent('Shared wallpaper set ✨');
+    } finally {
+      setUploadingWallpaper(false);
+    }
+  };
+
+  const handleSaveWhisper = async (e) => {
+    e.preventDefault();
+    if (!whisperDraft.trim()) return;
+    haptic?.(10);
+    const text = whisperDraft;
+    setWhisperDraft('');
+    setWhisperRevealed(false);
+    confetti({
+      particleCount: 24,
+      spread: 50,
+      origin: { y: 0.4 },
+      colors: ['#e88d9c', '#881337', '#ffffff']
+    });
+    await saveSecretWhisper(me, text);
+    flashSent('Whisper sealed 🕯️');
   };
 
   const handleAddBucket = async (e) => {
@@ -192,26 +265,30 @@ export default function CoupleSpaceView({
 
   return (
     <section
-      className="flex h-full w-full flex-col bg-black text-white"
+      className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)]"
       style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 64px)' }}
     >
       {/* Header */}
       <header
-        className="flex items-center justify-between border-b border-white/10 bg-black/95 px-4 pb-3"
+        className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3 backdrop-blur-md"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 10px)' }}
       >
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="font-editorial m-0 text-[18px] font-medium italic text-white">Anuj &amp; Anvesha</h1>
+            <h1 className="font-editorial m-0 text-[18px] font-medium italic text-[var(--text-primary)]">
+              Anuj &amp; Anvesha
+            </h1>
             <span
               className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                isCloudLive ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/10 text-white/55'
+                isCloudLive
+                  ? 'bg-emerald-500/20 text-emerald-400'
+                  : 'bg-[var(--input-bg)] text-[var(--text-muted)]'
               }`}
             >
               {isCloudLive ? 'Synced Live' : 'Local Preview'}
             </span>
           </div>
-          <p className="font-mono-num m-0 mt-0.5 text-[10.5px] text-[#eab6aa]">
+          <p className="font-mono-num m-0 mt-0.5 text-[10.5px] text-[var(--accent)]">
             18 Nov 2026 · {istStatus.liveText}
           </p>
         </div>
@@ -223,15 +300,15 @@ export default function CoupleSpaceView({
               haptic?.(6);
               onSwitchMe();
             }}
-            className="rounded-full border border-white/15 bg-white/8 px-2.5 py-1 text-[11px] font-medium text-white/85"
+            className="rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)]"
           >
-            You: <span className="font-semibold text-[#eab6aa]">{me === 'anuj' ? 'Anuj' : 'Anvesha'}</span>
+            You: <span className="font-semibold text-[var(--accent)]">{me === 'anuj' ? 'Anuj' : 'Anvesha'}</span>
           </button>
           <button
             type="button"
             onClick={onLock}
             aria-label="Lock app"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/8 text-white/85"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)]"
           >
             <Lock className="h-3.5 w-3.5" />
           </button>
@@ -243,9 +320,8 @@ export default function CoupleSpaceView({
         className="flex-1 space-y-3.5 overflow-y-auto px-3.5 py-3.5"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
-        {/* Crisp White Greeting + Notifications + Live Distance Card */}
-        <div className="rounded-2xl bg-white p-3.5 text-[#0b0b0e] shadow-[0_12px_30px_rgba(0,0,0,0.5)]">
-          {/* IST Time Greeting + 1-click wish */}
+        {/* Greeting + Notifications + Live Distance Card */}
+        <div className="rounded-2xl border border-black/8 bg-white/95 p-3.5 text-[#0b0b0e] shadow-[0_12px_30px_rgba(0,0,0,0.3)] backdrop-blur-md">
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#8f473a]">
@@ -324,17 +400,190 @@ export default function CoupleSpaceView({
           </div>
         </div>
 
-        {/* One-Click Quick Messages */}
-        <div className="rounded-2xl border border-white/10 bg-[#121216] p-3.5">
-          <div className="mb-2.5 flex items-center justify-between">
-            <h2 className="m-0 text-[12px] font-semibold uppercase tracking-[0.08em] text-white/85">
-              One-Click Quick Messages
-            </h2>
+        {/* Theme + Whole-App Shared Love & Dark Romance Wallpapers */}
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3.5 backdrop-blur-md">
+          <div className="mb-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Palette className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <h2 className="m-0 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--text-primary)]">
+                Theme &amp; App Wallpaper
+              </h2>
+            </div>
             {sentBadge && (
-              <span className="rounded-full bg-[#eab6aa]/20 px-2 py-0.5 text-[10.5px] font-medium text-[#eab6aa]">
+              <span className="rounded-full bg-[var(--accent)]/20 px-2 py-0.5 text-[10.5px] font-medium text-[var(--accent)]">
                 {sentBadge}
               </span>
             )}
+          </div>
+
+          {/* Theme Switcher: System, Dark, Light, Dark Romance */}
+          <div
+            className="grid grid-cols-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-1"
+            role="group"
+            aria-label="App theme"
+          >
+            {THEME_OPTIONS.map((opt) => {
+              const active = themePref === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    haptic?.(6);
+                    onChangeTheme(opt.id);
+                  }}
+                  className={`h-8 rounded-lg px-1 text-[11px] font-semibold transition-all ${
+                    active
+                      ? 'bg-[var(--accent)] text-[var(--accent-ink)] shadow-sm'
+                      : 'text-[var(--text-muted)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="m-0 mt-2 text-[11px] text-[var(--text-muted)]">
+            Shared Love &amp; Dark Romance wallpaper across Portrait, Chat &amp; Us
+          </p>
+
+          {/* Wallpaper Swatches + Custom Upload */}
+          <div className="mt-2.5 grid grid-cols-4 gap-2">
+            {BUILT_IN_WALLPAPERS.map((wp) => {
+              const isSelected = activeWallpaper.id === wp.id && !activeWallpaper.customUrl;
+              return (
+                <button
+                  key={wp.id}
+                  type="button"
+                  onClick={() => handleSelectWallpaper(wp.id)}
+                  className={`group relative flex h-16 flex-col justify-end overflow-hidden rounded-xl p-1.5 text-left transition-transform active:scale-95 ${
+                    isSelected
+                      ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-transparent'
+                      : 'border border-[var(--border-subtle)]'
+                  }`}
+                  style={{ background: wp.preview }}
+                >
+                  <span className="rounded bg-black/45 px-1 py-0.5 text-[9px] font-semibold leading-tight text-white backdrop-blur-sm">
+                    {wp.name}
+                  </span>
+                </button>
+              );
+            })}
+
+            {/* Custom Uploaded Shared Wallpaper */}
+            <label
+              className={`relative flex h-16 cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--input-bg)] p-1 text-center text-[var(--text-primary)] ${
+                activeWallpaper.customUrl ? 'ring-2 ring-[var(--accent)]' : ''
+              }`}
+              style={
+                activeWallpaper.customUrl
+                  ? {
+                      backgroundImage: `linear-gradient(rgba(0,0,0,0.35), rgba(0,0,0,0.55)), url(${activeWallpaper.customUrl})`,
+                      backgroundSize: 'cover',
+                      backgroundPosition: 'center'
+                    }
+                  : undefined
+              }
+            >
+              {uploadingWallpaper ? (
+                <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
+              ) : (
+                <ImagePlus className={`h-4 w-4 ${activeWallpaper.customUrl ? 'text-white' : 'text-[var(--accent)]'}`} />
+              )}
+              <span className={`text-[9.5px] font-semibold ${activeWallpaper.customUrl ? 'text-white' : ''}`}>
+                {uploadingWallpaper ? 'Saving...' : activeWallpaper.customUrl ? 'Change Own' : '+ Custom'}
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                hidden
+                disabled={uploadingWallpaper}
+                onChange={handleUploadWallpaper}
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* Dark Romance: Secret Sealed Whisper */}
+        <div className="rounded-2xl border border-[#e88d9c]/30 bg-[linear-gradient(145deg,rgba(46,10,20,0.88),rgba(17,6,11,0.92))] p-3.5 text-[#fdf2f4] shadow-[0_12px_30px_rgba(40,6,16,0.35)] backdrop-blur-md">
+          <div className="mb-2 flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              <Flame className="h-3.5 w-3.5 text-[#e88d9c]" />
+              <h2 className="m-0 text-[12px] font-semibold uppercase tracking-[0.08em] text-[#f9d7de]">
+                Dark Romance · Secret Whisper
+              </h2>
+            </div>
+            {secretWhisper?.text && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptic?.(6);
+                  setWhisperRevealed((v) => !v);
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-[10.5px] font-medium text-[#f9d7de]"
+              >
+                {whisperRevealed ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                <span>{whisperRevealed ? 'Hide' : 'Unseal'}</span>
+              </button>
+            )}
+          </div>
+
+          {secretWhisper?.text ? (
+            <button
+              type="button"
+              onClick={() => {
+                haptic?.(8);
+                setWhisperRevealed((v) => !v);
+              }}
+              className="mb-2.5 block w-full rounded-xl border border-[#e88d9c]/25 bg-black/35 p-3 text-left"
+            >
+              <p
+                className={`font-editorial m-0 text-[14px] italic leading-relaxed text-white transition-all duration-300 ${
+                  whisperRevealed ? 'blur-none select-text' : 'blur-[5px] select-none'
+                }`}
+              >
+                “{secretWhisper.text}”
+              </p>
+              <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-[#e88d9c]/85">
+                <span>
+                  {whisperRevealed
+                    ? `— ${secretWhisper.from === 'anuj' ? 'Anuj' : 'Anvesha'}`
+                    : `Sealed whisper from ${secretWhisper.from === 'anuj' ? 'Anuj' : 'Anvesha'} · Tap to read 🕯️`}
+                </span>
+                <span>{formatRelative(secretWhisper.at)}</span>
+              </div>
+            </button>
+          ) : (
+            <p className="m-0 mb-2.5 text-[12px] italic text-white/65">
+              Leave a midnight secret whisper only the two of you can unseal.
+            </p>
+          )}
+
+          <form onSubmit={handleSaveWhisper} className="flex items-center gap-2">
+            <input
+              type="text"
+              value={whisperDraft}
+              onChange={(e) => setWhisperDraft(e.target.value)}
+              placeholder="Write a dark romance whisper..."
+              className="h-9 min-w-0 flex-1 rounded-xl border border-white/15 bg-black/45 px-3 text-[12px] text-white placeholder:text-white/40 focus:border-[#e88d9c]/60 focus:outline-none select-text"
+            />
+            <button
+              type="submit"
+              disabled={!whisperDraft.trim()}
+              className="h-9 shrink-0 rounded-xl bg-[#e88d9c] px-3 text-[12px] font-semibold text-[#1b070c] disabled:opacity-40"
+            >
+              Seal 🕯️
+            </button>
+          </form>
+        </div>
+
+        {/* One-Click Quick Messages */}
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3.5 backdrop-blur-md">
+          <div className="mb-2.5 flex items-center justify-between">
+            <h2 className="m-0 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--text-primary)]">
+              One-Click Quick Messages
+            </h2>
           </div>
           <div className="grid grid-cols-2 gap-2">
             {ONE_CLICK_MSGS.map((item) => (
@@ -343,7 +592,7 @@ export default function CoupleSpaceView({
                 whileTap={{ scale: 0.96 }}
                 type="button"
                 onClick={() => handleQuickMessage(item.label, item.text)}
-                className="flex h-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] px-2.5 text-[12px] font-medium text-white/90 active:bg-white/15"
+                className="flex h-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 text-[12px] font-medium text-[var(--text-primary)] active:opacity-80"
               >
                 {item.label}
               </motion.button>
@@ -352,10 +601,10 @@ export default function CoupleSpaceView({
         </div>
 
         {/* Automatic Special Occasion Countdowns */}
-        <div className="rounded-2xl border border-white/10 bg-[#121216] p-3.5">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3.5 backdrop-blur-md">
           <div className="mb-2.5 flex items-center gap-1.5">
-            <CalendarHeart className="h-3.5 w-3.5 text-[#eab6aa]" />
-            <h2 className="m-0 text-[12px] font-semibold uppercase tracking-[0.08em] text-white/85">
+            <CalendarHeart className="h-3.5 w-3.5 text-[var(--accent)]" />
+            <h2 className="m-0 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--text-primary)]">
               Special Occasion Countdowns
             </h2>
           </div>
@@ -366,15 +615,15 @@ export default function CoupleSpaceView({
                 key={occ.id}
                 className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
                   occ.isToday
-                    ? 'border-[#eab6aa]/60 bg-[#eab6aa]/15'
-                    : 'border-white/8 bg-white/[0.04]'
+                    ? 'border-[var(--accent)] bg-[var(--accent)]/15'
+                    : 'border-[var(--border-subtle)] bg-[var(--input-bg)]'
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span className="text-[17px] leading-none">{occ.emoji}</span>
                   <div className="min-w-0">
-                    <div className="truncate text-[13px] font-medium text-white">{occ.title}</div>
-                    <div className="text-[10.5px] text-white/45">
+                    <div className="truncate text-[13px] font-medium text-[var(--text-primary)]">{occ.title}</div>
+                    <div className="text-[10.5px] text-[var(--text-muted)]">
                       {String(occ.day).padStart(2, '0')}/{String(occ.month).padStart(2, '0')} · IST
                     </div>
                   </div>
@@ -383,7 +632,9 @@ export default function CoupleSpaceView({
                 <div className="flex shrink-0 items-center gap-2">
                   <span
                     className={`font-mono-num rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                      occ.isToday ? 'bg-white text-[#0b0b0e]' : 'bg-white/10 text-[#eab6aa]'
+                      occ.isToday
+                        ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                        : 'bg-[var(--surface-card)] text-[var(--accent)]'
                     }`}
                   >
                     {occ.countdown}
@@ -396,7 +647,7 @@ export default function CoupleSpaceView({
                         deleteSpecialDate(occ.id);
                       }}
                       aria-label="Delete special date"
-                      className="text-white/35 hover:text-white/75"
+                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -412,20 +663,20 @@ export default function CoupleSpaceView({
               value={occTitle}
               onChange={(e) => setOccTitle(e.target.value)}
               placeholder="Birthday / First Meet..."
-              className="h-9 min-w-0 rounded-xl border border-white/12 bg-black/60 px-2.5 text-[12px] text-white placeholder:text-white/35 focus:border-[#eab6aa]/60 focus:outline-none select-text"
+              className="h-9 min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
             />
             <input
               type="date"
               value={occDate}
               onChange={(e) => setOccDate(e.target.value)}
               aria-label="Special occasion date"
-              className="h-9 rounded-xl border border-white/12 bg-black/60 px-2 text-[11.5px] text-white/85 focus:outline-none"
+              className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2 text-[11.5px] text-[var(--text-primary)] focus:outline-none"
             />
             <button
               type="submit"
               disabled={!occTitle.trim() || !occDate}
               aria-label="Add special occasion"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white text-[#0b0b0e] disabled:opacity-40"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] disabled:opacity-40"
             >
               <Plus className="h-4 w-4" />
             </button>
@@ -433,13 +684,13 @@ export default function CoupleSpaceView({
         </div>
 
         {/* Live Touch Pings & Moods */}
-        <div className="rounded-2xl border border-white/10 bg-[#121216] p-3.5">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3.5 backdrop-blur-md">
           <div className="mb-2.5 flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-white/85">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-primary)]">
               Touch Pings &amp; Mood
             </span>
-            <span className="text-[11px] text-white/55">
-              {partnerName}: <strong className="text-[#eab6aa]">{partnerMood}</strong>
+            <span className="text-[11px] text-[var(--text-muted)]">
+              {partnerName}: <strong className="text-[var(--accent)]">{partnerMood}</strong>
             </span>
           </div>
 
@@ -450,7 +701,7 @@ export default function CoupleSpaceView({
                 whileTap={{ scale: 0.93 }}
                 type="button"
                 onClick={() => handleSendPing(ping)}
-                className="flex flex-col items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/[0.05] py-2 text-white"
+                className="flex flex-col items-center justify-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] py-2 text-[var(--text-primary)]"
               >
                 <span className="text-[17px] leading-none">{ping.emoji}</span>
                 <span className="text-[10px] font-medium">{ping.label}</span>
@@ -458,8 +709,25 @@ export default function CoupleSpaceView({
             ))}
           </div>
 
+          {resolvedTheme === 'romance' && (
+            <div className="mt-2 grid grid-cols-4 gap-2">
+              {DARK_ROMANCE_PINGS.map((ping) => (
+                <motion.button
+                  key={ping.id}
+                  whileTap={{ scale: 0.93 }}
+                  type="button"
+                  onClick={() => handleSendPing(ping)}
+                  className="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#e88d9c]/30 bg-[#3a0f1d]/70 py-2 text-[#fde8ed]"
+                >
+                  <span className="text-[17px] leading-none">{ping.emoji}</span>
+                  <span className="text-[10px] font-medium">{ping.label}</span>
+                </motion.button>
+              ))}
+            </div>
+          )}
+
           {lastPing && (
-            <div className="mt-2.5 flex items-center justify-between rounded-lg bg-[#eab6aa]/12 px-2.5 py-1.5 text-[11px] text-[#f4d4cc]">
+            <div className="mt-2.5 flex items-center justify-between rounded-lg bg-[var(--accent)]/15 px-2.5 py-1.5 text-[11px] text-[var(--accent)]">
               <span>
                 <strong>{lastPing.from === 'anuj' ? 'Anuj' : 'Anvesha'}</strong> sent {lastPing.kind}
               </span>
@@ -479,7 +747,9 @@ export default function CoupleSpaceView({
                     updatePartnerMood(me, mood);
                   }}
                   className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                    active ? 'bg-white text-[#0b0b0e]' : 'bg-white/8 text-white/70'
+                    active
+                      ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                      : 'border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-muted)]'
                   }`}
                 >
                   {mood}
@@ -490,24 +760,24 @@ export default function CoupleSpaceView({
         </div>
 
         {/* Today's Couple Question */}
-        <div className="rounded-2xl border border-white/10 bg-[#121216] p-3.5">
-          <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#eab6aa]">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3.5 backdrop-blur-md">
+          <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
             Today&apos;s Question
           </div>
-          <p className="font-editorial m-0 mb-3 text-[14.5px] italic text-white/95">
+          <p className="font-editorial m-0 mb-3 text-[14.5px] italic text-[var(--text-primary)]">
             {dailyPrompt.question}
           </p>
 
           <div className="mb-2.5 grid grid-cols-2 gap-2">
-            <div className="rounded-xl border border-white/8 bg-white/[0.04] p-2.5">
-              <div className="mb-1 text-[10px] font-semibold uppercase text-white/45">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-2.5">
+              <div className="mb-1 text-[10px] font-semibold uppercase text-[var(--text-muted)]">
                 {me === 'anuj' ? 'Anuj (You)' : 'Anvesha (You)'}
               </div>
-              <div className="text-[12px] text-white/90">{myAnswer || 'Not answered yet'}</div>
+              <div className="text-[12px] text-[var(--text-primary)]">{myAnswer || 'Not answered yet'}</div>
             </div>
-            <div className="rounded-xl border border-white/8 bg-white/[0.04] p-2.5">
-              <div className="mb-1 text-[10px] font-semibold uppercase text-white/45">{partnerName}</div>
-              <div className="text-[12px] text-white/90">{partnerAnswer || 'Waiting for reply...'}</div>
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-2.5">
+              <div className="mb-1 text-[10px] font-semibold uppercase text-[var(--text-muted)]">{partnerName}</div>
+              <div className="text-[12px] text-[var(--text-primary)]">{partnerAnswer || 'Waiting for reply...'}</div>
             </div>
           </div>
 
@@ -517,12 +787,12 @@ export default function CoupleSpaceView({
               value={dailyDraft}
               onChange={(e) => setDailyDraft(e.target.value)}
               placeholder="Write your answer..."
-              className="h-9 min-w-0 flex-1 rounded-xl border border-white/12 bg-black/60 px-3 text-[12px] text-white placeholder:text-white/35 focus:border-[#eab6aa]/60 focus:outline-none select-text"
+              className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
             />
             <button
               type="submit"
               disabled={!dailyDraft.trim()}
-              className="h-9 rounded-xl bg-white px-3 text-[12px] font-semibold text-[#0b0b0e] disabled:opacity-40"
+              className="h-9 rounded-xl bg-[var(--accent)] px-3 text-[12px] font-semibold text-[var(--accent-ink)] disabled:opacity-40"
             >
               Save
             </button>
@@ -530,15 +800,15 @@ export default function CoupleSpaceView({
         </div>
 
         {/* Date Bucket List */}
-        <div className="rounded-2xl border border-white/10 bg-[#121216] p-3.5">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3.5 backdrop-blur-md">
           <div className="mb-2.5 flex items-center justify-between">
             <div className="flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 text-[#eab6aa]" />
-              <h2 className="m-0 text-[12px] font-semibold uppercase tracking-[0.08em] text-white/85">
+              <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <h2 className="m-0 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--text-primary)]">
                 Our Date Bucket List
               </h2>
             </div>
-            <span className="text-[11px] text-white/45">
+            <span className="text-[11px] text-[var(--text-muted)]">
               {bucketList.filter((b) => b.done).length}/{bucketList.length} done
             </span>
           </div>
@@ -547,7 +817,7 @@ export default function CoupleSpaceView({
             {bucketList.map((item) => (
               <div
                 key={item.id}
-                className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-white/[0.04] px-3 py-2"
+                className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 py-2"
               >
                 <button
                   type="button"
@@ -560,15 +830,15 @@ export default function CoupleSpaceView({
                   <span
                     className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
                       item.done
-                        ? 'border-[#eab6aa] bg-[#eab6aa] text-[#0b0b0e]'
-                        : 'border-white/30 text-transparent'
+                        ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                        : 'border-[var(--border-subtle)] text-transparent'
                     }`}
                   >
                     <Check className="h-3 w-3 stroke-[2.5]" />
                   </span>
                   <span
                     className={`text-[13px] leading-snug ${
-                      item.done ? 'text-white/40 line-through' : 'text-white/90'
+                      item.done ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]'
                     }`}
                   >
                     {item.title}
@@ -581,7 +851,7 @@ export default function CoupleSpaceView({
                     deleteBucketItem(item.id);
                   }}
                   aria-label="Delete bucket item"
-                  className="text-white/30 hover:text-white/75"
+                  className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -595,13 +865,13 @@ export default function CoupleSpaceView({
               value={newDateText}
               onChange={(e) => setNewDateText(e.target.value)}
               placeholder="Add a date idea together..."
-              className="h-9 min-w-0 flex-1 rounded-xl border border-white/12 bg-black/60 px-3 text-[12.5px] text-white placeholder:text-white/35 focus:border-[#eab6aa]/60 focus:outline-none select-text"
+              className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
             />
             <button
               type="submit"
               disabled={!newDateText.trim()}
               aria-label="Add date idea"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#0b0b0e] disabled:opacity-40"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] disabled:opacity-40"
             >
               <Plus className="h-4 w-4" />
             </button>
@@ -609,10 +879,10 @@ export default function CoupleSpaceView({
         </div>
 
         {/* Love Notes Jar */}
-        <div className="rounded-2xl border border-white/10 bg-[#121216] p-3.5">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3.5 backdrop-blur-md">
           <div className="mb-2.5 flex items-center gap-1.5">
-            <StickyNote className="h-3.5 w-3.5 text-[#eab6aa]" />
-            <h2 className="m-0 text-[12px] font-semibold uppercase tracking-[0.08em] text-white/85">
+            <StickyNote className="h-3.5 w-3.5 text-[var(--accent)]" />
+            <h2 className="m-0 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--text-primary)]">
               Love Notes Jar
             </h2>
           </div>
@@ -623,12 +893,12 @@ export default function CoupleSpaceView({
               value={newNoteText}
               onChange={(e) => setNewNoteText(e.target.value)}
               placeholder={`Leave a sweet note from ${me === 'anuj' ? 'Anuj' : 'Anvesha'}...`}
-              className="w-full resize-none rounded-xl border border-white/12 bg-black/60 p-2.5 text-[12.5px] text-white placeholder:text-white/35 focus:border-[#eab6aa]/60 focus:outline-none select-text"
+              className="w-full resize-none rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-2.5 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
             />
             <button
               type="submit"
               disabled={!newNoteText.trim()}
-              className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-[#eab6aa] text-[12.5px] font-semibold text-[#0b0b0e] disabled:opacity-40"
+              className="flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] text-[12.5px] font-semibold text-[var(--accent-ink)] disabled:opacity-40"
             >
               <Heart className="h-3.5 w-3.5 fill-current" />
               <span>Pin Love Note</span>
@@ -637,11 +907,14 @@ export default function CoupleSpaceView({
 
           <div className="space-y-2">
             {loveNotes.map((note) => (
-              <div key={note.id} className="rounded-xl border border-white/8 bg-white/[0.04] p-3">
-                <p className="font-editorial m-0 text-[13.5px] italic leading-relaxed text-white/92 select-text">
+              <div
+                key={note.id}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-3"
+              >
+                <p className="font-editorial m-0 text-[13.5px] italic leading-relaxed text-[var(--text-primary)] select-text">
                   “{note.body}”
                 </p>
-                <div className="mt-2 flex items-center justify-between text-[10.5px] text-white/45">
+                <div className="mt-2 flex items-center justify-between text-[10.5px] text-[var(--text-muted)]">
                   <span>— {note.author === 'anuj' ? 'Anuj' : 'Anvesha'}</span>
                   <button
                     type="button"
@@ -650,7 +923,7 @@ export default function CoupleSpaceView({
                       deleteLoveNote(note.id);
                     }}
                     aria-label="Delete note"
-                    className="text-white/30 hover:text-white/75"
+                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>
