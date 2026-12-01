@@ -30,6 +30,35 @@ export function isFirebaseConfigured() {
   return Boolean(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId);
 }
 
+export function getFirebaseProjectId() {
+  return firebaseConfig.projectId || '';
+}
+
+let firestoreStatus = {
+  status: isFirebaseConfigured() ? 'connecting' : 'local',
+  error: ''
+};
+const firestoreStatusListeners = new Set();
+
+function setFirestoreStatus(next) {
+  if (
+    firestoreStatus.status === next.status &&
+    firestoreStatus.error === next.error
+  ) {
+    return;
+  }
+  firestoreStatus = next;
+  firestoreStatusListeners.forEach((fn) => fn(firestoreStatus));
+}
+
+export function subscribeFirestoreStatus(cb) {
+  firestoreStatusListeners.add(cb);
+  cb(firestoreStatus);
+  return () => {
+    firestoreStatusListeners.delete(cb);
+  };
+}
+
 let cachedDb = null;
 
 function getDb() {
@@ -359,11 +388,13 @@ export function subscribeCoupleState(cb) {
   const unsubLive = onSnapshot(
     doc(db, ...COUPLE_DOC_PATH),
     (snap) => {
+      setFirestoreStatus({ status: 'connected', error: '' });
       latestLive = snap.exists() ? snap.data() : {};
       gotLive = true;
       emit();
     },
-    () => {
+    (err) => {
+      setFirestoreStatus({ status: 'error', error: err?.code || err?.message || 'sync-error' });
       latestLive = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
       gotLive = true;
       emit();
@@ -374,11 +405,13 @@ export function subscribeCoupleState(cb) {
   const unsubSignals = onSnapshot(
     doc(db, ...COUPLE_SIGNAL_DOC_PATH),
     (snap) => {
+      setFirestoreStatus({ status: 'connected', error: '' });
       latestSignals = snap.exists() ? snap.data() : {};
       gotSignals = true;
       emit();
     },
-    () => {
+    (err) => {
+      setFirestoreStatus({ status: 'error', error: err?.code || err?.message || 'signal-error' });
       gotSignals = true;
       emit();
     }

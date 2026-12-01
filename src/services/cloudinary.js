@@ -6,6 +6,14 @@ export function isCloudinaryConfigured() {
   return Boolean(CLOUD_NAME && UPLOAD_PRESET);
 }
 
+export function getCloudinaryInfo() {
+  return {
+    configured: isCloudinaryConfigured(),
+    cloudName: CLOUD_NAME,
+    preset: UPLOAD_PRESET
+  };
+}
+
 /**
  * Uploads an image File or compressed Data URL / Blob to Cloudinary using an unsigned upload preset.
  */

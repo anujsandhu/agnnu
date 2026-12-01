@@ -20,8 +20,13 @@ import {
   BUILT_IN_WALLPAPERS,
   THEME_OPTIONS
 } from '../data/themesAndWallpapers.js';
-import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
-import { normalizeUsername, updatePartnerProfile } from '../services/firestore.js';
+import { getCloudinaryInfo, isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
+import {
+  getFirebaseProjectId,
+  normalizeUsername,
+  subscribeFirestoreStatus,
+  updatePartnerProfile
+} from '../services/firestore.js';
 import { CURRENT_APP_BUILD, CURRENT_APP_VERSION } from '../utils/appUpdater.js';
 import { compressImageForCache } from '../utils/imageCache.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
@@ -79,6 +84,11 @@ export default function ProfileSettingsView({
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [uploadingWallpaper, setUploadingWallpaper] = useState(false);
   const [camTarget, setCamTarget] = useState(null); // 'avatar' | 'wallpaper' | null
+  const [cloudStatus, setCloudStatus] = useState({ status: 'connecting', error: '' });
+  const cloudinaryInfo = getCloudinaryInfo();
+  const firebaseProjectId = getFirebaseProjectId();
+
+  useEffect(() => subscribeFirestoreStatus(setCloudStatus), []);
 
   const partnerKey = me === 'anuj' ? 'anvesha' : 'anuj';
   const myProfile = coupleState?.profiles?.[me] || {
@@ -539,6 +549,51 @@ export default function ProfileSettingsView({
                           <span>{checkingUpdate ? 'Checking…' : 'Check updates'}</span>
                         </button>
                       )}
+                    </div>
+                  </div>
+
+                  {/* Live Cloud & Media Status */}
+                  <div className="border-t border-[var(--border-subtle)] pt-3">
+                    <div className="mb-1.5 text-[12px] font-medium text-[var(--text-primary)]">
+                      Cloud &amp; media status
+                    </div>
+                    <div className="app-well space-y-1.5 p-2.5 text-[11px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[var(--text-muted)]">
+                          Firestore{firebaseProjectId ? ` (${firebaseProjectId})` : ''}
+                        </span>
+                        <span
+                          className={`font-semibold ${
+                            cloudStatus.status === 'connected'
+                              ? 'text-emerald-500'
+                              : cloudStatus.status === 'error'
+                                ? 'text-amber-500'
+                                : 'text-[var(--accent)]'
+                          }`}
+                        >
+                          {cloudStatus.status === 'connected'
+                            ? 'Connected'
+                            : cloudStatus.status === 'error'
+                              ? `Error: ${cloudStatus.error}`
+                              : cloudStatus.status === 'connecting'
+                                ? 'Connecting…'
+                                : 'Local mode'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[var(--text-muted)]">
+                          Cloudinary{cloudinaryInfo.cloudName ? ` (${cloudinaryInfo.cloudName})` : ''}
+                        </span>
+                        <span
+                          className={`font-semibold ${
+                            cloudinaryInfo.configured ? 'text-emerald-500' : 'text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {cloudinaryInfo.configured
+                            ? `Ready · ${cloudinaryInfo.preset}`
+                            : 'Inline fallback'}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
