@@ -497,7 +497,7 @@ export default function DailyCheckinView({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white backdrop-blur-md"
+            className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white"
           >
             <div
               className="flex items-center justify-between px-4 pb-3"

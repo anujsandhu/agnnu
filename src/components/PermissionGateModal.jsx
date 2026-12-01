@@ -78,7 +78,7 @@ export default function PermissionGateModal({ status, onRefreshStatus, haptic })
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/82 p-5 text-[var(--text-primary)] backdrop-blur-2xl"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/82 p-5 text-[var(--text-primary)]"
     >
       <motion.div
         initial={{ opacity: 0, y: 12, scale: 0.98 }}

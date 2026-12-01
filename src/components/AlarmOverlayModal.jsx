@@ -25,7 +25,7 @@ export default function AlarmOverlayModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/88 p-6 text-white backdrop-blur-2xl"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/88 p-6 text-white"
         >
           <motion.div
             animate={{ scale: [1, 1.03, 1] }}

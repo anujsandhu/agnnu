@@ -71,14 +71,14 @@ export default function IdentityPickerModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 backdrop-blur-md md:items-center"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 md:items-center"
         >
           <motion.div
             initial={{ opacity: 0, y: 20, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.97 }}
             transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-            className="w-full max-w-md rounded-3xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-5 text-[var(--text-primary)] shadow-2xl backdrop-blur-xl"
+            className="w-full max-w-md rounded-3xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-5 text-[var(--text-primary)] shadow-2xl"
           >
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>
