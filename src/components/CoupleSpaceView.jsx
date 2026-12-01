@@ -102,6 +102,8 @@ export default function CoupleSpaceView({
   onChangeWallpaper,
   bgStyle,
   onChangeBgStyle,
+  autoLockMins,
+  onChangeAutoLockMins,
   resolvedTheme,
   onLock,
   haptic
@@ -728,6 +730,33 @@ export default function CoupleSpaceView({
                     }}
                     className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
                       bgStyle === opt.id
+                        ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                        : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <p className="m-0 text-[11px] text-[var(--text-muted)]">Auto-lock timer</p>
+              <div className="grid grid-cols-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--input-bg)] p-0.5 text-[10.5px]">
+                {[
+                  { mins: 0, label: 'Off' },
+                  { mins: 10, label: '10m' },
+                  { mins: 30, label: '30m' }
+                ].map((opt) => (
+                  <button
+                    key={opt.mins}
+                    type="button"
+                    onClick={() => {
+                      haptic?.(5);
+                      onChangeAutoLockMins?.(opt.mins);
+                    }}
+                    className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                      autoLockMins === opt.mins
                         ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
                         : 'text-[var(--text-muted)]'
                     }`}

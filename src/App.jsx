@@ -93,6 +93,39 @@ const THEME_STORAGE_KEY = 'anvesha_theme_pref_v1';
 const WALLPAPER_STORAGE_KEY = 'anvesha_device_wallpaper_v1';
 const BG_STYLE_STORAGE_KEY = 'anvesha_device_bg_style_v1';
 const HOME_MODE_STORAGE_KEY = 'anvesha_home_mode_v1';
+const UNLOCK_SESSION_KEY = 'anvesha_unlock_session_v1';
+const AUTO_LOCK_MINS_KEY = 'anvesha_auto_lock_mins_v1';
+
+const getSavedAutoLockMins = () => {
+  try {
+    const raw = localStorage.getItem(AUTO_LOCK_MINS_KEY);
+    if (raw === null) return 30;
+    const parsed = Number(raw);
+    return [0, 10, 30].includes(parsed) ? parsed : 30;
+  } catch {
+    return 30;
+  }
+};
+
+const isSessionUnlocked = (autoLockMins) => {
+  try {
+    const sess = JSON.parse(localStorage.getItem(UNLOCK_SESSION_KEY) || 'null');
+    if (!sess || sess.manualLock) return false;
+    if (!sess.unlockedAt) return false;
+    if (autoLockMins === 0) return true;
+    return Date.now() - sess.unlockedAt < autoLockMins * 60_000;
+  } catch {
+    return false;
+  }
+};
+
+const writeUnlockSession = (unlockedAt, manualLock = false) => {
+  try {
+    localStorage.setItem(UNLOCK_SESSION_KEY, JSON.stringify({ unlockedAt, manualLock }));
+  } catch {
+    // Ignore
+  }
+};
 
 const getOrCreateDeviceId = () => {
   try {
@@ -139,9 +172,10 @@ export default function App() {
   const lastPingIdRef = useRef(null);
   const lastCheckinAtRef = useRef(0);
 
+  const [autoLockMins, setAutoLockMins] = useState(getSavedAutoLockMins);
   const [lockState, setLockState] = useState(() => ({
     checked: hasStoredPin(),
-    locked: true,
+    locked: !isSessionUnlocked(getSavedAutoLockMins()),
     mode: 'unlock'
   }));
   const [activeTab, setActiveTab] = useState('portrait');
@@ -380,23 +414,35 @@ export default function App() {
         if (remoteHash) {
           setLocalPinHash(remoteHash);
         }
-        setLockState({ checked: true, locked: true, mode: 'unlock' });
+        setLockState((prev) => ({
+          checked: true,
+          locked: prev.locked && !isSessionUnlocked(autoLockMins),
+          mode: 'unlock'
+        }));
       } catch {
-        if (alive) setLockState({ checked: true, locked: true, mode: 'unlock' });
+        if (alive) {
+          setLockState((prev) => ({
+            checked: true,
+            locked: prev.locked && !isSessionUnlocked(autoLockMins),
+            mode: 'unlock'
+          }));
+        }
       }
     })();
     return () => {
       alive = false;
     };
-  }, [lockState.checked]);
+  }, [lockState.checked, autoLockMins]);
 
-  // Auto-lock when returning from background after > 5s
+  // Respect user-configured auto-lock timeout (never locks immediately on quick switches)
   useEffect(() => {
     const onVisChange = () => {
       if (document.visibilityState === 'hidden') {
         hiddenAtRef.current = Date.now();
       } else if (document.visibilityState === 'visible') {
-        if (hiddenAtRef.current && Date.now() - hiddenAtRef.current > 5000) {
+        const timeoutMs = autoLockMins > 0 ? autoLockMins * 60_000 : 0;
+        if (timeoutMs > 0 && hiddenAtRef.current && Date.now() - hiddenAtRef.current > timeoutMs) {
+          writeUnlockSession(0, false);
           setLockState((prev) => (prev.locked ? prev : { checked: true, locked: true, mode: 'unlock' }));
         }
         hiddenAtRef.current = 0;
@@ -404,7 +450,7 @@ export default function App() {
     };
     document.addEventListener('visibilitychange', onVisChange);
     return () => document.removeEventListener('visibilitychange', onVisChange);
-  }, []);
+  }, [autoLockMins]);
 
   // Subscribe to live couple state, special dates, and chat messages (+ push notifications)
   useEffect(() => {
@@ -706,12 +752,23 @@ export default function App() {
   };
 
   const handleUnlock = useCallback(() => {
+    writeUnlockSession(Date.now(), false);
     setLockState({ checked: true, locked: false, mode: 'unlock' });
   }, []);
 
   const triggerLock = () => {
     haptic(8);
+    writeUnlockSession(0, true);
     setLockState({ checked: true, locked: true, mode: 'unlock' });
+  };
+
+  const handleChangeAutoLockMins = (mins) => {
+    setAutoLockMins(mins);
+    try {
+      localStorage.setItem(AUTO_LOCK_MINS_KEY, String(mins));
+    } catch {
+      // Ignore
+    }
   };
 
   const handleSave = async () => {
@@ -1401,6 +1458,8 @@ export default function App() {
             onChangeWallpaper={handleChangeWallpaper}
             bgStyle={bgStyle}
             onChangeBgStyle={handleChangeBgStyle}
+            autoLockMins={autoLockMins}
+            onChangeAutoLockMins={handleChangeAutoLockMins}
             resolvedTheme={resolvedTheme}
             onLock={triggerLock}
             haptic={haptic}
