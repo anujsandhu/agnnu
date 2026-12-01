@@ -2,7 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Alarm,
+  ArrowClockwise,
+  ArrowDown,
+  ArrowsDownUp,
   ArrowSquareOut,
+  ArrowUp,
   CalendarHeart,
   Camera,
   ChatCircleDots,
@@ -18,10 +22,18 @@ import {
   Plus,
   Sparkle,
   SpeakerHigh,
+  Swap,
   Trash,
   Vibrate
 } from '@phosphor-icons/react';
 import { launchConfetti } from '../utils/confetti.js';
+import {
+  DEFAULT_US_TILE_ORDER,
+  loadTileOrder,
+  moveTileBy,
+  saveTileOrder,
+  swapTiles
+} from '../utils/tileOrder.js';
 import AvatarChip from './AvatarChip.jsx';
 import { SkeletonBlock } from './Skeletons.jsx';
 import {
@@ -125,7 +137,51 @@ export default function CoupleSpaceView({
   const [alarmDraft, setAlarmDraft] = useState('');
   const [alarmStatus, setAlarmStatus] = useState('');
   const [sentBadge, setSentBadge] = useState('');
+  const [tileOrder, setTileOrder] = useState(() => loadTileOrder(me));
+  const [editingLayout, setEditingLayout] = useState(false);
+  const [movingTileId, setMovingTileId] = useState(null);
   const isCloudLive = isFirebaseConfigured();
+
+  useEffect(() => {
+    setTileOrder(loadTileOrder(me));
+    setMovingTileId(null);
+  }, [me]);
+
+  const handleMoveTile = (tileId, delta) => {
+    haptic?.(8);
+    setTileOrder((prev) => {
+      const next = moveTileBy(prev, tileId, delta);
+      saveTileOrder(me, next);
+      return next;
+    });
+  };
+
+  const handleSwapTap = (tileId) => {
+    haptic?.(8);
+    if (!movingTileId) {
+      setMovingTileId(tileId);
+      return;
+    }
+    if (movingTileId === tileId) {
+      setMovingTileId(null);
+      return;
+    }
+    const sourceId = movingTileId;
+    setMovingTileId(null);
+    setTileOrder((prev) => {
+      const next = swapTiles(prev, sourceId, tileId);
+      saveTileOrder(me, next);
+      return next;
+    });
+  };
+
+  const handleResetTileOrder = () => {
+    haptic?.(10);
+    const next = DEFAULT_US_TILE_ORDER.slice();
+    setTileOrder(next);
+    setMovingTileId(null);
+    saveTileOrder(me, next);
+  };
 
   const partnerKey = me === 'anuj' ? 'anvesha' : 'anuj';
   const myProfile = coupleState?.profiles?.[me] || {
@@ -323,24 +379,53 @@ export default function CoupleSpaceView({
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              haptic?.(6);
-              onOpenSettings?.();
-            }}
-            aria-label="Open profile and settings"
-            className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] py-1 pr-3 pl-1.5 text-[12px] font-semibold text-[var(--text-primary)] shadow-sm active:scale-95"
-          >
-            <AvatarChip
-              src={myProfile.avatarUrl}
-              name={myDisplayName}
-              size="h-6 w-6"
-              textSize="text-[10px]"
-              isPartner={me === 'anvesha'}
-            />
-            <span>{myDisplayName}</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                haptic?.(8);
+                setEditingLayout((v) => !v);
+                setMovingTileId(null);
+              }}
+              aria-pressed={editingLayout}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition-colors active:scale-95 ${
+                editingLayout
+                  ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-primary)]'
+              }`}
+            >
+              {editingLayout ? (
+                <>
+                  <Check className="h-3.5 w-3.5" weight="bold" />
+                  <span>Done</span>
+                </>
+              ) : (
+                <>
+                  <ArrowsDownUp className="h-3.5 w-3.5 text-[var(--accent)]" weight="bold" />
+                  <span>Arrange</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                haptic?.(6);
+                onOpenSettings?.();
+              }}
+              aria-label="Open profile and settings"
+              className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] py-1 pr-3 pl-1.5 text-[12px] font-semibold text-[var(--text-primary)] shadow-sm active:scale-95"
+            >
+              <AvatarChip
+                src={myProfile.avatarUrl}
+                name={myDisplayName}
+                size="h-6 w-6"
+                textSize="text-[10px]"
+                isPartner={me === 'anvesha'}
+              />
+              <span className="hidden sm:inline">{myDisplayName}</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -349,9 +434,106 @@ export default function CoupleSpaceView({
         className="flex-1 overflow-y-auto px-3.5 py-4 md:px-6 md:py-5"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
+        {editingLayout && (
+          <div className="app-card-strong mx-auto mb-4 flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-2.5">
+            <span className="text-[12px] font-medium text-[var(--text-primary)]">
+              {movingTileId
+                ? 'Tap another tile to swap spots'
+                : 'Use arrows to move or tap Swap between any two tiles'}
+            </span>
+            <button
+              type="button"
+              onClick={handleResetTileOrder}
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 text-[11.5px] font-semibold text-[var(--accent)] active:scale-95"
+            >
+              <ArrowClockwise className="h-3.5 w-3.5" weight="bold" />
+              <span>Reset</span>
+            </button>
+          </div>
+        )}
+
         <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-4 md:grid-cols-2 md:items-start lg:grid-cols-3">
-          {/* Flagship Hero Card: Duo Presence, Moods & Live Distance */}
-          <div className="app-card-strong p-4.5 md:col-span-2 md:p-5 lg:col-span-3">
+          {tileOrder.map((tileId, tileIndex) => {
+            const tileMeta = {
+              hero: { spanClass: 'md:col-span-2 lg:col-span-3', label: 'Couple hub' },
+              whisper: { spanClass: '', label: 'Secret whisper' },
+              alarm: { spanClass: '', label: 'One-click alarm' },
+              mood: { spanClass: '', label: 'Mood & pings' },
+              question: { spanClass: '', label: 'Daily question' },
+              quickNotes: { spanClass: '', label: 'Quick notes' },
+              specialDays: { spanClass: '', label: 'Special days' },
+              bucket: { spanClass: '', label: 'Bucket list' },
+              loveNotes: { spanClass: 'md:col-span-2 lg:col-span-1', label: 'Love notes' }
+            }[tileId];
+            if (!tileMeta) return null;
+
+            const isMovingSource = movingTileId === tileId;
+            const wrapTile = (cardBody) => (
+              <motion.div
+                key={tileId}
+                layout
+                transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                className={`${tileMeta.spanClass} ${
+                  editingLayout
+                    ? isMovingSource
+                      ? 'rounded-[26px] ring-2 ring-[var(--accent)]'
+                      : 'rounded-[26px] ring-1 ring-[var(--border-strong)]'
+                    : ''
+                }`}
+              >
+                {editingLayout && (
+                  <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono-num inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-[var(--accent)]/18 px-2 text-[11px] font-bold text-[var(--accent)]">
+                        #{tileIndex + 1}
+                      </span>
+                      <span className="text-[11.5px] font-semibold text-[var(--text-muted)]">
+                        {tileMeta.label}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleSwapTap(tileId)}
+                        className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold active:scale-95 ${
+                          isMovingSource
+                            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                            : movingTileId
+                              ? 'border border-[var(--accent)] bg-[var(--accent)]/18 text-[var(--accent)]'
+                              : 'border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <Swap className="h-3.5 w-3.5" weight="bold" />
+                        <span>{isMovingSource ? 'Cancel' : movingTileId ? 'Place here' : 'Swap'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={tileIndex === 0}
+                        onClick={() => handleMoveTile(tileId, -1)}
+                        aria-label={`Move ${tileMeta.label} up`}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-primary)] active:scale-95 disabled:opacity-35"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" weight="bold" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={tileIndex === tileOrder.length - 1}
+                        onClick={() => handleMoveTile(tileId, 1)}
+                        aria-label={`Move ${tileMeta.label} down`}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-primary)] active:scale-95 disabled:opacity-35"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" weight="bold" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {cardBody}
+              </motion.div>
+            );
+
+            if (tileId === 'hero') return wrapTile(
+              // Flagship Hero Card: Duo Presence, Moods & Live Distance
+              <div className="app-card-strong p-4.5 md:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3.5">
                 {/* Interlocked Couple Avatars */}
@@ -521,8 +703,11 @@ export default function CoupleSpaceView({
             </div>
           </div>
 
-          {/* Secret Sealed Whisper */}
-          <div
+            );
+
+            if (tileId === 'whisper') return wrapTile(
+              // Secret Sealed Whisper
+              <div
             className="rounded-[24px] border border-[var(--border-strong)] p-4.5 shadow-[var(--shadow-card)] md:p-5"
             style={{ background: 'var(--surface-whisper)', color: 'var(--text-whisper)' }}
           >
@@ -608,8 +793,11 @@ export default function CoupleSpaceView({
             </form>
           </div>
 
-          {/* One-Click Couple Alarm / Buzzer */}
-          <div className="app-card p-4.5 md:p-5">
+            );
+
+            if (tileId === 'alarm') return wrapTile(
+              // One-Click Couple Alarm / Buzzer
+              <div className="app-card p-4.5 md:p-5">
             <CardHeader
               Icon={Alarm}
               title="One-click alarm"
@@ -696,8 +884,11 @@ export default function CoupleSpaceView({
             </form>
           </div>
 
-          {/* Moods & Pings */}
-          <div className="app-card p-4.5 md:p-5">
+            );
+
+            if (tileId === 'mood') return wrapTile(
+              // Moods & Pings
+              <div className="app-card p-4.5 md:p-5">
             <CardHeader
               Icon={Heart}
               iconWeight="fill"
@@ -774,8 +965,11 @@ export default function CoupleSpaceView({
             </div>
           </div>
 
-          {/* Daily Question */}
-          <div className="app-card p-4.5 md:p-5">
+            );
+
+            if (tileId === 'question') return wrapTile(
+              // Daily Question
+              <div className="app-card p-4.5 md:p-5">
             <CardHeader Icon={ChatCircleDots} title="Daily question" />
 
             <p className="font-editorial m-0 mb-3.5 text-[16px] italic leading-snug text-[var(--text-primary)]">
@@ -815,8 +1009,11 @@ export default function CoupleSpaceView({
             </form>
           </div>
 
-          {/* Quick Notes */}
-          <div className="app-card p-4.5 md:p-5">
+            );
+
+            if (tileId === 'quickNotes') return wrapTile(
+              // Quick Notes
+              <div className="app-card p-4.5 md:p-5">
             <CardHeader Icon={Sparkle} iconWeight="fill" title="Quick notes" />
             <div className="grid grid-cols-2 gap-2">
               {QUICK_NOTES.map((item) => (
@@ -833,8 +1030,11 @@ export default function CoupleSpaceView({
             </div>
           </div>
 
-          {/* Special Days */}
-          <div className="app-card p-4.5 md:p-5">
+            );
+
+            if (tileId === 'specialDays') return wrapTile(
+              // Special Days
+              <div className="app-card p-4.5 md:p-5">
             <CardHeader Icon={CalendarHeart} title="Special days" />
 
             <div className="space-y-2">
@@ -913,8 +1113,11 @@ export default function CoupleSpaceView({
             </form>
           </div>
 
-          {/* Bucket List */}
-          <div className="app-card p-4.5 md:p-5">
+            );
+
+            if (tileId === 'bucket') return wrapTile(
+              // Bucket List
+              <div className="app-card p-4.5 md:p-5">
             <CardHeader
               Icon={ListChecks}
               title="Bucket list"
@@ -997,8 +1200,11 @@ export default function CoupleSpaceView({
             </form>
           </div>
 
-          {/* Love Notes */}
-          <div className="app-card p-4.5 md:col-span-2 md:p-5 lg:col-span-1">
+            );
+
+            if (tileId === 'loveNotes') return wrapTile(
+              // Love Notes
+              <div className="app-card p-4.5 md:p-5">
             <CardHeader Icon={NotePencil} title="Love notes" />
 
             <form
@@ -1064,6 +1270,9 @@ export default function CoupleSpaceView({
               )}
             </div>
           </div>
+            );
+            return null;
+          })}
         </div>
       </div>
     </section>
