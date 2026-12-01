@@ -35,11 +35,94 @@ export async function requestNotificationAccess() {
   return granted;
 }
 
-export async function showInstantNotification(title, body) {
-  if (!getNotificationsPref()) return;
+/**
+ * Checks status of Camera, Geolocation, and Notification permissions.
+ * Returns { camera, location, notifications } each in 'granted' | 'prompt' | 'denied'.
+ */
+export async function checkMandatoryPermissions() {
+  const result = {
+    camera: 'prompt',
+    location: 'prompt',
+    notifications: 'prompt'
+  };
 
   if (isCapacitorNative()) {
     try {
+      const notifStatus = await LocalNotifications.checkPermissions();
+      result.notifications = notifStatus.display === 'granted' ? 'granted' : notifStatus.display === 'denied' ? 'denied' : 'prompt';
+    } catch {
+      result.notifications = 'prompt';
+    }
+  } else if (typeof Notification !== 'undefined') {
+    result.notifications = Notification.permission === 'granted'
+      ? 'granted'
+      : Notification.permission === 'denied'
+        ? 'denied'
+        : 'prompt';
+  } else {
+    result.notifications = 'granted';
+  }
+
+  if (navigator.permissions?.query) {
+    try {
+      const cam = await navigator.permissions.query({ name: 'camera' });
+      result.camera = cam.state;
+    } catch {
+      // Fallback: check local session flag if already granted via getUserMedia
+      if (sessionStorage.getItem('anvesha_cam_granted') === '1') result.camera = 'granted';
+    }
+    try {
+      const geo = await navigator.permissions.query({ name: 'geolocation' });
+      result.location = geo.state;
+    } catch {
+      if (sessionStorage.getItem('anvesha_geo_granted') === '1') result.location = 'granted';
+    }
+  } else {
+    if (sessionStorage.getItem('anvesha_cam_granted') === '1') result.camera = 'granted';
+    if (sessionStorage.getItem('anvesha_geo_granted') === '1') result.location = 'granted';
+  }
+
+  if (result.notifications === 'granted') {
+    setNotificationsPref(true);
+  }
+  return result;
+}
+
+export async function requestCameraPermission() {
+  if (!navigator.mediaDevices?.getUserMedia) return 'granted';
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    stream.getTracks().forEach((t) => {
+      try { t.stop(); } catch { /* Ignore */ }
+    });
+    sessionStorage.setItem('anvesha_cam_granted', '1');
+    return 'granted';
+  } catch (err) {
+    return err?.name === 'NotAllowedError' ? 'denied' : 'prompt';
+  }
+}
+
+export async function requestLocationPermission() {
+  if (!navigator.geolocation) return 'denied';
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      () => {
+        sessionStorage.setItem('anvesha_geo_granted', '1');
+        resolve('granted');
+      },
+      (err) => {
+        resolve(err?.code === 1 ? 'denied' : 'prompt');
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+    );
+  });
+}
+
+export async function showInstantNotification(title, body) {
+  if (isCapacitorNative()) {
+    try {
+      const perm = await LocalNotifications.checkPermissions();
+      if (perm.display !== 'granted') return;
       await LocalNotifications.schedule({
         notifications: [
           {
@@ -76,8 +159,8 @@ export async function showInstantNotification(title, body) {
 }
 
 /**
- * Schedules daily Morning (8:00 AM) & Night (10:30 PM) reminders and upcoming special occasions
- * using Android native alarms inside Capacitor APK.
+ * Schedules mandatory Morning (9:00 AM, 12:30 PM) & Evening (6:30 PM, 9:30 PM) daily photo
+ * check-in alarms plus special occasion reminders inside Capacitor Android APK.
  */
 export async function syncScheduledReminders(occasions = []) {
   if (!getNotificationsPref()) return;
@@ -92,19 +175,30 @@ export async function syncScheduledReminders(occasions = []) {
       const items = [
         {
           id: 1001,
-          title: 'Good Morning ☀️',
-          body: 'Open to send your Good Morning wish & see how much I love you',
-          schedule: { on: { hour: 8, minute: 0 }, repeats: true, allowWhileIdle: true }
+          title: 'Morning photo check-in',
+          body: 'Mandatory daily task: click & send your morning photo',
+          schedule: { on: { hour: 9, minute: 0 }, repeats: true, allowWhileIdle: true }
+        },
+        {
+          id: 1003,
+          title: 'Morning photo reminder',
+          body: 'Send your morning photo before 4 PM so your streak stays unbroken',
+          schedule: { on: { hour: 12, minute: 30 }, repeats: true, allowWhileIdle: true }
         },
         {
           id: 1002,
-          title: 'Good Night 🌙',
-          body: 'Send a quick Good Night before sleeping 🤍',
-          schedule: { on: { hour: 22, minute: 30 }, repeats: true, allowWhileIdle: true }
+          title: 'Evening photo check-in',
+          body: 'Mandatory daily task: click & send your evening photo',
+          schedule: { on: { hour: 18, minute: 30 }, repeats: true, allowWhileIdle: true }
+        },
+        {
+          id: 1004,
+          title: 'Final evening photo alert',
+          body: 'Click your evening photo before midnight tonight',
+          schedule: { on: { hour: 21, minute: 30 }, repeats: true, allowWhileIdle: true }
         }
       ];
 
-      // Schedule upcoming 8 special occasions at 9:00 AM IST
       let idx = 0;
       const now = Date.now();
       for (const occ of occasions) {

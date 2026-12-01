@@ -50,6 +50,16 @@ export function getIstParts(nowMs = Date.now()) {
   };
 }
 
+export function getIstDateKey(nowMs = Date.now()) {
+  const { year, month, day } = getIstParts(nowMs);
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+export function getCurrentCheckinSlot(nowMs = Date.now()) {
+  const { hour } = getIstParts(nowMs);
+  return hour < 16 ? 'morning' : 'evening';
+}
+
 export function getIstTimeGreeting(nowMs = Date.now()) {
   const { hour } = getIstParts(nowMs);
   if (hour >= 5 && hour < 12) {

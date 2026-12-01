@@ -38,7 +38,7 @@ function getDb() {
 }
 
 const PORTRAITS_COL = 'portraits';
-const MESSAGES_COL = 'messages';
+const CHECKINS_COL = 'dailyCheckins';
 const BUCKET_COL = 'bucketList';
 const NOTES_COL = 'loveNotes';
 const OCCASIONS_COL = 'specialDates';
@@ -47,7 +47,7 @@ const COUPLE_DOC_PATH = ['appSettings', 'coupleLive'];
 
 // Local persistence + cross-tab BroadcastChannel fallback when Firebase isn't configured yet
 const LOCAL_KEYS = {
-  messages: 'anvesha_chat_messages_v1',
+  checkins: 'anvesha_daily_checkins_v1',
   bucket: 'anvesha_bucket_list_v1',
   notes: 'anvesha_love_notes_v1',
   occasions: 'anvesha_special_dates_v1',
@@ -163,73 +163,62 @@ export async function saveRemoteLockHash(pinHash) {
   return true;
 }
 
-// ---------- Live Chat Messages ----------
-const DEFAULT_MESSAGES = [
-  {
-    id: 'welcome-1',
-    sender: 'anuj',
-    text: 'Made this little space just for us ❤️',
-    hearted: true,
-    createdAt: Date.parse('2026-11-18T00:05:00+05:30')
-  }
-];
-
-export function subscribeMessages(cb) {
+// ---------- Mandatory Daily Morning & Evening Photo Check-Ins ----------
+export function subscribeDailyCheckins(cb) {
   const db = getDb();
-  if (!db) return subscribeLocal(LOCAL_KEYS.messages, DEFAULT_MESSAGES, cb);
+  if (!db) return subscribeLocal(LOCAL_KEYS.checkins, [], cb);
 
-  const q = query(collection(db, MESSAGES_COL), orderBy('createdAt', 'asc'), limit(150));
+  const q = query(collection(db, CHECKINS_COL), orderBy('dateKey', 'desc'), limit(30));
   return onSnapshot(
     q,
     (snap) => {
-      const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      cb(items.length ? items : DEFAULT_MESSAGES);
+      cb(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     },
-    () => cb(readLocal(LOCAL_KEYS.messages, DEFAULT_MESSAGES))
+    () => cb(readLocal(LOCAL_KEYS.checkins, []))
   );
 }
 
-export async function sendChatMessage(msg) {
-  const record = {
-    id: msg.id || `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    sender: msg.sender,
-    text: msg.text || '',
-    imageUrl: msg.imageUrl || null,
-    hearted: false,
-    createdAt: Date.now()
+export async function submitDailyCheckin({ dateKey, slot, who, imageUrl, note = '' }) {
+  const entry = {
+    imageUrl,
+    note: note.trim(),
+    at: Date.now()
   };
 
   const db = getDb();
   if (!db) {
-    const current = readLocal(LOCAL_KEYS.messages, DEFAULT_MESSAGES);
-    writeLocal(LOCAL_KEYS.messages, [...current, record].slice(-150));
-    return record;
+    const list = readLocal(LOCAL_KEYS.checkins, []);
+    const existingIdx = list.findIndex((item) => item.dateKey === dateKey);
+    const nextDoc = existingIdx >= 0
+      ? {
+          ...list[existingIdx],
+          [slot]: { ...(list[existingIdx][slot] || {}), [who]: entry },
+          updatedAt: Date.now()
+        }
+      : {
+          id: dateKey,
+          dateKey,
+          morning: slot === 'morning' ? { [who]: entry } : {},
+          evening: slot === 'evening' ? { [who]: entry } : {},
+          updatedAt: Date.now()
+        };
+    const nextList = existingIdx >= 0
+      ? list.map((item, i) => (i === existingIdx ? nextDoc : item))
+      : [nextDoc, ...list].slice(0, 30);
+    writeLocal(LOCAL_KEYS.checkins, nextList);
+    return entry;
   }
 
-  await setDoc(doc(db, MESSAGES_COL, record.id), record);
-  return record;
-}
-
-export async function toggleMessageHeart(id, nextHearted) {
-  const db = getDb();
-  if (!db) {
-    const current = readLocal(LOCAL_KEYS.messages, DEFAULT_MESSAGES).map((m) =>
-      m.id === id ? { ...m, hearted: nextHearted } : m
-    );
-    writeLocal(LOCAL_KEYS.messages, current);
-    return;
-  }
-  await updateDoc(doc(db, MESSAGES_COL, id), { hearted: nextHearted });
-}
-
-export async function deleteChatMessage(id) {
-  const db = getDb();
-  if (!db) {
-    const current = readLocal(LOCAL_KEYS.messages, DEFAULT_MESSAGES).filter((m) => m.id !== id);
-    writeLocal(LOCAL_KEYS.messages, current);
-    return;
-  }
-  await deleteDoc(doc(db, MESSAGES_COL, id));
+  await setDoc(
+    doc(db, CHECKINS_COL, dateKey),
+    {
+      dateKey,
+      [slot]: { [who]: entry },
+      updatedAt: Date.now()
+    },
+    { merge: true }
+  );
+  return entry;
 }
 
 // ---------- Couple Mood, Live Touch Pings, Live Locations, Wallpaper & Secret Whispers ----------

@@ -2,7 +2,6 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Camera,
-  ChatCircleDots,
   CircleNotch,
   DownloadSimple,
   Heart,
@@ -13,6 +12,7 @@ import {
   Play,
   Plus,
   Trash,
+  WarningCircle,
   X
 } from '@phosphor-icons/react';
 import confetti from 'canvas-confetti';
@@ -21,10 +21,11 @@ import AppLock from './components/AppLock.jsx';
 import { sanitizeImageUrl } from './utils/sanitizeUrl.js';
 
 const AlbumView = lazy(() => import('./components/AlbumView.jsx'));
-const ChatView = lazy(() => import('./components/ChatView.jsx'));
+const DailyCheckinView = lazy(() => import('./components/DailyCheckinView.jsx'));
 const CoupleSpaceView = lazy(() => import('./components/CoupleSpaceView.jsx'));
 const CameraCaptureModal = lazy(() => import('./components/CameraCaptureModal.jsx'));
 const IdentityPickerModal = lazy(() => import('./components/IdentityPickerModal.jsx'));
+const PermissionGateModal = lazy(() => import('./components/PermissionGateModal.jsx'));
 import { BUILT_IN_PORTRAITS, ROMANTIC_LINES } from './data/portraits.js';
 import { BUILT_IN_WALLPAPERS, DARK_ROMANCE_LINES } from './data/themesAndWallpapers.js';
 import { getIstStatus } from './utils/istTime.js';
@@ -42,8 +43,8 @@ import {
   isFirebaseConfigured,
   saveFirestorePortrait,
   subscribeCoupleState,
+  subscribeDailyCheckins,
   subscribeFirestorePortraits,
-  subscribeMessages,
   subscribeSpecialDates,
   toggleFirestorePortraitLike,
   updatePartnerLocation,
@@ -51,8 +52,15 @@ import {
   updateSharedWallpaper
 } from './services/firestore.js';
 import { hasStoredPin, setLocalPinHash } from './utils/appLock.js';
-import { formatDistanceLabel, getUpcomingOccasions, haversineDistanceKm } from './utils/istTime.js';
 import {
+  formatDistanceLabel,
+  getCurrentCheckinSlot,
+  getIstDateKey,
+  getUpcomingOccasions,
+  haversineDistanceKm
+} from './utils/istTime.js';
+import {
+  checkMandatoryPermissions,
   getNotificationsPref,
   requestNotificationAccess,
   setNotificationsPref,
@@ -74,7 +82,7 @@ const MODES = [
 
 const TABS = [
   { id: 'portrait', label: 'Home', Icon: House },
-  { id: 'chat', label: 'Chat', Icon: ChatCircleDots },
+  { id: 'checkin', label: 'Daily', Icon: Camera },
   { id: 'couple', label: 'Us', Icon: Heart }
 ];
 
@@ -126,7 +134,7 @@ export default function App() {
   const confettiFiredRef = useRef(null);
   const hiddenAtRef = useRef(0);
   const lastPingIdRef = useRef(null);
-  const lastMsgCountRef = useRef(0);
+  const lastCheckinAtRef = useRef(0);
 
   const [lockState, setLockState] = useState(() => ({
     checked: hasStoredPin(),
@@ -174,7 +182,14 @@ export default function App() {
   const [locationError, setLocationError] = useState('');
   const [notifEnabled, setNotifEnabled] = useState(() => getNotificationsPref());
   const [pingToast, setPingToast] = useState(null);
-  const [unreadChat, setUnreadChat] = useState(false);
+  const [checkins, setCheckins] = useState([]);
+  const [unreadCheckin, setUnreadCheckin] = useState(false);
+  const [permStatus, setPermStatus] = useState({
+    camera: 'prompt',
+    location: 'prompt',
+    notifications: 'prompt'
+  });
+  const [permsChecked, setPermsChecked] = useState(false);
 
   const [portraits, setPortraits] = useState([]);
   const [ready, setReady] = useState(false);
@@ -354,16 +369,32 @@ export default function App() {
       }
     });
 
-    const unsubMsgs = subscribeMessages((list) => {
-      if (lastMsgCountRef.current > 0 && list.length > lastMsgCountRef.current) {
-        const newest = list[list.length - 1];
-        if (activeTab !== 'chat') setUnreadChat(true);
-        if (newest && newest.sender !== me) {
-          const senderName = newest.sender === 'anuj' ? 'Anuj' : 'Anvesha';
-          showInstantNotification(`New message from ${senderName}`, newest.text || 'Sent a photo 📸');
-        }
+    const unsubCheckins = subscribeDailyCheckins((days) => {
+      setCheckins(days);
+      const partner = me === 'anuj' ? 'anvesha' : 'anuj';
+      const partnerName = partner === 'anuj' ? 'Anuj' : 'Anvesha';
+      const todayKey = getIstDateKey();
+      const todayDoc = days.find((d) => d.dateKey === todayKey);
+      const morningAt = todayDoc?.morning?.[partner]?.at || 0;
+      const eveningAt = todayDoc?.evening?.[partner]?.at || 0;
+      const latestAt = Math.max(morningAt, eveningAt);
+
+      if (lastCheckinAtRef.current === 0) {
+        lastCheckinAtRef.current = latestAt || Date.now();
+      } else if (latestAt > lastCheckinAtRef.current) {
+        lastCheckinAtRef.current = latestAt;
+        const slotLabel = morningAt >= eveningAt ? 'Morning photo' : 'Evening photo';
+        if (activeTab !== 'checkin') setUnreadCheckin(true);
+        setPingToast({
+          id: `checkin-${latestAt}`,
+          from: partner,
+          kind: `sent ${slotLabel} 📸`,
+          at: latestAt
+        });
+        haptic(15);
+        showInstantNotification(`${partnerName} checked in`, `Submitted ${slotLabel.toLowerCase()} 📸`);
+        setTimeout(() => setPingToast(null), 4000);
       }
-      lastMsgCountRef.current = list.length;
     });
 
     const unsubDates = subscribeSpecialDates((dates) => {
@@ -372,10 +403,36 @@ export default function App() {
 
     return () => {
       unsubCouple?.();
-      unsubMsgs?.();
+      unsubCheckins?.();
       unsubDates?.();
     };
   }, [activeTab, me]);
+
+  // Check mandatory permissions (Camera, Location, Notifications) and auto-enable GPS & alerts
+  const refreshPermissions = useCallback(async () => {
+    const next = await checkMandatoryPermissions();
+    setPermStatus(next);
+    setPermsChecked(true);
+    if (next.location === 'granted') setSharingLocation(true);
+    if (next.notifications === 'granted') setNotifEnabled(true);
+    return next;
+  }, []);
+
+  useEffect(() => {
+    if (!lockState.locked && identityChosen) {
+      refreshPermissions();
+    }
+  }, [lockState.locked, identityChosen, refreshPermissions]);
+
+  useEffect(() => {
+    const onFocus = () => {
+      if (!lockState.locked && identityChosen) {
+        refreshPermissions();
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [lockState.locked, identityChosen, refreshPermissions]);
 
   // Live GPS location watcher when user toggles Share GPS on
   useEffect(() => {
@@ -762,6 +819,16 @@ export default function App() {
   const wallpaperState = coupleState?.wallpaper || { id: BUILT_IN_WALLPAPERS[0].id, customUrl: null };
   const activeWallpaperPreset = BUILT_IN_WALLPAPERS.find((w) => w.id === wallpaperState.id) || BUILT_IN_WALLPAPERS[0];
   const safeCustomWallpaperUrl = sanitizeImageUrl(wallpaperState.customUrl);
+
+  const allPermissionsGranted =
+    permStatus.camera === 'granted' &&
+    permStatus.location === 'granted' &&
+    permStatus.notifications === 'granted';
+
+  const currentSlot = getCurrentCheckinSlot();
+  const todayIstKey = getIstDateKey();
+  const todayCheckinDoc = checkins.find((d) => d.dateKey === todayIstKey);
+  const myCurrentSlotMissing = !todayCheckinDoc?.[currentSlot]?.[me]?.imageUrl;
 
   return (
     <main
@@ -1194,13 +1261,11 @@ export default function App() {
 
       {/* Tab 2 & Tab 3 (lazy-loaded for fast initial open) */}
       <Suspense fallback={null}>
-        {activeTab === 'chat' && (
-          <ChatView
+        {activeTab === 'checkin' && (
+          <DailyCheckinView
             me={me}
             onSwitchMe={openIdentityPicker}
-            partnerMood={partnerMood}
-            partnerPresence={partnerPresence}
-            resolvedTheme={resolvedTheme}
+            checkins={checkins}
             onLock={triggerLock}
             haptic={haptic}
           />
@@ -1227,6 +1292,24 @@ export default function App() {
         )}
       </Suspense>
 
+      {/* Mandatory Daily Morning/Evening Photo In-App Alert Banner */}
+      {!lockState.locked && identityChosen && allPermissionsGranted && myCurrentSlotMissing && activeTab !== 'checkin' && (
+        <button
+          type="button"
+          onClick={() => {
+            haptic(8);
+            setActiveTab('checkin');
+            setUnreadCheckin(false);
+          }}
+          className="fixed left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--accent)] px-4 py-1.5 text-[11.5px] font-semibold text-[var(--accent-ink)] shadow-lg backdrop-blur-md active:scale-95 bottom-[calc(env(safe-area-inset-bottom,0px)+64px)] md:bottom-[84px]"
+        >
+          <WarningCircle className="h-4 w-4 shrink-0" weight="fill" />
+          <span className="whitespace-nowrap">
+            {currentSlot === 'morning' ? 'Morning photo required · Tap to click' : 'Evening photo required · Tap to click'}
+          </span>
+        </button>
+      )}
+
       {/* Device Identity Picker Modal */}
       {identityPickerOpen && !lockState.locked && (
         <Suspense fallback={null}>
@@ -1243,6 +1326,17 @@ export default function App() {
         </Suspense>
       )}
 
+      {/* Mandatory Permissions Gate (Camera, Location, Push Notifications) */}
+      {!lockState.locked && identityChosen && permsChecked && !allPermissionsGranted && (
+        <Suspense fallback={null}>
+          <PermissionGateModal
+            status={permStatus}
+            onRefreshStatus={refreshPermissions}
+            haptic={haptic}
+          />
+        </Suspense>
+      )}
+
       {/* Responsive 3-Tab Bottom Bar (Mobile docked, Laptop floating pill dock) */}
       <nav
         aria-label="Primary navigation"
@@ -1252,6 +1346,7 @@ export default function App() {
         <div className="grid h-[56px] w-full max-w-[460px] grid-cols-3">
           {TABS.map(({ id, label, Icon }) => {
             const active = activeTab === id;
+            const showDot = id === 'checkin' && (unreadCheckin || myCurrentSlotMissing);
             return (
               <button
                 key={id}
@@ -1259,7 +1354,7 @@ export default function App() {
                 onClick={() => {
                   haptic(6);
                   setActiveTab(id);
-                  if (id === 'chat') setUnreadChat(false);
+                  if (id === 'checkin') setUnreadCheckin(false);
                 }}
                 className={`relative flex flex-col items-center justify-center gap-0.5 transition-colors ${
                   active ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
@@ -1267,7 +1362,7 @@ export default function App() {
               >
                 <div className="relative">
                   <Icon className="h-[20px] w-[20px]" weight={active ? 'fill' : 'regular'} />
-                  {id === 'chat' && unreadChat && (
+                  {showDot && (
                     <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-[var(--accent)]" />
                   )}
                 </div>

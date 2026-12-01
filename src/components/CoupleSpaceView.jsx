@@ -30,7 +30,6 @@ import {
   isFirebaseConfigured,
   saveDailyAnswer,
   saveSecretWhisper,
-  sendChatMessage,
   sendCouplePing,
   subscribeBucketList,
   subscribeLoveNotes,
@@ -168,11 +167,8 @@ export default function CoupleSpaceView({
 
   const handleQuickMessage = async (label, text) => {
     haptic?.(10);
-    await Promise.all([
-      sendChatMessage({ sender: me, text }),
-      sendCouplePing(me, label)
-    ]);
-    flashSent('Sent');
+    await sendCouplePing(me, text || label);
+    flashSent('Alert sent');
   };
 
   const handleSelectWallpaper = async (presetId) => {

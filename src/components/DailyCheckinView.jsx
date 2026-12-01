@@ -1,0 +1,520 @@
+import { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  BellRinging,
+  Camera,
+  CheckCircle,
+  CircleNotch,
+  Fire,
+  Images,
+  LockSimple,
+  MoonStars,
+  SunHorizon,
+  X
+} from '@phosphor-icons/react';
+import confetti from 'canvas-confetti';
+import CameraCaptureModal from './CameraCaptureModal.jsx';
+import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
+import { sendCouplePing, submitDailyCheckin } from '../services/firestore.js';
+import { compressImageForCache } from '../utils/imageCache.js';
+import { getCurrentCheckinSlot, getIstDateKey } from '../utils/istTime.js';
+import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
+
+function formatClockIst(ts) {
+  if (!ts) return '';
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    }).format(new Date(ts));
+  } catch {
+    return '';
+  }
+}
+
+function formatDayShort(dateKey) {
+  try {
+    const [y, m, d] = dateKey.split('-').map(Number);
+    return new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short' }).format(
+      new Date(Date.UTC(y, m - 1, d))
+    );
+  } catch {
+    return dateKey;
+  }
+}
+
+export default function DailyCheckinView({
+  me,
+  onSwitchMe,
+  checkins,
+  onLock,
+  haptic
+}) {
+  const [noteDraft, setNoteDraft] = useState('');
+  const [uploadingSlot, setUploadingSlot] = useState(null); // 'morning' | 'evening' | null
+  const [cameraSlot, setCameraSlot] = useState(null); // 'morning' | 'evening' | null
+  const [lightboxPhoto, setLightboxPhoto] = useState(null);
+  const [toast, setToast] = useState('');
+
+  const todayKey = getIstDateKey();
+  const activeSlot = getCurrentCheckinSlot();
+  const partnerKey = me === 'anuj' ? 'anvesha' : 'anuj';
+  const myName = me === 'anuj' ? 'Anuj' : 'Anvesha';
+  const partnerName = me === 'anuj' ? 'Anvesha' : 'Anuj';
+
+  const todayRecord = useMemo(
+    () => checkins.find((c) => c.dateKey === todayKey) || { dateKey: todayKey, morning: {}, evening: {} },
+    [checkins, todayKey]
+  );
+
+  const historyDays = useMemo(
+    () => checkins.filter((c) => c.dateKey !== todayKey).slice(0, 14),
+    [checkins, todayKey]
+  );
+
+  // Consecutive days where at least both morning OR both evening completed together
+  const streakCount = useMemo(() => {
+    let count = 0;
+    for (const day of checkins) {
+      const mDone = Boolean(day.morning?.anuj?.imageUrl && day.morning?.anvesha?.imageUrl);
+      const eDone = Boolean(day.evening?.anuj?.imageUrl && day.evening?.anvesha?.imageUrl);
+      if (mDone && eDone) count += 1;
+      else if (day.dateKey !== todayKey) break;
+    }
+    return count;
+  }, [checkins, todayKey]);
+
+  const mySlotDone = Boolean(todayRecord?.[activeSlot]?.[me]?.imageUrl);
+  const partnerSlotDone = Boolean(todayRecord?.[activeSlot]?.[partnerKey]?.imageUrl);
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 2500);
+  };
+
+  const handleUploadPhoto = async (slot, file) => {
+    if (!file || uploadingSlot) return;
+    haptic?.(12);
+    setUploadingSlot(slot);
+    try {
+      const { src } = await compressImageForCache(file);
+      let finalUrl = src;
+      if (isCloudinaryConfigured()) {
+        try {
+          const uploaded = await uploadToCloudinary(src);
+          finalUrl = uploaded.secureUrl;
+        } catch (err) {
+          console.warn('Cloudinary daily photo upload failed, keeping inline compressed photo:', err);
+        }
+      }
+
+      const note = noteDraft.trim();
+      setNoteDraft('');
+      await submitDailyCheckin({
+        dateKey: todayKey,
+        slot,
+        who: me,
+        imageUrl: finalUrl,
+        note
+      });
+
+      confetti({
+        particleCount: 32,
+        spread: 60,
+        origin: { y: 0.35 },
+        colors: ['#eab6aa', '#ffffff', '#e47d99']
+      });
+      showToast(`${slot === 'morning' ? 'Morning' : 'Evening'} photo checked in`);
+    } finally {
+      setUploadingSlot(null);
+    }
+  };
+
+  const handleGalleryUpload = (slot) => async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    await handleUploadPhoto(slot, file);
+  };
+
+  const handleNudgePartner = async () => {
+    haptic?.(12);
+    const label = activeSlot === 'morning'
+      ? 'Mandatory Morning photo reminder 📸'
+      : 'Mandatory Evening photo reminder 📸';
+    await sendCouplePing(me, label);
+    showToast(`Alert sent to ${partnerName}`);
+  };
+
+  const slots = [
+    {
+      id: 'morning',
+      title: 'Morning check-in',
+      windowText: 'Mandatory · 5 AM – 4 PM IST',
+      Icon: SunHorizon
+    },
+    {
+      id: 'evening',
+      title: 'Evening check-in',
+      windowText: 'Mandatory · 4 PM – Midnight',
+      Icon: MoonStars
+    }
+  ];
+
+  return (
+    <section className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+58px)] md:pb-[84px]">
+      {/* Minimal Single-Row Top Navbar */}
+      <header
+        className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-2.5 backdrop-blur-xl"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 8px)' }}
+      >
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <h1 className="font-editorial m-0 text-[20px] font-medium italic tracking-tight text-[var(--text-primary)]">
+              Daily
+            </h1>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)]/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
+              <Fire className="h-3.5 w-3.5" weight="fill" />
+              <span>{streakCount}d</span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                haptic?.(6);
+                onSwitchMe();
+              }}
+              className="rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95"
+            >
+              {myName}
+            </button>
+            <button
+              type="button"
+              onClick={onLock}
+              aria-label="Lock app"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)] active:scale-95"
+            >
+              <LockSimple className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Toast */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="pointer-events-none fixed top-16 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[var(--accent)] px-4 py-1.5 text-[12px] font-semibold text-[var(--accent-ink)] shadow-lg"
+          >
+            {toast}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Scrollable Content */}
+      <div
+        className="flex-1 overflow-y-auto px-3.5 py-3.5 md:px-6 md:py-5"
+        style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
+      >
+        <div className="mx-auto w-full max-w-5xl space-y-4">
+          {/* Today's Mandatory Task Banner + Instant Action */}
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-4 shadow-md backdrop-blur-xl">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="font-editorial m-0 text-[18px] font-medium italic text-[var(--text-primary)]">
+                  {activeSlot === 'morning' ? 'Morning photo task' : 'Evening photo task'}
+                </h2>
+                <p className="m-0 mt-0.5 text-[12px] text-[var(--text-muted)]">
+                  {mySlotDone
+                    ? `Your ${activeSlot} photo is submitted`
+                    : `Required before ${activeSlot === 'morning' ? '4:00 PM' : 'midnight'}`}
+                </p>
+              </div>
+              {mySlotDone ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-500">
+                  <CheckCircle className="h-3.5 w-3.5" weight="fill" />
+                  <span>Done</span>
+                </span>
+              ) : (
+                <span className="rounded-full bg-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-ink)]">
+                  Mandatory
+                </span>
+              )}
+            </div>
+
+            <div className="mt-3 flex items-center gap-2">
+              <input
+                type="text"
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                placeholder={`Short note for your ${activeSlot} photo…`}
+                className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
+              />
+              <button
+                type="button"
+                disabled={Boolean(uploadingSlot)}
+                onClick={() => {
+                  haptic?.(8);
+                  setCameraSlot(activeSlot);
+                }}
+                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 text-[12.5px] font-semibold text-[var(--accent-ink)] active:scale-95 disabled:opacity-50"
+              >
+                {uploadingSlot === activeSlot ? (
+                  <CircleNotch className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Camera className="h-4 w-4" weight="fill" />
+                )}
+                <span>{mySlotDone ? 'Retake' : 'Click photo'}</span>
+              </button>
+              <label
+                title="Upload from gallery"
+                className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)] active:scale-95"
+              >
+                <Images className="h-4 w-4" />
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  disabled={Boolean(uploadingSlot)}
+                  onChange={handleGalleryUpload(activeSlot)}
+                />
+              </label>
+            </div>
+
+            {!partnerSlotDone && (
+              <button
+                type="button"
+                onClick={handleNudgePartner}
+                className="mt-2.5 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[12px] font-medium text-[var(--accent)] active:scale-[0.985]"
+              >
+                <BellRinging className="h-4 w-4" weight="duotone" />
+                <span>Send mandatory photo alert to {partnerName}</span>
+              </button>
+            )}
+          </div>
+
+          {/* Morning & Evening Side-by-Side Photo Slots */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {slots.map((slot) => {
+              const SlotIcon = slot.Icon;
+              const slotData = todayRecord?.[slot.id] || {};
+              const myEntry = slotData[me];
+              const partnerEntry = slotData[partnerKey];
+              const isCurrentWindow = activeSlot === slot.id;
+
+              return (
+                <div
+                  key={slot.id}
+                  className={`rounded-2xl border bg-[var(--surface-card)] p-4 backdrop-blur-xl ${
+                    isCurrentWindow ? 'border-[var(--accent)]/45' : 'border-[var(--border-subtle)]'
+                  }`}
+                >
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <SlotIcon className="h-4.5 w-4.5 text-[var(--accent)]" weight="duotone" />
+                      <div>
+                        <h3 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
+                          {slot.title}
+                        </h3>
+                        <div className="text-[11px] text-[var(--text-muted)]">{slot.windowText}</div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={Boolean(uploadingSlot)}
+                      onClick={() => {
+                        haptic?.(8);
+                        setCameraSlot(slot.id);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)]"
+                    >
+                      <Camera className="h-3.5 w-3.5 text-[var(--accent)]" />
+                      <span>{myEntry?.imageUrl ? 'Update' : 'Click'}</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {[
+                      { key: me, name: `${myName} (You)`, entry: myEntry, isSelf: true },
+                      { key: partnerKey, name: partnerName, entry: partnerEntry, isSelf: false }
+                    ].map((card) => {
+                      const safeUrl = sanitizeImageUrl(card.entry?.imageUrl);
+                      return (
+                        <div
+                          key={card.key}
+                          className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)]"
+                        >
+                          {safeUrl ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLightboxPhoto({
+                                  src: safeUrl,
+                                  title: `${card.name} · ${slot.title}`,
+                                  note: card.entry?.note,
+                                  at: card.entry?.at
+                                })
+                              }
+                              className="relative aspect-[3/4] w-full overflow-hidden text-left"
+                            >
+                              <img src={safeUrl} alt={card.name} className="h-full w-full object-cover" />
+                              <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-2 text-white">
+                                <div className="text-[11px] font-semibold">{card.name}</div>
+                                {card.entry?.note && (
+                                  <div className="truncate text-[10px] text-white/80">{card.entry.note}</div>
+                                )}
+                                <div className="text-[9.5px] text-white/65">
+                                  {formatClockIst(card.entry?.at)}
+                                </div>
+                              </div>
+                            </button>
+                          ) : card.isSelf ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                haptic?.(8);
+                                setCameraSlot(slot.id);
+                              }}
+                              className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-1.5 p-3 text-center text-[var(--text-muted)]"
+                            >
+                              <Camera className="h-6 w-6 text-[var(--accent)]" weight="duotone" />
+                              <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
+                                {card.name}
+                              </span>
+                              <span className="text-[10px]">Tap to click photo</span>
+                            </button>
+                          ) : (
+                            <div className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-1.5 p-3 text-center text-[var(--text-muted)]">
+                              <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
+                                {card.name}
+                              </span>
+                              <span className="text-[10px]">Pending today</span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Past Days Check-In Log */}
+          {historyDays.length > 0 && (
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 backdrop-blur-xl">
+              <h3 className="m-0 mb-3 text-[14px] font-semibold text-[var(--text-primary)]">
+                Recent days
+              </h3>
+              <div className="space-y-2.5">
+                {historyDays.map((day) => (
+                  <div
+                    key={day.dateKey}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 py-2"
+                  >
+                    <div className="text-[12px] font-semibold text-[var(--text-primary)]">
+                      {formatDayShort(day.dateKey)}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {[
+                        { entry: day.morning?.anuj, label: 'Anuj Morning' },
+                        { entry: day.morning?.anvesha, label: 'Anvesha Morning' },
+                        { entry: day.evening?.anuj, label: 'Anuj Evening' },
+                        { entry: day.evening?.anvesha, label: 'Anvesha Evening' }
+                      ].map((cell, idx) => {
+                        const safe = sanitizeImageUrl(cell.entry?.imageUrl);
+                        return safe ? (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() =>
+                              setLightboxPhoto({
+                                src: safe,
+                                title: `${formatDayShort(day.dateKey)} · ${cell.label}`,
+                                note: cell.entry?.note,
+                                at: cell.entry?.at
+                              })
+                            }
+                            className="h-9 w-9 overflow-hidden rounded-lg border border-[var(--border-subtle)]"
+                          >
+                            <img src={safe} alt={cell.label} className="h-full w-full object-cover" />
+                          </button>
+                        ) : (
+                          <span
+                            key={idx}
+                            title={`${cell.label} missed`}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-dashed border-[var(--border-subtle)] text-[9.5px] text-[var(--text-muted)]"
+                          >
+                            —
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* In-App Camera for Morning / Evening Check-In */}
+      <CameraCaptureModal
+        open={Boolean(cameraSlot)}
+        title={cameraSlot === 'morning' ? 'Morning check-in photo' : 'Evening photo check-in'}
+        onClose={() => setCameraSlot(null)}
+        onCapture={(file) => {
+          const slot = cameraSlot || activeSlot;
+          return handleUploadPhoto(slot, file);
+        }}
+        haptic={haptic}
+      />
+
+      {/* Lightbox */}
+      <AnimatePresence>
+        {lightboxPhoto && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white backdrop-blur-md"
+          >
+            <div
+              className="flex items-center justify-between px-4 pb-3"
+              style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 12px)' }}
+            >
+              <div>
+                <div className="font-editorial text-[16px] italic">{lightboxPhoto.title}</div>
+                <div className="text-[11px] text-white/60">
+                  {lightboxPhoto.note || formatClockIst(lightboxPhoto.at)}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxPhoto(null)}
+                aria-label="Close"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="flex min-h-0 flex-1 items-center justify-center p-4">
+              <img
+                src={lightboxPhoto.src}
+                alt={lightboxPhoto.title}
+                className="max-h-full max-w-full rounded-2xl object-contain"
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </section>
+  );
+}
