@@ -1,11 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Camera, Download, Heart, Loader2, Lock, MessageCircle, Pause, Play, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { Camera, Download, Heart, Home, Image as ImageIcon, Loader2, Lock, MessageCircle, Pause, Play, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import PortraitCanvas from './components/PortraitCanvas.jsx';
 import AppLock from './components/AppLock.jsx';
 import { sanitizeImageUrl } from './utils/sanitizeUrl.js';
 
+const AlbumView = lazy(() => import('./components/AlbumView.jsx'));
 const ChatView = lazy(() => import('./components/ChatView.jsx'));
 const CoupleSpaceView = lazy(() => import('./components/CoupleSpaceView.jsx'));
 const CameraCaptureModal = lazy(() => import('./components/CameraCaptureModal.jsx'));
@@ -22,14 +23,16 @@ import {
 import { isCloudinaryConfigured, uploadToCloudinary } from './services/cloudinary.js';
 import {
   deleteFirestorePortrait,
-  fetchFirestorePortraits,
   fetchRemoteLockHash,
   isFirebaseConfigured,
   saveFirestorePortrait,
   subscribeCoupleState,
+  subscribeFirestorePortraits,
   subscribeMessages,
   subscribeSpecialDates,
-  updatePartnerLocation
+  toggleFirestorePortraitLike,
+  updatePartnerLocation,
+  updateSharedWallpaper
 } from './services/firestore.js';
 import { hasStoredPin, setLocalPinHash } from './utils/appLock.js';
 import { formatDistanceLabel, getUpcomingOccasions, haversineDistanceKm } from './utils/istTime.js';
@@ -54,13 +57,14 @@ const MODES = [
 ];
 
 const TABS = [
-  { id: 'portrait', label: 'Portrait', Icon: Sparkles },
+  { id: 'portrait', label: 'Home', Icon: Home },
   { id: 'chat', label: 'Chat', Icon: MessageCircle },
   { id: 'couple', label: 'Us', Icon: Heart }
 ];
 
 const ME_STORAGE_KEY = 'anvesha_active_partner_v1';
 const THEME_STORAGE_KEY = 'anvesha_theme_pref_v1';
+const HOME_MODE_STORAGE_KEY = 'anvesha_home_mode_v1';
 
 const getSystemPrefersDark = () => {
   if (typeof window === 'undefined' || !window.matchMedia) return true;
@@ -127,6 +131,16 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [portraitCamOpen, setPortraitCamOpen] = useState(false);
+  const pendingCamCaptionRef = useRef('');
+  const loadedImgsRef = useRef(new Map());
+  const builtInPortraitsRef = useRef([]);
+  const [homeMode, setHomeMode] = useState(() => {
+    try {
+      return localStorage.getItem(HOME_MODE_STORAGE_KEY) === 'living' ? 'living' : 'album';
+    } catch {
+      return 'album';
+    }
+  });
   const [currentIndex, setCurrentIndex] = useState(0);
   const [motionMode, setMotionMode] = useState('breathe');
   const [renderMode, setRenderMode] = useState('phrase');
@@ -140,6 +154,15 @@ export default function App() {
   const activeLines = resolvedTheme === 'romance'
     ? [...DARK_ROMANCE_LINES, ...ROMANTIC_LINES]
     : ROMANTIC_LINES;
+
+  const handleChangeHomeMode = (nextMode) => {
+    setHomeMode(nextMode);
+    try {
+      localStorage.setItem(HOME_MODE_STORAGE_KEY, nextMode);
+    } catch {
+      // Ignore
+    }
+  };
 
   const handleChangeTheme = (nextTheme) => {
     setThemePref(nextTheme);
@@ -295,28 +318,29 @@ export default function App() {
     syncScheduledReminders(occasions);
   }, [notifEnabled, specialDates]);
 
-  // Load built-in + Firestore + IndexedDB cached custom portraits
+  // Load built-in portraits once + subscribe live to Firestore & IndexedDB custom album photos
   useEffect(() => {
     let alive = true;
-    (async () => {
-      const builtIn = await Promise.all(
-        BUILT_IN_PORTRAITS.map(async (p) => {
-          const img = await loadImage(p.file);
-          return { ...p, src: p.file, img, isCustom: false };
-        })
-      );
+    let unsubPortraits = () => {};
 
-      const [remoteRaw, localRaw] = await Promise.all([
-        fetchFirestorePortraits().catch(() => []),
-        loadCachedPortraits().catch(() => [])
-      ]);
+    const syncMergedPortraits = async (remoteRaw) => {
+      if (!builtInPortraitsRef.current.length) {
+        builtInPortraitsRef.current = await Promise.all(
+          BUILT_IN_PORTRAITS.map(async (p) => {
+            const img = await loadImage(p.file);
+            return { ...p, src: p.file, img, isCustom: false, uploadedBy: 'featured' };
+          })
+        );
+      }
 
+      const localRaw = await loadCachedPortraits().catch(() => []);
       const mergedMap = new Map();
       for (const item of localRaw) {
         mergedMap.set(item.id, { ...item, sourceUrl: item.src });
       }
       for (const item of remoteRaw) {
-        mergedMap.set(item.id, { ...item, sourceUrl: item.imageUrl });
+        const prev = mergedMap.get(item.id) || {};
+        mergedMap.set(item.id, { ...prev, ...item, sourceUrl: item.imageUrl || prev.src });
       }
 
       const customEntries = Array.from(mergedMap.values()).sort(
@@ -325,11 +349,20 @@ export default function App() {
 
       const customPortraits = [];
       for (const item of customEntries) {
+        if (!item.sourceUrl) continue;
         try {
-          const img = await loadImage(item.sourceUrl);
+          let img = loadedImgsRef.current.get(item.sourceUrl);
+          if (!img) {
+            img = await loadImage(item.sourceUrl);
+            loadedImgsRef.current.set(item.sourceUrl, img);
+          }
           customPortraits.push({
             id: item.id,
             label: item.label || ROMANTIC_LINES[0],
+            caption: item.caption || '',
+            uploadedBy: item.uploadedBy || 'anuj',
+            liked: Boolean(item.liked),
+            createdAt: item.createdAt || 0,
             src: item.sourceUrl,
             cloudinaryPublicId: item.cloudinaryPublicId || null,
             img,
@@ -342,11 +375,20 @@ export default function App() {
       }
 
       if (!alive) return;
-      setPortraits([...builtIn, ...customPortraits]);
+      setPortraits([...builtInPortraitsRef.current, ...customPortraits]);
       setReady(true);
-    })();
+    };
+
+    syncMergedPortraits([]).then(() => {
+      if (!alive) return;
+      unsubPortraits = subscribeFirestorePortraits((remoteRaw) => {
+        syncMergedPortraits(remoteRaw);
+      });
+    });
+
     return () => {
       alive = false;
+      unsubPortraits?.();
     };
   }, []);
 
@@ -395,9 +437,11 @@ export default function App() {
     setCurrentIndex((prev) => (portraits.length ? (prev + 1) % portraits.length : 0));
   }, [portraits.length]);
 
-  // Laptop / desktop keyboard shortcuts on Portrait tab
+  // Laptop / desktop keyboard shortcuts on Living Portrait view
   useEffect(() => {
-    if (lockState.locked || activeTab !== 'portrait' || portraitCamOpen) return undefined;
+    if (lockState.locked || activeTab !== 'portrait' || homeMode !== 'living' || portraitCamOpen) {
+      return undefined;
+    }
     const onKeyDown = (e) => {
       if (/^(INPUT|TEXTAREA)$/.test(e.target?.tagName)) return;
       if (e.key === 'ArrowRight' && portraits.length > 1) {
@@ -411,7 +455,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lockState.locked, activeTab, portraitCamOpen, portraits.length]);
+  }, [lockState.locked, activeTab, homeMode, portraitCamOpen, portraits.length]);
 
   const activePortrait = portraits[currentIndex];
   const partnerKey = me === 'anuj' ? 'anvesha' : 'anuj';
@@ -481,21 +525,54 @@ export default function App() {
     link.click();
   };
 
-  const handleRemoveCustom = async () => {
-    if (!activePortrait?.isCustom) return;
+  const handleRemovePhoto = async (photo) => {
+    if (!photo?.isCustom) return;
     haptic(10);
     await Promise.all([
-      deletePortraitFromCache(activePortrait.id).catch(() => {}),
-      deleteFirestorePortrait(activePortrait.id).catch(() => {})
+      deletePortraitFromCache(photo.id).catch(() => {}),
+      deleteFirestorePortrait(photo.id).catch(() => {})
     ]);
     setPortraits((prev) => {
-      const next = prev.filter((p) => p.id !== activePortrait.id);
-      setCurrentIndex((idx) => Math.max(0, Math.min(idx, next.length - 1)));
+      const next = prev.filter((p) => p.id !== photo.id);
+      setCurrentIndex((idx) => Math.max(0, Math.min(idx, Math.max(0, next.length - 1))));
       return next;
     });
   };
 
-  const processPortraitFiles = async (files) => {
+  const handleRemoveCustom = () => handleRemovePhoto(activePortrait);
+
+  const handleTogglePhotoLike = async (photo) => {
+    if (!photo) return;
+    const nextLiked = !photo.liked;
+    setPortraits((prev) => prev.map((p) => (p.id === photo.id ? { ...p, liked: nextLiked } : p)));
+    if (photo.isCustom) {
+      savePortraitToCache({
+        id: photo.id,
+        label: photo.label,
+        caption: photo.caption || '',
+        uploadedBy: photo.uploadedBy || 'anuj',
+        liked: nextLiked,
+        src: photo.src,
+        cloudinaryPublicId: photo.cloudinaryPublicId || null,
+        createdAt: photo.createdAt || Date.now()
+      }).catch(() => {});
+      if (isFirebaseConfigured()) {
+        toggleFirestorePortraitLike(photo.id, nextLiked).catch(() => {});
+      }
+    }
+  };
+
+  const handlePlayPortrait = (photoId) => {
+    const idx = portraits.findIndex((p) => p.id === photoId);
+    if (idx >= 0) setCurrentIndex(idx);
+    handleChangeHomeMode('living');
+  };
+
+  const handleSetAlbumWallpaper = async (srcUrl) => {
+    await updateSharedWallpaper({ id: 'custom', customUrl: srcUrl, updatedBy: me });
+  };
+
+  const processPortraitFiles = async (files, caption = '') => {
     if (!files?.length) return;
     haptic(10);
     setUploading(true);
@@ -523,20 +600,34 @@ export default function App() {
             }
           }
 
-          await savePortraitToCache({ id, label, src: localDataUrl, cloudinaryPublicId, createdAt });
+          loadedImgsRef.current.set(finalUrl, finalImg);
+
+          const record = {
+            id,
+            label,
+            caption,
+            uploadedBy: me,
+            liked: false,
+            src: localDataUrl,
+            cloudinaryPublicId,
+            createdAt
+          };
+
+          await savePortraitToCache(record);
           if (isFirebaseConfigured()) {
             await saveFirestorePortrait({
-              id,
-              label,
-              imageUrl: finalUrl,
-              cloudinaryPublicId,
-              createdAt
+              ...record,
+              imageUrl: finalUrl
             }).catch((err) => console.warn('Firestore save failed:', err));
           }
 
           added.push({
             id,
             label,
+            caption,
+            uploadedBy: me,
+            liked: false,
+            createdAt,
             src: finalUrl,
             cloudinaryPublicId,
             img: finalImg,
@@ -550,9 +641,11 @@ export default function App() {
 
       if (added.length) {
         setPortraits((prev) => {
+          const existingIds = new Set(prev.map((p) => p.id));
+          const uniqueAdded = added.filter((p) => !existingIds.has(p.id));
           const firstNew = prev.length;
-          setCurrentIndex(firstNew);
-          return [...prev, ...added];
+          if (uniqueAdded.length) setCurrentIndex(firstNew);
+          return [...prev, ...uniqueAdded];
         });
       }
     } finally {
@@ -596,7 +689,7 @@ export default function App() {
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 transition-colors duration-500"
         style={{
-          background: activeTab === 'portrait'
+          background: activeTab === 'portrait' && homeMode === 'living'
             ? 'rgba(6, 2, 5, 0.28)'
             : resolvedTheme === 'light'
               ? 'rgba(255, 246, 249, 0.56)'
@@ -620,8 +713,35 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Tab 1: Living Portrait */}
-      {activeTab === 'portrait' && (
+      {/* Tab 1A: Home Shared Photo Album */}
+      {activeTab === 'portrait' && homeMode === 'album' && (
+        <Suspense fallback={null}>
+          <AlbumView
+            portraits={portraits}
+            me={me}
+            onSwitchMe={toggleMe}
+            homeMode={homeMode}
+            onChangeHomeMode={handleChangeHomeMode}
+            istStatus={istStatus}
+            liveDistanceText={liveDistanceText}
+            uploading={uploading}
+            onUploadFiles={processPortraitFiles}
+            onOpenCamera={(cap) => {
+              pendingCamCaptionRef.current = cap || '';
+              setPortraitCamOpen(true);
+            }}
+            onPlayPortrait={handlePlayPortrait}
+            onToggleLike={handleTogglePhotoLike}
+            onSetWallpaper={handleSetAlbumWallpaper}
+            onDeletePhoto={handleRemovePhoto}
+            onLock={triggerLock}
+            haptic={haptic}
+          />
+        </Suspense>
+      )}
+
+      {/* Tab 1B: Living Portrait */}
+      {activeTab === 'portrait' && homeMode === 'living' && (
         <>
           <PortraitCanvas
             ref={canvasApiRef}
@@ -629,7 +749,7 @@ export default function App() {
             currentIndex={currentIndex}
             motion={motionMode}
             renderMode={renderMode}
-            autoMorph={autoMorph && !lockState.locked}
+            autoMorph={autoMorph && !lockState.locked && !portraitCamOpen}
             onAutoAdvance={handleAutoAdvance}
           />
 
@@ -639,6 +759,21 @@ export default function App() {
           >
             <div className="grid w-full max-w-[460px] md:max-w-[600px] grid-cols-[1fr_auto_1fr] items-start gap-2.5">
               <div className="pointer-events-auto flex items-center gap-1.5 justify-self-start pt-0.5">
+                <motion.button
+                  whileTap={{ scale: 0.92 }}
+                  type="button"
+                  onClick={() => {
+                    haptic(6);
+                    handleChangeHomeMode('album');
+                  }}
+                  title="Back to Our Album"
+                  aria-label="Open shared album"
+                  className="inline-flex h-[34px] items-center gap-1 rounded-full border border-white/20 bg-white/12 px-2.5 text-[11px] font-semibold text-white/95"
+                >
+                  <ImageIcon className="h-3.5 w-3.5 text-[#eab6aa]" />
+                  <span>Album</span>
+                </motion.button>
+
                 <motion.button
                   whileTap={{ scale: 0.9 }}
                   type="button"
@@ -1022,14 +1157,20 @@ export default function App() {
         </div>
       </nav>
 
-      {/* Portrait In-App Camera Modal */}
+      {/* Portrait & Album In-App Camera Modal */}
       {portraitCamOpen && (
         <Suspense fallback={null}>
           <CameraCaptureModal
             open={portraitCamOpen}
-            title="Click Living Portrait"
-            onClose={() => setPortraitCamOpen(false)}
-            onCapture={(file) => processPortraitFiles([file])}
+            title="Click Photo for Our Album"
+            onClose={() => {
+              setPortraitCamOpen(false);
+            }}
+            onCapture={(file) => {
+              const cap = pendingCamCaptionRef.current;
+              pendingCamCaptionRef.current = '';
+              return processPortraitFiles([file], cap);
+            }}
             haptic={haptic}
           />
         </Suspense>

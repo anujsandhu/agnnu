@@ -94,7 +94,7 @@ function subscribeLocal(key, fallback, cb) {
   };
 }
 
-// ---------- Portraits ----------
+// ---------- Portraits & Shared Album ----------
 export async function fetchFirestorePortraits() {
   const db = getDb();
   if (!db) return [];
@@ -103,16 +103,40 @@ export async function fetchFirestorePortraits() {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
+export function subscribeFirestorePortraits(cb) {
+  const db = getDb();
+  if (!db) {
+    cb([]);
+    return () => {};
+  }
+  const q = query(collection(db, PORTRAITS_COL), orderBy('createdAt', 'asc'));
+  return onSnapshot(
+    q,
+    (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+    () => cb([])
+  );
+}
+
 export async function saveFirestorePortrait(record) {
   const db = getDb();
   if (!db) return false;
   await setDoc(doc(db, PORTRAITS_COL, record.id), {
     label: record.label,
+    caption: record.caption || '',
+    uploadedBy: record.uploadedBy || 'anuj',
+    liked: Boolean(record.liked),
     imageUrl: record.imageUrl,
     cloudinaryPublicId: record.cloudinaryPublicId || null,
     createdAt: record.createdAt || Date.now(),
     focal: record.focal || { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.72 }
   });
+  return true;
+}
+
+export async function toggleFirestorePortraitLike(id, nextLiked) {
+  const db = getDb();
+  if (!db) return false;
+  await updateDoc(doc(db, PORTRAITS_COL, id), { liked: nextLiked });
   return true;
 }
 
