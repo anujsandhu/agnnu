@@ -27,7 +27,7 @@ const CameraCaptureModal = lazy(() => import('./components/CameraCaptureModal.js
 const IdentityPickerModal = lazy(() => import('./components/IdentityPickerModal.jsx'));
 const PermissionGateModal = lazy(() => import('./components/PermissionGateModal.jsx'));
 import { BUILT_IN_PORTRAITS, ROMANTIC_LINES } from './data/portraits.js';
-import { BUILT_IN_WALLPAPERS, DARK_ROMANCE_LINES } from './data/themesAndWallpapers.js';
+import { BUILT_IN_WALLPAPERS, DARK_ROMANCE_LINES, DEFAULT_WALLPAPER } from './data/themesAndWallpapers.js';
 import { getIstStatus } from './utils/istTime.js';
 import {
   compressImageForCache,
@@ -89,6 +89,8 @@ const TABS = [
 const ME_STORAGE_KEY = 'anvesha_active_partner_v1';
 const DEVICE_ID_STORAGE_KEY = 'anvesha_device_id_v1';
 const THEME_STORAGE_KEY = 'anvesha_theme_pref_v1';
+const WALLPAPER_STORAGE_KEY = 'anvesha_device_wallpaper_v1';
+const BG_STYLE_STORAGE_KEY = 'anvesha_device_bg_style_v1';
 const HOME_MODE_STORAGE_KEY = 'anvesha_home_mode_v1';
 
 const getOrCreateDeviceId = () => {
@@ -176,6 +178,21 @@ export default function App() {
       return 'system';
     }
   });
+  const [deviceWallpaper, setDeviceWallpaper] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(WALLPAPER_STORAGE_KEY) || 'null');
+      return saved?.id ? saved : DEFAULT_WALLPAPER;
+    } catch {
+      return DEFAULT_WALLPAPER;
+    }
+  });
+  const [bgStyle, setBgStyle] = useState(() => {
+    try {
+      return localStorage.getItem(BG_STYLE_STORAGE_KEY) === 'soft' ? 'soft' : 'crisp';
+    } catch {
+      return 'crisp';
+    }
+  });
   const [systemDark, setSystemDark] = useState(getSystemPrefersDark);
   const [specialDates, setSpecialDates] = useState([]);
   const [sharingLocation, setSharingLocation] = useState(false);
@@ -232,6 +249,24 @@ export default function App() {
     setThemePref(nextTheme);
     try {
       localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleChangeWallpaper = useCallback((nextWallpaper) => {
+    setDeviceWallpaper(nextWallpaper);
+    try {
+      localStorage.setItem(WALLPAPER_STORAGE_KEY, JSON.stringify(nextWallpaper));
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  const handleChangeBgStyle = (nextStyle) => {
+    setBgStyle(nextStyle);
+    try {
+      localStorage.setItem(BG_STYLE_STORAGE_KEY, nextStyle);
     } catch {
       // Ignore
     }
@@ -726,7 +761,7 @@ export default function App() {
   };
 
   const handleSetAlbumWallpaper = async (srcUrl) => {
-    await updateSharedWallpaper({ id: 'custom', customUrl: srcUrl, updatedBy: me });
+    handleChangeWallpaper({ id: 'custom', customUrl: srcUrl });
   };
 
   const processPortraitFiles = async (files, caption = '') => {
@@ -816,9 +851,10 @@ export default function App() {
     await processPortraitFiles(files);
   };
 
-  const wallpaperState = coupleState?.wallpaper || { id: BUILT_IN_WALLPAPERS[0].id, customUrl: null };
+  const wallpaperState = deviceWallpaper || DEFAULT_WALLPAPER;
   const activeWallpaperPreset = BUILT_IN_WALLPAPERS.find((w) => w.id === wallpaperState.id) || BUILT_IN_WALLPAPERS[0];
   const safeCustomWallpaperUrl = sanitizeImageUrl(wallpaperState.customUrl);
+  const bgImageUrl = safeCustomWallpaperUrl || sanitizeImageUrl(activeWallpaperPreset.imageUrl);
 
   const allPermissionsGranted =
     permStatus.camera === 'granted' &&
@@ -838,14 +874,14 @@ export default function App() {
       }`}
       style={{ backgroundColor: resolvedTheme === 'light' ? '#fff7f9' : '#080306' }}
     >
-      {/* Shared Whole-App Love & Dark Romance Wallpaper Layer */}
+      {/* Per-Device Whole-App High-Quality Photo & Theme Wallpaper Layer */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 transition-all duration-700"
         style={
-          safeCustomWallpaperUrl
+          bgImageUrl
             ? {
-                backgroundImage: `url(${safeCustomWallpaperUrl})`,
+                backgroundImage: `url(${bgImageUrl})`,
                 backgroundSize: 'cover',
                 backgroundPosition: 'center'
               }
@@ -854,15 +890,19 @@ export default function App() {
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 transition-colors duration-500"
+        className={`pointer-events-none fixed inset-0 z-0 transition-all duration-500 ${
+          bgStyle === 'soft' && !(activeTab === 'portrait' && homeMode === 'living')
+            ? 'backdrop-blur-md'
+            : ''
+        }`}
         style={{
           background: activeTab === 'portrait' && homeMode === 'living'
-            ? 'rgba(6, 2, 5, 0.28)'
+            ? 'rgba(6, 2, 5, 0.42)'
             : resolvedTheme === 'light'
-              ? 'rgba(255, 246, 249, 0.56)'
+              ? 'rgba(255, 245, 248, 0.62)'
               : resolvedTheme === 'romance'
-                ? 'rgba(18, 4, 10, 0.36)'
-                : 'rgba(6, 6, 10, 0.42)'
+                ? 'rgba(20, 4, 11, 0.56)'
+                : 'rgba(7, 7, 11, 0.58)'
         }}
       />
       {/* Live Touch Ping Toast */}
@@ -1276,6 +1316,7 @@ export default function App() {
             me={me}
             onSwitchMe={openIdentityPicker}
             coupleState={coupleState}
+            portraits={portraits}
             specialDates={specialDates}
             istStatus={istStatus}
             sharingLocation={sharingLocation}
@@ -1285,6 +1326,10 @@ export default function App() {
             onToggleNotif={handleToggleNotif}
             themePref={themePref}
             onChangeTheme={handleChangeTheme}
+            deviceWallpaper={deviceWallpaper}
+            onChangeWallpaper={handleChangeWallpaper}
+            bgStyle={bgStyle}
+            onChangeBgStyle={handleChangeBgStyle}
             resolvedTheme={resolvedTheme}
             onLock={triggerLock}
             haptic={haptic}

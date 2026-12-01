@@ -7,8 +7,53 @@ export const THEME_OPTIONS = [
 
 export const BUILT_IN_WALLPAPERS = [
   {
+    id: 'photo-golden-hour',
+    name: 'Golden Hour',
+    category: 'Photo',
+    isDark: true,
+    imageUrl: '/6BC0A6C9-0A2F-4EED-B668-CC75C9598CC9_1_105_c.jpeg',
+    background: '#0d0407',
+    preview: 'url(/6BC0A6C9-0A2F-4EED-B668-CC75C9598CC9_1_105_c.jpeg) center/cover no-repeat'
+  },
+  {
+    id: 'photo-starlight',
+    name: 'Starlight',
+    category: 'Photo',
+    isDark: true,
+    imageUrl: '/F6CD9F51-7338-4FD8-9527-DC07C913098D_1_105_c.jpeg',
+    background: '#0d0407',
+    preview: 'url(/F6CD9F51-7338-4FD8-9527-DC07C913098D_1_105_c.jpeg) center/cover no-repeat'
+  },
+  {
+    id: 'photo-braids',
+    name: 'Warmth',
+    category: 'Photo',
+    isDark: true,
+    imageUrl: '/4316140A-7135-4D72-A9FE-65826D973A9C_1_105_c.jpeg',
+    background: '#0d0407',
+    preview: 'url(/4316140A-7135-4D72-A9FE-65826D973A9C_1_105_c.jpeg) center/cover no-repeat'
+  },
+  {
+    id: 'photo-glow',
+    name: 'Warm Glow',
+    category: 'Photo',
+    isDark: true,
+    imageUrl: '/E3C859BE-38D0-4CAA-8F1E-9C3F960698A3_1_105_c.jpeg',
+    background: '#0d0407',
+    preview: 'url(/E3C859BE-38D0-4CAA-8F1E-9C3F960698A3_1_105_c.jpeg) center/cover no-repeat'
+  },
+  {
+    id: 'photo-daydream',
+    name: 'Daydream',
+    category: 'Photo',
+    isDark: true,
+    imageUrl: '/9FA1FFF1-75A8-406F-BD5C-2A57695A122A_1_105_c.jpeg',
+    background: '#0d0407',
+    preview: 'url(/9FA1FFF1-75A8-406F-BD5C-2A57695A122A_1_105_c.jpeg) 66% 42%/cover no-repeat'
+  },
+  {
     id: 'velvet-crimson',
-    name: 'Velvet Crimson',
+    name: 'Velvet',
     category: 'Dark Romance',
     isDark: true,
     background:
@@ -17,7 +62,7 @@ export const BUILT_IN_WALLPAPERS = [
   },
   {
     id: 'midnight-rose',
-    name: 'Midnight Rose',
+    name: 'Midnight',
     category: 'Dark Romance',
     isDark: true,
     background:
@@ -25,42 +70,20 @@ export const BUILT_IN_WALLPAPERS = [
     preview: 'linear-gradient(135deg, #9f2042, #070204)'
   },
   {
-    id: 'obsidian-silk',
-    name: 'Obsidian Silk',
-    category: 'Dark',
-    isDark: true,
-    background:
-      'radial-gradient(circle at 50% 35%, rgba(234, 182, 170, 0.14) 0%, transparent 56%), linear-gradient(180deg, #09090d 0%, #000000 100%)',
-    preview: 'linear-gradient(135deg, #2b2224, #050507)'
-  },
-  {
-    id: 'starry-vow',
-    name: 'Starry Vow',
-    category: 'Love',
-    isDark: true,
-    background:
-      'radial-gradient(circle at 75% 22%, rgba(114, 72, 168, 0.36) 0%, transparent 50%), radial-gradient(circle at 25% 75%, rgba(186, 62, 108, 0.28) 0%, transparent 54%), linear-gradient(165deg, #090614 0%, #030207 100%)',
-    preview: 'linear-gradient(135deg, #4b2d7a, #090614)'
-  },
-  {
     id: 'soft-blush',
-    name: 'Soft Blush',
+    name: 'Blush',
     category: 'Love',
     isDark: false,
     background:
       'radial-gradient(circle at 20% 20%, rgba(247, 198, 208, 0.85) 0%, transparent 55%), radial-gradient(circle at 82% 78%, rgba(255, 224, 214, 0.9) 0%, transparent 55%), linear-gradient(160deg, #fff5f6 0%, #fce8ec 100%)',
     preview: 'linear-gradient(135deg, #f7c6d0, #fff5f6)'
-  },
-  {
-    id: 'candlelight-wine',
-    name: 'Candlelight',
-    category: 'Dark Romance',
-    isDark: true,
-    background:
-      'radial-gradient(circle at 50% 42%, rgba(212, 92, 64, 0.32) 0%, transparent 48%), radial-gradient(circle at 50% 90%, rgba(128, 18, 38, 0.45) 0%, transparent 55%), linear-gradient(180deg, #140507 0%, #060102 100%)',
-    preview: 'linear-gradient(135deg, #a83c2b, #140507)'
   }
 ];
+
+export const DEFAULT_WALLPAPER = {
+  id: BUILT_IN_WALLPAPERS[0].id,
+  customUrl: null
+};
 
 export const DARK_ROMANCE_LINES = [
   'You are my favorite obsession 🥀',

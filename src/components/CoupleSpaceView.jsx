@@ -34,8 +34,7 @@ import {
   subscribeBucketList,
   subscribeLoveNotes,
   toggleBucketItem,
-  updatePartnerMood,
-  updateSharedWallpaper
+  updatePartnerMood
 } from '../services/firestore.js';
 import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
 import { compressImageForCache } from '../utils/imageCache.js';
@@ -84,6 +83,7 @@ export default function CoupleSpaceView({
   me,
   onSwitchMe,
   coupleState,
+  portraits = [],
   specialDates,
   istStatus,
   sharingLocation,
@@ -93,6 +93,10 @@ export default function CoupleSpaceView({
   onToggleNotif,
   themePref,
   onChangeTheme,
+  deviceWallpaper,
+  onChangeWallpaper,
+  bgStyle,
+  onChangeBgStyle,
   resolvedTheme,
   onLock,
   haptic
@@ -125,8 +129,9 @@ export default function CoupleSpaceView({
   const myMood = coupleState?.moods?.[me] || 'Happy 😊';
   const partnerMood = coupleState?.moods?.[partnerKey] || 'Happy 😊';
   const lastPing = coupleState?.lastPing;
-  const activeWallpaper = coupleState?.wallpaper || { id: BUILT_IN_WALLPAPERS[0].id, customUrl: null };
+  const activeWallpaper = deviceWallpaper || { id: BUILT_IN_WALLPAPERS[0].id, customUrl: null };
   const safeCustomWallpaperUrl = sanitizeImageUrl(activeWallpaper.customUrl);
+  const customAlbumPhotos = useMemo(() => portraits.filter((p) => p.isCustom).slice(0, 6), [portraits]);
   const secretWhisper = coupleState?.secretWhisper || null;
 
   const myLoc = coupleState?.locations?.[me];
@@ -171,9 +176,9 @@ export default function CoupleSpaceView({
     flashSent('Alert sent');
   };
 
-  const handleSelectWallpaper = async (presetId) => {
+  const handleSelectWallpaper = (presetId) => {
     haptic?.(8);
-    await updateSharedWallpaper({ id: presetId, customUrl: null, updatedBy: me });
+    onChangeWallpaper?.({ id: presetId, customUrl: null });
     const chosen = BUILT_IN_WALLPAPERS.find((w) => w.id === presetId);
     flashSent(chosen ? chosen.name : 'Updated');
   };
@@ -184,18 +189,18 @@ export default function CoupleSpaceView({
     haptic?.(10);
     setUploadingWallpaper(true);
     try {
-      const { src: localDataUrl } = await compressImageForCache(file);
+      const { src: localDataUrl } = await compressImageForCache(file, { maxDim: 2048, quality: 0.92 });
       let finalUrl = localDataUrl;
       if (isCloudinaryConfigured()) {
         try {
           const uploaded = await uploadToCloudinary(localDataUrl);
           finalUrl = uploaded.secureUrl;
         } catch (err) {
-          console.warn('Wallpaper upload failed, using compressed image:', err);
+          console.warn('Wallpaper upload failed, using local HD image:', err);
         }
       }
-      await updateSharedWallpaper({ id: 'custom', customUrl: finalUrl, updatedBy: me });
-      flashSent('Wallpaper updated');
+      onChangeWallpaper?.({ id: 'custom', customUrl: finalUrl });
+      flashSent('Updated on device');
     } finally {
       setUploadingWallpaper(false);
     }
@@ -398,11 +403,11 @@ export default function CoupleSpaceView({
             </div>
           </div>
 
-          {/* Appearance: Theme + Whole-App Shared Wallpaper */}
+          {/* Per-Device Appearance: Theme, Crisp/Soft Blur & High-Quality Photo Wallpapers */}
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 backdrop-blur-xl">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h2 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
-                Appearance
+                Device appearance
               </h2>
               {sentBadge && (
                 <span className="text-[11px] font-medium text-[var(--accent)]">
@@ -438,9 +443,33 @@ export default function CoupleSpaceView({
               })}
             </div>
 
-            <p className="m-0 mt-2.5 text-[11px] text-[var(--text-muted)]">
-              Shared backdrop behind Home, Chat, and Us
-            </p>
+            <div className="mt-2.5 flex items-center justify-between gap-2">
+              <p className="m-0 text-[11px] text-[var(--text-muted)]">
+                Saved for {me === 'anuj' ? 'Anuj' : 'Anvesha'}&apos;s device only
+              </p>
+              <div className="grid grid-cols-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--input-bg)] p-0.5 text-[10.5px]">
+                {[
+                  { id: 'crisp', label: 'Crisp' },
+                  { id: 'soft', label: 'Soft blur' }
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      haptic?.(5);
+                      onChangeBgStyle?.(opt.id);
+                    }}
+                    className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                      bgStyle === opt.id
+                        ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                        : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div className="mt-2.5 grid grid-cols-4 gap-2">
               {BUILT_IN_WALLPAPERS.map((wp) => {
@@ -457,6 +486,9 @@ export default function CoupleSpaceView({
                     }`}
                     style={{ background: wp.preview }}
                   >
+                    {wp.imageUrl && (
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/65 to-transparent" />
+                    )}
                     {isSelected && (
                       <CheckCircle
                         className="absolute top-1.5 right-1.5 h-3.5 w-3.5 text-white drop-shadow"
@@ -464,12 +496,42 @@ export default function CoupleSpaceView({
                       />
                     )}
                     <span
-                      className={`truncate text-[9.5px] font-semibold leading-tight ${
-                        wp.isDark ? 'text-white/92 drop-shadow-sm' : 'text-[#2b141b]/85'
+                      className={`relative truncate text-[9.5px] font-semibold leading-tight ${
+                        wp.isDark || wp.imageUrl ? 'text-white/95 drop-shadow-sm' : 'text-[#2b141b]/85'
                       }`}
                     >
                       {wp.name.split(' ')[0]}
                     </span>
+                  </button>
+                );
+              })}
+
+              {customAlbumPhotos.map((photo) => {
+                const safeSrc = sanitizeImageUrl(photo.src);
+                if (!safeSrc) return null;
+                const isSelected = safeCustomWallpaperUrl === safeSrc;
+                return (
+                  <button
+                    key={photo.id}
+                    type="button"
+                    onClick={() => {
+                      haptic?.(6);
+                      onChangeWallpaper?.({ id: 'custom', customUrl: safeSrc });
+                      flashSent('Updated on device');
+                    }}
+                    className={`relative flex aspect-[4/3] overflow-hidden rounded-xl transition-transform active:scale-95 ${
+                      isSelected
+                        ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-transparent'
+                        : 'border border-[var(--border-subtle)]'
+                    }`}
+                  >
+                    <img src={safeSrc} alt={photo.caption || photo.label} className="h-full w-full object-cover" />
+                    {isSelected && (
+                      <CheckCircle
+                        className="absolute top-1.5 right-1.5 h-3.5 w-3.5 text-white drop-shadow"
+                        weight="fill"
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -489,10 +551,12 @@ export default function CoupleSpaceView({
 
               <label
                 className={`relative flex aspect-[4/3] cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--input-bg)] p-1 text-center text-[var(--text-primary)] ${
-                  safeCustomWallpaperUrl ? 'ring-2 ring-[var(--accent)]' : ''
+                  safeCustomWallpaperUrl && !customAlbumPhotos.some((p) => sanitizeImageUrl(p.src) === safeCustomWallpaperUrl)
+                    ? 'ring-2 ring-[var(--accent)]'
+                    : ''
                 }`}
                 style={
-                  safeCustomWallpaperUrl
+                  safeCustomWallpaperUrl && !customAlbumPhotos.some((p) => sanitizeImageUrl(p.src) === safeCustomWallpaperUrl)
                     ? {
                         backgroundImage: `linear-gradient(rgba(0,0,0,0.35), rgba(0,0,0,0.55)), url(${safeCustomWallpaperUrl})`,
                         backgroundSize: 'cover',
@@ -510,7 +574,7 @@ export default function CoupleSpaceView({
                   />
                 )}
                 <span className={`text-[9.5px] font-medium ${safeCustomWallpaperUrl ? 'text-white' : ''}`}>
-                  {uploadingWallpaper ? 'Saving…' : safeCustomWallpaperUrl ? 'Custom' : 'Gallery'}
+                  {uploadingWallpaper ? 'Saving…' : 'Gallery'}
                 </span>
                 <input
                   type="file"

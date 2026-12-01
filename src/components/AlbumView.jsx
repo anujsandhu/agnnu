@@ -493,7 +493,7 @@ export default function AlbumView({
                 type="button"
                 onClick={async () => {
                   await onSetWallpaper(activePhoto.src);
-                  showToast('Applied as Shared App Wallpaper');
+                  showToast('Wallpaper updated on this device');
                 }}
                 className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 text-[12px] font-semibold"
               >

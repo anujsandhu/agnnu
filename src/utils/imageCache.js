@@ -23,14 +23,13 @@ function readFileAsDataUrl(file) {
   });
 }
 
-export async function compressImageForCache(file) {
+export async function compressImageForCache(file, { maxDim = 1600, quality = 0.9 } = {}) {
   const rawUrl = await readFileAsDataUrl(file);
   const img = await loadImage(rawUrl);
   const iw = img.naturalWidth || img.width;
   const ih = img.naturalHeight || img.height;
-  const maxDim = 1280;
   const scale = Math.min(1, maxDim / Math.max(iw, ih));
-  if (scale >= 1 && rawUrl.length < 400_000) {
+  if (scale >= 1 && rawUrl.length < 700_000) {
     return { src: rawUrl, img };
   }
   const cw = Math.max(1, Math.round(iw * scale));
@@ -42,7 +41,7 @@ export async function compressImageForCache(file) {
   octx.imageSmoothingEnabled = true;
   octx.imageSmoothingQuality = 'high';
   octx.drawImage(img, 0, 0, cw, ch);
-  const compressedUrl = off.toDataURL('image/jpeg', 0.86);
+  const compressedUrl = off.toDataURL('image/jpeg', quality);
   const compressedImg = await loadImage(compressedUrl);
   return { src: compressedUrl, img: compressedImg };
 }
