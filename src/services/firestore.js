@@ -6,9 +6,12 @@ import {
   getDoc,
   getDocs,
   getFirestore,
+  initializeFirestore,
   limit,
   onSnapshot,
   orderBy,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   query,
   setDoc,
   updateDoc
@@ -33,6 +36,16 @@ function getDb() {
   if (!isFirebaseConfigured()) return null;
   if (cachedDb) return cachedDb;
   const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+  if (typeof window !== 'undefined' && typeof indexedDB !== 'undefined') {
+    try {
+      cachedDb = initializeFirestore(app, {
+        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+      });
+      return cachedDb;
+    } catch {
+      // Fallback if already initialized or persistence blocked
+    }
+  }
   cachedDb = getFirestore(app);
   return cachedDb;
 }
@@ -44,6 +57,7 @@ const NOTES_COL = 'loveNotes';
 const OCCASIONS_COL = 'specialDates';
 const LOCK_DOC_PATH = ['appSettings', 'lock'];
 const COUPLE_DOC_PATH = ['appSettings', 'coupleLive'];
+const COUPLE_SIGNAL_DOC_PATH = ['appSettings', 'coupleSignals'];
 
 // Local persistence + cross-tab BroadcastChannel fallback when Firebase isn't configured yet
 const LOCAL_KEYS = {
@@ -266,14 +280,28 @@ const DEFAULT_COUPLE_STATE = {
   activeAlarm: null
 };
 
-function mergeCoupleState(data) {
-  const safe = data || {};
+function mergeCoupleState(liveData, signalData) {
+  const safeLive = liveData || {};
+  const safeSig = signalData || {};
   return {
     ...DEFAULT_COUPLE_STATE,
-    ...safe,
+    ...safeLive,
+    moods: { ...DEFAULT_COUPLE_STATE.moods, ...(safeLive.moods || {}), ...(safeSig.moods || {}) },
+    locations: {
+      ...DEFAULT_COUPLE_STATE.locations,
+      ...(safeLive.locations || {}),
+      ...(safeSig.locations || {})
+    },
+    presence: {
+      ...DEFAULT_COUPLE_STATE.presence,
+      ...(safeLive.presence || {}),
+      ...(safeSig.presence || {})
+    },
+    lastPing: safeSig.lastPing !== undefined ? safeSig.lastPing : safeLive.lastPing ?? null,
+    activeAlarm: safeSig.activeAlarm !== undefined ? safeSig.activeAlarm : safeLive.activeAlarm ?? null,
     profiles: {
-      anuj: { ...DEFAULT_COUPLE_STATE.profiles.anuj, ...(safe.profiles?.anuj || {}) },
-      anvesha: { ...DEFAULT_COUPLE_STATE.profiles.anvesha, ...(safe.profiles?.anvesha || {}) }
+      anuj: { ...DEFAULT_COUPLE_STATE.profiles.anuj, ...(safeLive.profiles?.anuj || {}) },
+      anvesha: { ...DEFAULT_COUPLE_STATE.profiles.anvesha, ...(safeLive.profiles?.anvesha || {}) }
     }
   };
 }
@@ -295,13 +323,48 @@ export function subscribeCoupleState(cb) {
     return subscribeLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE, (data) => cb(mergeCoupleState(data)));
   }
 
-  return onSnapshot(
+  let latestLive = null;
+  let latestSignals = null;
+  let gotLive = false;
+  let gotSignals = false;
+
+  const emit = () => {
+    if (!gotLive || !gotSignals) return;
+    cb(mergeCoupleState(latestLive, latestSignals));
+  };
+
+  const unsubLive = onSnapshot(
     doc(db, ...COUPLE_DOC_PATH),
     (snap) => {
-      cb(snap.exists() ? mergeCoupleState(snap.data()) : DEFAULT_COUPLE_STATE);
+      latestLive = snap.exists() ? snap.data() : {};
+      gotLive = true;
+      emit();
     },
-    () => cb(mergeCoupleState(readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE)))
+    () => {
+      latestLive = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+      gotLive = true;
+      emit();
+    }
   );
+
+  // Tiny <1 KB doc for real-time pings, alarms, moods, GPS & presence
+  const unsubSignals = onSnapshot(
+    doc(db, ...COUPLE_SIGNAL_DOC_PATH),
+    (snap) => {
+      latestSignals = snap.exists() ? snap.data() : {};
+      gotSignals = true;
+      emit();
+    },
+    () => {
+      gotSignals = true;
+      emit();
+    }
+  );
+
+  return () => {
+    unsubLive?.();
+    unsubSignals?.();
+  };
 }
 
 export async function updatePartnerMood(who, mood) {
@@ -314,7 +377,7 @@ export async function updatePartnerMood(who, mood) {
     });
     return;
   }
-  await setDoc(doc(db, ...COUPLE_DOC_PATH), { moods: { [who]: mood } }, { merge: true });
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), { moods: { [who]: mood } }, { merge: true });
 }
 
 export async function updatePartnerLocation(who, locationPayload) {
@@ -327,7 +390,7 @@ export async function updatePartnerLocation(who, locationPayload) {
     });
     return;
   }
-  await setDoc(doc(db, ...COUPLE_DOC_PATH), { locations: { [who]: locationPayload } }, { merge: true });
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), { locations: { [who]: locationPayload } }, { merge: true });
 }
 
 export async function updatePartnerPresence(who, presencePayload) {
@@ -340,7 +403,7 @@ export async function updatePartnerPresence(who, presencePayload) {
     });
     return;
   }
-  await setDoc(doc(db, ...COUPLE_DOC_PATH), { presence: { [who]: presencePayload } }, { merge: true });
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), { presence: { [who]: presencePayload } }, { merge: true });
 }
 
 export async function updatePartnerProfile(who, patch) {
@@ -389,7 +452,7 @@ export async function saveDailyAnswer(dayKey, who, answer) {
 
 export async function sendCouplePing(from, kind) {
   const ping = {
-    id: `ping-${Date.now()}`,
+    id: `ping-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     from,
     kind,
     at: Date.now()
@@ -400,7 +463,7 @@ export async function sendCouplePing(from, kind) {
     writeLocal(LOCAL_KEYS.couple, { ...cur, lastPing: ping });
     return ping;
   }
-  await setDoc(doc(db, ...COUPLE_DOC_PATH), { lastPing: ping }, { merge: true });
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), { lastPing: ping }, { merge: true });
   return ping;
 }
 
@@ -419,7 +482,7 @@ export async function sendCoupleAlarm({ from, fromName, message, mode = 'both' }
     writeLocal(LOCAL_KEYS.couple, { ...cur, activeAlarm: alarm });
     return alarm;
   }
-  await setDoc(doc(db, ...COUPLE_DOC_PATH), { activeAlarm: alarm }, { merge: true });
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), { activeAlarm: alarm }, { merge: true });
   return alarm;
 }
 
@@ -430,7 +493,7 @@ export async function clearCoupleAlarm() {
     writeLocal(LOCAL_KEYS.couple, { ...cur, activeAlarm: null });
     return;
   }
-  await setDoc(doc(db, ...COUPLE_DOC_PATH), { activeAlarm: null }, { merge: true });
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), { activeAlarm: null }, { merge: true });
 }
 
 export async function updateSharedWallpaper(wallpaper) {

@@ -203,6 +203,7 @@ export default function CoupleSpaceView({
 
   const handleSendPing = async (ping) => {
     haptic?.(12);
+    flashSent(`Sent ${ping.emoji}`);
     confetti({
       particleCount: 28,
       spread: 55,
@@ -212,13 +213,12 @@ export default function CoupleSpaceView({
         : ['#eab6aa', '#ffffff', '#f48fb1']
     });
     await sendCouplePing(me, `${ping.label} ${ping.emoji}`);
-    flashSent(`Sent ${ping.emoji}`);
   };
 
   const handleQuickMessage = async (label, text) => {
     haptic?.(10);
-    await sendCouplePing(me, text || label);
     flashSent('Alert sent');
+    await sendCouplePing(me, text || label);
   };
 
   const handleSelectWallpaper = (presetId) => {
@@ -388,14 +388,14 @@ export default function CoupleSpaceView({
     primeAlarmAudio();
     haptic?.(16);
     if (!messageText) setAlarmDraft('');
+    setAlarmStatus(`Alarm sent (${alarmMode === 'both' ? 'Vibrate + Ring' : alarmMode === 'vibrate' ? 'Vibrate' : 'Ring'})`);
+    setTimeout(() => setAlarmStatus(''), 2500);
     await sendCoupleAlarm({
       from: me,
       fromName: myDisplayName,
       message: clean,
       mode: alarmMode
     });
-    setAlarmStatus(`Alarm sent (${alarmMode === 'both' ? 'Vibrate + Ring' : alarmMode === 'vibrate' ? 'Vibrate' : 'Ring'})`);
-    setTimeout(() => setAlarmStatus(''), 2500);
   };
 
   const handleTestAlarm = () => {

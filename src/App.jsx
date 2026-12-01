@@ -216,6 +216,9 @@ export default function App() {
   const lastAlarmIdRef = useRef(null);
   const stopAlarmRef = useRef(null);
   const lastCheckinAtRef = useRef(0);
+  const activeTabRef = useRef('portrait');
+  const meRef = useRef('anuj');
+  const lastLocSentRef = useRef({ lat: 0, lng: 0, at: 0 });
 
   const [autoLockMins, setAutoLockMins] = useState(getSavedAutoLockMins);
   const [lockState, setLockState] = useState(() => ({
@@ -231,6 +234,8 @@ export default function App() {
       return 'anuj';
     }
   });
+  activeTabRef.current = activeTab;
+  meRef.current = me;
   const [identityChosen, setIdentityChosen] = useState(() => {
     try {
       const saved = localStorage.getItem(ME_STORAGE_KEY);
@@ -436,16 +441,21 @@ export default function App() {
       if (document.visibilityState === 'visible') {
         sendHeartbeat(true);
       }
-    }, 30000);
+    }, 15000);
 
     const onVis = () => {
       sendHeartbeat(document.visibilityState === 'visible');
     };
+    const onOnline = () => {
+      if (document.visibilityState === 'visible') sendHeartbeat(true);
+    };
     document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('online', onOnline);
 
     return () => {
       clearInterval(id);
       document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('online', onOnline);
     };
   }, [lockState.locked, identityChosen, me, deviceId]);
 
@@ -498,10 +508,11 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisChange);
   }, [autoLockMins]);
 
-  // Subscribe to live couple state, special dates, and chat messages (+ push notifications)
+  // Keep persistent Firestore live listeners mounted once to eliminate tab-switch latency
   useEffect(() => {
     const unsubCouple = subscribeCoupleState((next) => {
       setCoupleState(next);
+      const currentMe = meRef.current;
       const lp = next?.lastPing;
       if (lp && lp.id !== lastPingIdRef.current) {
         const firstLoad = lastPingIdRef.current === null;
@@ -509,8 +520,8 @@ export default function App() {
         if (!firstLoad && Date.now() - lp.at < 30000) {
           setPingToast(lp);
           haptic(15);
-          if (lp.from !== me) {
-            const senderName = lp.from === 'anuj' ? 'Anuj' : 'Anvesha';
+          if (lp.from !== currentMe) {
+            const senderName = next?.profiles?.[lp.from]?.displayName || (lp.from === 'anuj' ? 'Anuj' : 'Anvesha');
             showInstantNotification(`${senderName} sent love`, lp.kind);
           }
           setTimeout(() => setPingToast(null), 4000);
@@ -527,7 +538,7 @@ export default function App() {
       } else if (alarm.id !== lastAlarmIdRef.current) {
         const firstAlarmLoad = lastAlarmIdRef.current === null;
         lastAlarmIdRef.current = alarm.id;
-        if (!firstAlarmLoad && alarm.from !== me && Date.now() - (alarm.at || 0) < 120_000) {
+        if (!firstAlarmLoad && alarm.from !== currentMe && Date.now() - (alarm.at || 0) < 120_000) {
           if (stopAlarmRef.current) stopAlarmRef.current();
           setIncomingAlarm(alarm);
           stopAlarmRef.current = startAlarmFeedback(alarm.mode || 'both');
@@ -539,7 +550,8 @@ export default function App() {
 
     const unsubCheckins = subscribeDailyCheckins((days) => {
       setCheckins(days);
-      const partner = me === 'anuj' ? 'anvesha' : 'anuj';
+      const currentMe = meRef.current;
+      const partner = currentMe === 'anuj' ? 'anvesha' : 'anuj';
       const partnerName = partner === 'anuj' ? 'Anuj' : 'Anvesha';
       const todayKey = getIstDateKey();
       const todayDoc = days.find((d) => d.dateKey === todayKey);
@@ -552,7 +564,7 @@ export default function App() {
       } else if (latestAt > lastCheckinAtRef.current) {
         lastCheckinAtRef.current = latestAt;
         const slotLabel = morningAt >= eveningAt ? 'Morning photo' : 'Evening photo';
-        if (activeTab !== 'checkin') setUnreadCheckin(true);
+        if (activeTabRef.current !== 'checkin') setUnreadCheckin(true);
         setPingToast({
           id: `checkin-${latestAt}`,
           from: partner,
@@ -574,7 +586,7 @@ export default function App() {
       unsubCheckins?.();
       unsubDates?.();
     };
-  }, [activeTab, me]);
+  }, []);
 
   // Check mandatory permissions (Camera, Location, Notifications) and auto-enable GPS & alerts
   const refreshPermissions = useCallback(async () => {
@@ -615,11 +627,14 @@ export default function App() {
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
         setLocationError('');
-        updatePartnerLocation(me, {
-          lat: Number(pos.coords.latitude.toFixed(5)),
-          lng: Number(pos.coords.longitude.toFixed(5)),
-          updatedAt: Date.now()
-        }).catch(() => {});
+        const lat = Number(pos.coords.latitude.toFixed(5));
+        const lng = Number(pos.coords.longitude.toFixed(5));
+        const now = Date.now();
+        const prev = lastLocSentRef.current;
+        const movedKm = prev.at ? haversineDistanceKm(prev.lat, prev.lng, lat, lng) : 999;
+        if (movedKm < 0.025 && now - prev.at < 10_000) return;
+        lastLocSentRef.current = { lat, lng, at: now };
+        updatePartnerLocation(me, { lat, lng, updatedAt: now }).catch(() => {});
       },
       (err) => {
         setLocationError(err?.message || 'Location permission denied');
@@ -927,77 +942,84 @@ export default function App() {
     if (!files?.length) return;
     haptic(10);
     setUploading(true);
-    const added = [];
 
     try {
-      for (const file of files) {
-        try {
-          const { src: localDataUrl, img: localImg } = await compressImageForCache(file);
-          const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-          const label = ROMANTIC_LINES[Math.floor(Math.random() * ROMANTIC_LINES.length)];
-          const createdAt = Date.now();
-          let finalUrl = localDataUrl;
-          let finalImg = localImg;
-          let cloudinaryPublicId = null;
+      const results = await Promise.all(
+        files.map(async (file, offset) => {
+          try {
+            const { src: localDataUrl, img: localImg } = await compressImageForCache(file);
+            const id = `custom-${Date.now()}-${offset}-${Math.random().toString(36).slice(2, 6)}`;
+            const label = ROMANTIC_LINES[Math.floor(Math.random() * ROMANTIC_LINES.length)];
+            const createdAt = Date.now() + offset;
 
-          if (isCloudinaryConfigured()) {
-            try {
-              const cloudRes = await uploadToCloudinary(localDataUrl);
-              finalUrl = cloudRes.secureUrl;
-              cloudinaryPublicId = cloudRes.publicId;
-              finalImg = await loadImage(finalUrl);
-            } catch (err) {
-              console.warn('Cloudinary upload failed, keeping local cache:', err);
+            loadedImgsRef.current.set(localDataUrl, localImg);
+
+            const optimisticItem = {
+              id,
+              label,
+              caption,
+              uploadedBy: me,
+              liked: false,
+              createdAt,
+              src: localDataUrl,
+              cloudinaryPublicId: null,
+              img: localImg,
+              isCustom: true,
+              focal: { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.72 }
+            };
+
+            // Show immediately on screen while uploading & persisting concurrently
+            setPortraits((prev) => (prev.some((p) => p.id === id) ? prev : [...prev, optimisticItem]));
+
+            let finalUrl = localDataUrl;
+            let finalImg = localImg;
+            let cloudinaryPublicId = null;
+
+            if (isCloudinaryConfigured()) {
+              try {
+                const cloudRes = await uploadToCloudinary(localDataUrl);
+                finalUrl = cloudRes.secureUrl;
+                cloudinaryPublicId = cloudRes.publicId;
+                finalImg = await loadImage(finalUrl);
+                loadedImgsRef.current.set(finalUrl, finalImg);
+                setPortraits((prev) =>
+                  prev.map((p) => (p.id === id ? { ...p, src: finalUrl, cloudinaryPublicId, img: finalImg } : p))
+                );
+              } catch (err) {
+                console.warn('Cloudinary upload failed, keeping local cache:', err);
+              }
             }
+
+            const record = {
+              id,
+              label,
+              caption,
+              uploadedBy: me,
+              liked: false,
+              src: localDataUrl,
+              cloudinaryPublicId,
+              createdAt
+            };
+
+            await Promise.all([
+              savePortraitToCache(record),
+              isFirebaseConfigured()
+                ? saveFirestorePortrait({ ...record, imageUrl: finalUrl }).catch((err) =>
+                    console.warn('Firestore save failed:', err)
+                  )
+                : Promise.resolve()
+            ]);
+
+            return id;
+          } catch (err) {
+            console.error('Failed to process added image', err);
+            return null;
           }
+        })
+      );
 
-          loadedImgsRef.current.set(finalUrl, finalImg);
-
-          const record = {
-            id,
-            label,
-            caption,
-            uploadedBy: me,
-            liked: false,
-            src: localDataUrl,
-            cloudinaryPublicId,
-            createdAt
-          };
-
-          await savePortraitToCache(record);
-          if (isFirebaseConfigured()) {
-            await saveFirestorePortrait({
-              ...record,
-              imageUrl: finalUrl
-            }).catch((err) => console.warn('Firestore save failed:', err));
-          }
-
-          added.push({
-            id,
-            label,
-            caption,
-            uploadedBy: me,
-            liked: false,
-            createdAt,
-            src: finalUrl,
-            cloudinaryPublicId,
-            img: finalImg,
-            isCustom: true,
-            focal: { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.72 }
-          });
-        } catch (err) {
-          console.error('Failed to process added image', err);
-        }
-      }
-
-      if (added.length) {
-        setPortraits((prev) => {
-          const existingIds = new Set(prev.map((p) => p.id));
-          const uniqueAdded = added.filter((p) => !existingIds.has(p.id));
-          const firstNew = prev.length;
-          if (uniqueAdded.length) setCurrentIndex(firstNew);
-          return [...prev, ...uniqueAdded];
-        });
+      if (results.some(Boolean)) {
+        setCurrentIndex((prev) => prev);
       }
     } finally {
       setUploading(false);
@@ -1015,25 +1037,6 @@ export default function App() {
     const label = slot === 'morning' ? 'Morning glow' : 'Evening glow';
     const createdAt = Date.now();
     loadedImgsRef.current.set(finalUrl, img);
-
-    const record = {
-      id,
-      label,
-      caption: '',
-      uploadedBy: me,
-      liked: false,
-      src: localDataUrl,
-      cloudinaryPublicId: cloudinaryPublicId || null,
-      createdAt
-    };
-
-    await savePortraitToCache(record).catch(() => {});
-    if (isFirebaseConfigured()) {
-      await saveFirestorePortrait({
-        ...record,
-        imageUrl: finalUrl
-      }).catch(() => {});
-    }
 
     setPortraits((prev) => {
       if (prev.some((p) => p.id === id)) return prev;
@@ -1054,6 +1057,27 @@ export default function App() {
         }
       ];
     });
+
+    const record = {
+      id,
+      label,
+      caption: '',
+      uploadedBy: me,
+      liked: false,
+      src: localDataUrl,
+      cloudinaryPublicId: cloudinaryPublicId || null,
+      createdAt
+    };
+
+    await Promise.all([
+      savePortraitToCache(record).catch(() => {}),
+      isFirebaseConfigured()
+        ? saveFirestorePortrait({
+            ...record,
+            imageUrl: finalUrl
+          }).catch(() => {})
+        : Promise.resolve()
+    ]);
   };
 
   const wallpaperState = deviceWallpaper || DEFAULT_WALLPAPER;

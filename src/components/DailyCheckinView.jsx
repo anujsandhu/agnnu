@@ -117,22 +117,23 @@ export default function DailyCheckinView({
 
       const note = noteDraft.trim();
       setNoteDraft('');
-      await submitDailyCheckin({
-        dateKey: todayKey,
-        slot,
-        who: me,
-        imageUrl: finalUrl,
-        note
-      });
-
-      await onSaveDailyToAlbum?.({
-        localDataUrl: src,
-        finalUrl,
-        img,
-        cloudinaryPublicId,
-        slot,
-        dateKey: todayKey
-      });
+      await Promise.all([
+        submitDailyCheckin({
+          dateKey: todayKey,
+          slot,
+          who: me,
+          imageUrl: finalUrl,
+          note
+        }),
+        onSaveDailyToAlbum?.({
+          localDataUrl: src,
+          finalUrl,
+          img,
+          cloudinaryPublicId,
+          slot,
+          dateKey: todayKey
+        })
+      ]);
 
       confetti({
         particleCount: 32,

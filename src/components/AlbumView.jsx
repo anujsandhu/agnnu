@@ -103,8 +103,8 @@ export default function AlbumView({
 
   const handleQuickSendMsg = async (label, text) => {
     haptic?.(10);
-    await sendCouplePing(me, text || label);
     showToast(`Sent to ${partnerDisplayName}`);
+    await sendCouplePing(me, text || label);
   };
 
   const handleSelectAlarmMode = (mode) => {
@@ -119,14 +119,14 @@ export default function AlbumView({
     primeAlarmAudio();
     haptic?.(16);
     if (!messageText) setAlarmDraft('');
+    const modeText = alarmMode === 'both' ? 'Vibrate + Ring' : alarmMode === 'vibrate' ? 'Vibrate' : 'Ring';
+    showToast(`Alarm sent (${modeText})`);
     await sendCoupleAlarm({
       from: me,
       fromName: myDisplayName,
       message: clean,
       mode: alarmMode
     });
-    const modeText = alarmMode === 'both' ? 'Vibrate + Ring' : alarmMode === 'vibrate' ? 'Vibrate' : 'Ring';
-    showToast(`Alarm sent (${modeText})`);
   };
 
   // Custom uploads & daily snaps newest-first, followed by built-in memories
