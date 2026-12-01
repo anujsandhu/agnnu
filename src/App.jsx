@@ -16,6 +16,7 @@ import {
 import confetti from 'canvas-confetti';
 import PortraitCanvas from './components/PortraitCanvas.jsx';
 import AppLock from './components/AppLock.jsx';
+import { TabSuspenseFallback } from './components/Skeletons.jsx';
 import { sanitizeImageUrl } from './utils/sanitizeUrl.js';
 
 const AlbumView = lazy(() => import('./components/AlbumView.jsx'));
@@ -299,6 +300,7 @@ export default function App() {
   const [pingToast, setPingToast] = useState(null);
   const [incomingAlarm, setIncomingAlarm] = useState(null);
   const [checkins, setCheckins] = useState([]);
+  const [checkinsLoading, setCheckinsLoading] = useState(true);
   const [unreadCheckin, setUnreadCheckin] = useState(false);
   const [permStatus, setPermStatus] = useState({
     camera: 'prompt',
@@ -308,6 +310,7 @@ export default function App() {
   const [permsChecked, setPermsChecked] = useState(false);
 
   const [portraits, setPortraits] = useState([]);
+  const [portraitsLoading, setPortraitsLoading] = useState(true);
   const [ready, setReady] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [portraitCamOpen, setPortraitCamOpen] = useState(false);
@@ -563,6 +566,7 @@ export default function App() {
 
     const unsubCheckins = subscribeDailyCheckins((days) => {
       setCheckins(days);
+      setCheckinsLoading(false);
       const currentMe = meRef.current;
       const partner = currentMe === 'anuj' ? 'anvesha' : 'anuj';
       const partnerName = partner === 'anuj' ? 'Anuj' : 'Anvesha';
@@ -695,35 +699,39 @@ export default function App() {
         (a, b) => (a.createdAt || 0) - (b.createdAt || 0)
       );
 
-      const customPortraits = [];
-      for (const item of customEntries) {
-        if (!item.sourceUrl) continue;
-        try {
-          let img = loadedImgsRef.current.get(item.sourceUrl);
-          if (!img) {
-            img = await loadImage(item.sourceUrl);
-            loadedImgsRef.current.set(item.sourceUrl, img);
-          }
-          customPortraits.push({
-            id: item.id,
-            label: item.label || ROMANTIC_LINES[0],
-            caption: item.caption || '',
-            uploadedBy: item.uploadedBy || 'anuj',
-            liked: Boolean(item.liked),
-            createdAt: item.createdAt || 0,
-            src: item.sourceUrl,
-            cloudinaryPublicId: item.cloudinaryPublicId || null,
-            img,
-            isCustom: true,
-            focal: item.focal || { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.72 }
-          });
-        } catch {
-          // Skip unavailable entries
-        }
-      }
+      const customPortraits = (
+        await Promise.all(
+          customEntries.map(async (item) => {
+            if (!item.sourceUrl) return null;
+            try {
+              let img = loadedImgsRef.current.get(item.sourceUrl);
+              if (!img) {
+                img = await loadImage(item.sourceUrl);
+                loadedImgsRef.current.set(item.sourceUrl, img);
+              }
+              return {
+                id: item.id,
+                label: item.label || ROMANTIC_LINES[0],
+                caption: item.caption || '',
+                uploadedBy: item.uploadedBy || 'anuj',
+                liked: Boolean(item.liked),
+                createdAt: item.createdAt || 0,
+                src: item.sourceUrl,
+                cloudinaryPublicId: item.cloudinaryPublicId || null,
+                img,
+                isCustom: true,
+                focal: item.focal || { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.72 }
+              };
+            } catch {
+              return null;
+            }
+          })
+        )
+      ).filter(Boolean);
 
       if (!alive) return;
       setPortraits([...builtInPortraitsRef.current, ...customPortraits]);
+      setPortraitsLoading(false);
       setReady(true);
     };
 
@@ -1226,11 +1234,12 @@ export default function App() {
             style={{ willChange: 'transform, opacity' }}
             className="h-full w-full"
           >
-            <Suspense fallback={null}>
+            <Suspense fallback={<TabSuspenseFallback activeTab={activeTab} />}>
               {/* Tab 1A: Home Shared Photo Album */}
               {activeTab === 'portrait' && homeMode === 'album' && (
                 <AlbumView
                   portraits={portraits}
+                  loadingPortraits={portraitsLoading}
                   me={me}
                   profiles={coupleState?.profiles}
                   coupleState={coupleState}
@@ -1606,6 +1615,7 @@ export default function App() {
                   onOpenSettings={() => setProfileSettingsOpen(true)}
                   onSwitchMe={openIdentityPicker}
                   checkins={checkins}
+                  loading={checkinsLoading}
                   onSaveDailyToAlbum={handleSaveDailyToAlbum}
                   haptic={haptic}
                 />

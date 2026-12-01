@@ -16,6 +16,7 @@ import {
 } from '@phosphor-icons/react';
 import confetti from 'canvas-confetti';
 import AvatarChip from './AvatarChip.jsx';
+import { SkeletonBlock } from './Skeletons.jsx';
 import {
   addBucketItem,
   addLoveNote,
@@ -83,7 +84,9 @@ export default function CoupleSpaceView({
   haptic
 }) {
   const [bucketList, setBucketList] = useState([]);
+  const [bucketLoading, setBucketLoading] = useState(true);
   const [loveNotes, setLoveNotes] = useState([]);
+  const [notesLoading, setNotesLoading] = useState(true);
   const [newDateText, setNewDateText] = useState('');
   const [newNoteText, setNewNoteText] = useState('');
   const [dailyDraft, setDailyDraft] = useState('');
@@ -112,8 +115,14 @@ export default function CoupleSpaceView({
   const partnerName = partnerProfile.displayName || (me === 'anuj' ? 'Anvesha' : 'Anuj');
 
   useEffect(() => {
-    const unsubBucket = subscribeBucketList(setBucketList);
-    const unsubNotes = subscribeLoveNotes(setLoveNotes);
+    const unsubBucket = subscribeBucketList((items) => {
+      setBucketList(items);
+      setBucketLoading(false);
+    });
+    const unsubNotes = subscribeLoveNotes((notes) => {
+      setLoveNotes(notes);
+      setNotesLoading(false);
+    });
     return () => {
       unsubBucket?.();
       unsubNotes?.();
@@ -757,49 +766,56 @@ export default function CoupleSpaceView({
             </div>
 
             <div className="space-y-2">
-              {bucketList.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 py-2"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      haptic?.(6);
-                      toggleBucketItem(item.id, !item.done);
-                    }}
-                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+              {bucketLoading ? (
+                <>
+                  <SkeletonBlock className="h-9 w-full rounded-xl" />
+                  <SkeletonBlock className="h-9 w-4/5 rounded-xl" />
+                </>
+              ) : (
+                bucketList.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 py-2"
                   >
-                    <span
-                      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
-                        item.done
-                          ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
-                          : 'border-[var(--border-subtle)] text-transparent'
-                      }`}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        haptic?.(6);
+                        toggleBucketItem(item.id, !item.done);
+                      }}
+                      className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                     >
-                      <Check className="h-3 w-3" weight="bold" />
-                    </span>
-                    <span
-                      className={`text-[13px] leading-snug ${
-                        item.done ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]'
-                      }`}
+                      <span
+                        className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                          item.done
+                            ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                            : 'border-[var(--border-subtle)] text-transparent'
+                        }`}
+                      >
+                        <Check className="h-3 w-3" weight="bold" />
+                      </span>
+                      <span
+                        className={`text-[13px] leading-snug ${
+                          item.done ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {item.title}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        haptic?.(6);
+                        deleteBucketItem(item.id);
+                      }}
+                      aria-label="Delete bucket item"
+                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     >
-                      {item.title}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      haptic?.(6);
-                      deleteBucketItem(item.id);
-                    }}
-                    aria-label="Delete bucket item"
-                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  >
-                    <Trash className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
+                      <Trash className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
 
             <form onSubmit={handleAddBucket} className="mt-2.5 flex items-center gap-2">
@@ -846,30 +862,37 @@ export default function CoupleSpaceView({
             </form>
 
             <div className="space-y-2">
-              {loveNotes.map((note) => (
-                <div
-                  key={note.id}
-                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-3"
-                >
-                  <p className="font-editorial m-0 text-[13.5px] italic leading-relaxed text-[var(--text-primary)] select-text">
-                    “{note.body}”
-                  </p>
-                  <div className="mt-2 flex items-center justify-between text-[10.5px] text-[var(--text-muted)]">
-                    <span>— {note.author === 'anuj' ? 'Anuj' : 'Anvesha'}</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        haptic?.(6);
-                        deleteLoveNote(note.id);
-                      }}
-                      aria-label="Delete note"
-                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                    >
-                      <Trash className="h-3 w-3" />
-                    </button>
+              {notesLoading ? (
+                <>
+                  <SkeletonBlock className="h-14 w-full rounded-xl" />
+                  <SkeletonBlock className="h-12 w-5/6 rounded-xl" />
+                </>
+              ) : (
+                loveNotes.map((note) => (
+                  <div
+                    key={note.id}
+                    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-3"
+                  >
+                    <p className="font-editorial m-0 text-[13.5px] italic leading-relaxed text-[var(--text-primary)] select-text">
+                      “{note.body}”
+                    </p>
+                    <div className="mt-2 flex items-center justify-between text-[10.5px] text-[var(--text-muted)]">
+                      <span>— {note.author === 'anuj' ? 'Anuj' : 'Anvesha'}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          haptic?.(6);
+                          deleteLoveNote(note.id);
+                        }}
+                        aria-label="Delete note"
+                        className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      >
+                        <Trash className="h-3 w-3" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         </div>

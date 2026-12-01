@@ -14,6 +14,7 @@ import {
 import confetti from 'canvas-confetti';
 import AvatarChip from './AvatarChip.jsx';
 import CameraCaptureModal from './CameraCaptureModal.jsx';
+import { SkeletonBlock } from './Skeletons.jsx';
 import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
 import { sendCouplePing, submitDailyCheckin } from '../services/firestore.js';
 import { compressImageForCache } from '../utils/imageCache.js';
@@ -51,6 +52,7 @@ export default function DailyCheckinView({
   onOpenSettings,
   onSwitchMe,
   checkins,
+  loading = false,
   onSaveDailyToAlbum,
   haptic
 }) {
@@ -367,7 +369,9 @@ export default function DailyCheckinView({
                           key={card.key}
                           className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)]"
                         >
-                          {safeUrl ? (
+                          {loading && !safeUrl ? (
+                            <SkeletonBlock className="aspect-[3/4] w-full rounded-none" />
+                          ) : safeUrl ? (
                             <button
                               type="button"
                               onClick={() =>

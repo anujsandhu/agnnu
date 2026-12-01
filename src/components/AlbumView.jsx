@@ -34,6 +34,7 @@ import { getIstDateKey } from '../utils/istTime.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
 import AvatarChip from './AvatarChip.jsx';
 import PortraitCanvas from './PortraitCanvas.jsx';
+import { SkeletonBlock } from './Skeletons.jsx';
 
 const MODE_ICON = {
   both: Alarm,
@@ -41,8 +42,35 @@ const MODE_ICON = {
   ring: SpeakerHigh
 };
 
+function AlbumPhotoTile({ photo, safeSrc, onClick }) {
+  const [loaded, setLoaded] = useState(() => Boolean(photo.img?.complete));
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="group relative mb-2.5 block w-full break-inside-avoid overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-sm transition-transform active:scale-[0.985] md:mb-3.5"
+    >
+      {!loaded && (
+        <SkeletonBlock className="h-48 w-full rounded-none" />
+      )}
+      <img
+        src={safeSrc}
+        alt={photo.label || 'Our photo'}
+        loading="lazy"
+        onLoad={() => setLoaded(true)}
+        onError={() => setLoaded(true)}
+        className={`block h-auto w-full object-cover transition-all duration-300 group-hover:scale-[1.02] ${
+          loaded ? 'opacity-100' : 'absolute inset-0 h-full opacity-0'
+        }`}
+      />
+    </button>
+  );
+}
+
 export default function AlbumView({
   portraits,
+  loadingPortraits = false,
   me,
   profiles,
   coupleState,
@@ -314,7 +342,9 @@ export default function AlbumView({
       >
         <div className="mx-auto mb-3.5 grid w-full max-w-6xl grid-cols-1 gap-3.5 md:grid-cols-[1.1fr_1fr] md:items-stretch">
           {/* Featured Picture of the Day in Living "i love you" Text & Emojis */}
-          {featuredPortrait && (
+          {loadingPortraits && !featuredPortrait ? (
+            <SkeletonBlock className="aspect-[4/4.35] max-h-[420px] w-full rounded-3xl border border-[var(--border-subtle)] md:min-h-[360px]" />
+          ) : featuredPortrait ? (
             <div className="relative aspect-[4/4.35] max-h-[420px] w-full overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[#080305] shadow-[0_12px_32px_rgba(0,0,0,0.22)] md:aspect-auto md:h-auto md:max-h-none md:min-h-[360px]">
               <PortraitCanvas
                 contained
@@ -383,7 +413,7 @@ export default function AlbumView({
                 </div>
               </div>
             </div>
-          )}
+          ) : null}
 
           {/* Quick Hub: Partner Status, Quick Messages & One-Click Alarm */}
           <div className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.08)] md:p-4">
@@ -576,8 +606,17 @@ export default function AlbumView({
           })}
         </div>
 
-        {filteredPhotos.length === 0 ? (
-          <div className="mx-auto flex max-w-md flex-col items-center justify-center rounded-3xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-card)] px-6 py-12 text-center backdrop-blur-md">
+        {loadingPortraits && filteredPhotos.length === 0 ? (
+          <div className="mx-auto w-full max-w-6xl columns-2 gap-2.5 sm:columns-3 md:gap-3.5 lg:columns-4">
+            {['h-44', 'h-56', 'h-48', 'h-60', 'h-40', 'h-52'].map((hClass, idx) => (
+              <SkeletonBlock
+                key={idx}
+                className={`mb-2.5 w-full break-inside-avoid rounded-2xl border border-[var(--border-subtle)] md:mb-3.5 ${hClass}`}
+              />
+            ))}
+          </div>
+        ) : filteredPhotos.length === 0 ? (
+          <div className="mx-auto flex max-w-md flex-col items-center justify-center rounded-3xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-card)] px-6 py-12 text-center">
             <ImageIcon className="mb-3 h-10 w-10 text-[var(--accent)] opacity-80" />
             <p className="font-editorial m-0 text-[18px] italic text-[var(--text-primary)]">
               No photos here yet
@@ -588,27 +627,23 @@ export default function AlbumView({
           </div>
         ) : (
           <div className="mx-auto w-full max-w-6xl columns-2 gap-2.5 sm:columns-3 md:gap-3.5 lg:columns-4">
+            {uploading && (
+              <SkeletonBlock className="mb-2.5 h-52 w-full break-inside-avoid rounded-2xl border border-[var(--border-subtle)] md:mb-3.5" />
+            )}
             {filteredPhotos.map((photo) => {
               const safeSrc = sanitizeImageUrl(photo.src);
               if (!safeSrc) return null;
 
               return (
-                <button
+                <AlbumPhotoTile
                   key={photo.id}
-                  type="button"
+                  photo={photo}
+                  safeSrc={safeSrc}
                   onClick={() => {
                     haptic?.(6);
                     setLightboxId(photo.id);
                   }}
-                  className="group mb-2.5 block w-full break-inside-avoid overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-sm transition-transform active:scale-[0.985] md:mb-3.5"
-                >
-                  <img
-                    src={safeSrc}
-                    alt={photo.label || 'Our photo'}
-                    loading="lazy"
-                    className="block h-auto w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                  />
-                </button>
+                />
               );
             })}
           </div>
