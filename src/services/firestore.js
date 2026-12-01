@@ -242,6 +242,10 @@ const DEFAULT_COUPLE_STATE = {
     anuj: null,
     anvesha: null
   },
+  presence: {
+    anuj: null,
+    anvesha: null
+  },
   dailyAnswers: {},
   wallpaper: {
     id: 'velvet-crimson',
@@ -295,6 +299,19 @@ export async function updatePartnerLocation(who, locationPayload) {
     return;
   }
   await setDoc(doc(db, ...COUPLE_DOC_PATH), { locations: { [who]: locationPayload } }, { merge: true });
+}
+
+export async function updatePartnerPresence(who, presencePayload) {
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    writeLocal(LOCAL_KEYS.couple, {
+      ...cur,
+      presence: { ...(cur.presence || {}), [who]: presencePayload }
+    });
+    return;
+  }
+  await setDoc(doc(db, ...COUPLE_DOC_PATH), { presence: { [who]: presencePayload } }, { merge: true });
 }
 
 export async function saveDailyAnswer(dayKey, who, answer) {

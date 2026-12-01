@@ -52,7 +52,19 @@ const formatIstClock = (ts) => {
   }
 };
 
-export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, onLock, haptic }) {
+function formatPartnerPresence(presence, mood, isCloudLive) {
+  if (presence?.online && presence?.lastSeenAt && Date.now() - presence.lastSeenAt < 90_000) {
+    return mood ? `Active now · ${mood}` : `Active now on ${presence.platform || 'device'}`;
+  }
+  if (presence?.lastSeenAt) {
+    const mins = Math.max(1, Math.floor((Date.now() - presence.lastSeenAt) / 60_000));
+    const ago = mins < 60 ? `${mins}m ago` : `${Math.floor(mins / 60)}h ago`;
+    return mood ? `Seen ${ago} · ${mood}` : `Last seen ${ago}`;
+  }
+  return mood || (isCloudLive ? 'Connected live' : 'Double-tap to favorite');
+}
+
+export default function ChatView({ me, onSwitchMe, partnerMood, partnerPresence, resolvedTheme, onLock, haptic }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -61,6 +73,9 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
   const lastTapRef = useRef({ id: null, at: 0 });
   const isCloudLive = isFirebaseConfigured();
   const isLight = resolvedTheme === 'light';
+  const partnerOnlineNow = Boolean(
+    partnerPresence?.online && partnerPresence?.lastSeenAt && Date.now() - partnerPresence.lastSeenAt < 90_000
+  );
   const quickPhrases = resolvedTheme === 'romance'
     ? [...ROMANCE_QUICK_PHRASES, ...SWEET_QUICK_PHRASES]
     : SWEET_QUICK_PHRASES;
@@ -142,7 +157,7 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
             {partnerName[0]}
             <span
               className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--surface-header)] ${
-                isCloudLive ? 'bg-emerald-500' : 'bg-[var(--accent)]/60'
+                partnerOnlineNow ? 'bg-emerald-500' : isCloudLive ? 'bg-[var(--accent)]' : 'bg-[var(--text-muted)]'
               }`}
             />
           </div>
@@ -151,7 +166,7 @@ export default function ChatView({ me, onSwitchMe, partnerMood, resolvedTheme, o
               {partnerName}
             </div>
             <div className="text-[11px] text-[var(--text-muted)]">
-              {partnerMood || 'Double-tap a message to heart'}
+              {formatPartnerPresence(partnerPresence, partnerMood, isCloudLive)}
             </div>
           </div>
         </div>

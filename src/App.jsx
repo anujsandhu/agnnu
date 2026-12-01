@@ -24,6 +24,7 @@ const AlbumView = lazy(() => import('./components/AlbumView.jsx'));
 const ChatView = lazy(() => import('./components/ChatView.jsx'));
 const CoupleSpaceView = lazy(() => import('./components/CoupleSpaceView.jsx'));
 const CameraCaptureModal = lazy(() => import('./components/CameraCaptureModal.jsx'));
+const IdentityPickerModal = lazy(() => import('./components/IdentityPickerModal.jsx'));
 import { BUILT_IN_PORTRAITS, ROMANTIC_LINES } from './data/portraits.js';
 import { BUILT_IN_WALLPAPERS, DARK_ROMANCE_LINES } from './data/themesAndWallpapers.js';
 import { getIstStatus } from './utils/istTime.js';
@@ -46,6 +47,7 @@ import {
   subscribeSpecialDates,
   toggleFirestorePortraitLike,
   updatePartnerLocation,
+  updatePartnerPresence,
   updateSharedWallpaper
 } from './services/firestore.js';
 import { hasStoredPin, setLocalPinHash } from './utils/appLock.js';
@@ -77,8 +79,30 @@ const TABS = [
 ];
 
 const ME_STORAGE_KEY = 'anvesha_active_partner_v1';
+const DEVICE_ID_STORAGE_KEY = 'anvesha_device_id_v1';
 const THEME_STORAGE_KEY = 'anvesha_theme_pref_v1';
 const HOME_MODE_STORAGE_KEY = 'anvesha_home_mode_v1';
+
+const getOrCreateDeviceId = () => {
+  try {
+    let id = localStorage.getItem(DEVICE_ID_STORAGE_KEY);
+    if (!id) {
+      id = `dev-${Math.random().toString(36).slice(2, 10)}-${Date.now().toString(36)}`;
+      localStorage.setItem(DEVICE_ID_STORAGE_KEY, id);
+    }
+    return id;
+  } catch {
+    return 'dev-local';
+  }
+};
+
+const getPlatformLabel = () => {
+  if (typeof navigator === 'undefined') return 'Device';
+  const ua = navigator.userAgent || '';
+  if (/Android/i.test(ua)) return 'Android';
+  if (/iPhone|iPad|iPod/i.test(ua)) return 'iPhone';
+  return 'Laptop';
+};
 
 const getSystemPrefersDark = () => {
   if (typeof window === 'undefined' || !window.matchMedia) return true;
@@ -117,9 +141,20 @@ export default function App() {
       return 'anuj';
     }
   });
+  const [identityChosen, setIdentityChosen] = useState(() => {
+    try {
+      const saved = localStorage.getItem(ME_STORAGE_KEY);
+      return saved === 'anuj' || saved === 'anvesha';
+    } catch {
+      return false;
+    }
+  });
+  const [identityPickerOpen, setIdentityPickerOpen] = useState(false);
+  const [deviceId] = useState(getOrCreateDeviceId);
   const [coupleState, setCoupleState] = useState({
     moods: {},
     locations: {},
+    presence: {},
     dailyAnswers: {},
     lastPing: null,
     wallpaper: { id: BUILT_IN_WALLPAPERS[0].id, customUrl: null },
@@ -204,17 +239,63 @@ export default function App() {
     document.documentElement.dataset.theme = resolvedTheme;
   }, [resolvedTheme]);
 
-  const toggleMe = () => {
-    setMe((prev) => {
-      const next = prev === 'anuj' ? 'anvesha' : 'anuj';
-      try {
-        localStorage.setItem(ME_STORAGE_KEY, next);
-      } catch {
-        // Ignore
-      }
-      return next;
-    });
+  const openIdentityPicker = useCallback(() => {
+    setIdentityPickerOpen(true);
+  }, []);
+
+  const handleSelectIdentity = (nextMe) => {
+    setMe(nextMe);
+    setIdentityChosen(true);
+    setIdentityPickerOpen(false);
+    try {
+      localStorage.setItem(ME_STORAGE_KEY, nextMe);
+    } catch {
+      // Ignore
+    }
+    updatePartnerPresence(nextMe, {
+      deviceId,
+      platform: getPlatformLabel(),
+      online: true,
+      lastSeenAt: Date.now()
+    }).catch(() => {});
   };
+
+  // Prompt first-time device owner picker once after unlocking
+  useEffect(() => {
+    if (!lockState.locked && !identityChosen) {
+      setIdentityPickerOpen(true);
+    }
+  }, [lockState.locked, identityChosen]);
+
+  // Live online/last-seen heartbeat for the active phone owner
+  useEffect(() => {
+    if (lockState.locked || !identityChosen) return undefined;
+    const sendHeartbeat = (online) => {
+      updatePartnerPresence(me, {
+        deviceId,
+        platform: getPlatformLabel(),
+        online,
+        lastSeenAt: Date.now()
+      }).catch(() => {});
+    };
+
+    sendHeartbeat(true);
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        sendHeartbeat(true);
+      }
+    }, 30000);
+
+    const onVis = () => {
+      sendHeartbeat(document.visibilityState === 'visible');
+    };
+    document.addEventListener('visibilitychange', onVis);
+
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [lockState.locked, identityChosen, me, deviceId]);
 
   // Sync remote Firestore lock hash on startup if local PIN isn't set yet (falls back to default PIN 1225)
   useEffect(() => {
@@ -474,6 +555,7 @@ export default function App() {
   const activePortrait = portraits[currentIndex];
   const partnerKey = me === 'anuj' ? 'anvesha' : 'anuj';
   const partnerMood = coupleState?.moods?.[partnerKey] || '';
+  const partnerPresence = coupleState?.presence?.[partnerKey] || null;
   const todayOccasion = getUpcomingOccasions(specialDates).find((o) => o.isToday);
   const milestone = istStatus.milestone || (todayOccasion ? {
     key: todayOccasion.id,
@@ -737,7 +819,7 @@ export default function App() {
           <AlbumView
             portraits={portraits}
             me={me}
-            onSwitchMe={toggleMe}
+            onSwitchMe={openIdentityPicker}
             homeMode={homeMode}
             onChangeHomeMode={handleChangeHomeMode}
             istStatus={istStatus}
@@ -1115,8 +1197,9 @@ export default function App() {
         {activeTab === 'chat' && (
           <ChatView
             me={me}
-            onSwitchMe={toggleMe}
+            onSwitchMe={openIdentityPicker}
             partnerMood={partnerMood}
+            partnerPresence={partnerPresence}
             resolvedTheme={resolvedTheme}
             onLock={triggerLock}
             haptic={haptic}
@@ -1126,7 +1209,7 @@ export default function App() {
         {activeTab === 'couple' && (
           <CoupleSpaceView
             me={me}
-            onSwitchMe={toggleMe}
+            onSwitchMe={openIdentityPicker}
             coupleState={coupleState}
             specialDates={specialDates}
             istStatus={istStatus}
@@ -1143,6 +1226,22 @@ export default function App() {
           />
         )}
       </Suspense>
+
+      {/* Device Identity Picker Modal */}
+      {identityPickerOpen && !lockState.locked && (
+        <Suspense fallback={null}>
+          <IdentityPickerModal
+            open={identityPickerOpen}
+            required={!identityChosen}
+            currentMe={me}
+            deviceId={deviceId}
+            presence={coupleState?.presence}
+            onSelect={handleSelectIdentity}
+            onClose={() => setIdentityPickerOpen(false)}
+            haptic={haptic}
+          />
+        </Suspense>
+      )}
 
       {/* Responsive 3-Tab Bottom Bar (Mobile docked, Laptop floating pill dock) */}
       <nav

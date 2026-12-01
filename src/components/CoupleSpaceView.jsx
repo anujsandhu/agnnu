@@ -320,10 +320,13 @@ export default function CoupleSpaceView({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="font-editorial m-0 text-[19px] font-medium italic text-[var(--text-primary)]">
-                  {istStatus.greeting.title}
+                  {istStatus.greeting.title}, {me === 'anuj' ? 'Anuj' : 'Anvesha'}
                 </h2>
                 <p className="m-0 mt-0.5 text-[12px] text-[var(--text-muted)]">
-                  {istStatus.greeting.subtitle}
+                  {coupleState?.presence?.[partnerKey]?.online &&
+                  Date.now() - (coupleState?.presence?.[partnerKey]?.lastSeenAt || 0) < 90_000
+                    ? `${partnerName} is online now · ${coupleState.presence[partnerKey].platform || 'Device'}`
+                    : istStatus.greeting.subtitle}
                 </p>
               </div>
               <button
