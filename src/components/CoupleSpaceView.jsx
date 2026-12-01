@@ -4,6 +4,7 @@ import {
   Alarm,
   ArrowSquareOut,
   CalendarHeart,
+  Camera,
   ChatCircleDots,
   Check,
   Eye,
@@ -103,6 +104,9 @@ export default function CoupleSpaceView({
   specialDates,
   istStatus,
   sharingLocation,
+  myCurrentSlotMissing,
+  currentSlot,
+  onOpenDaily,
   resolvedTheme,
   haptic
 }) {
@@ -398,11 +402,26 @@ export default function CoupleSpaceView({
                 </div>
               </div>
 
-              {sentBadge && (
-                <span className="shrink-0 rounded-full bg-[var(--accent)] px-3 py-1 text-[11.5px] font-semibold text-[var(--accent-ink)]">
-                  {sentBadge}
-                </span>
-              )}
+              <div className="flex shrink-0 items-center gap-2">
+                {myCurrentSlotMissing && onOpenDaily && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptic?.(8);
+                      onOpenDaily();
+                    }}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[12px] font-semibold text-[var(--accent-ink)] shadow-sm active:scale-95"
+                  >
+                    <Camera className="h-3.5 w-3.5" weight="fill" />
+                    <span>{currentSlot === 'morning' ? 'Morning snap' : 'Evening snap'}</span>
+                  </button>
+                )}
+                {sentBadge && (
+                  <span className="shrink-0 rounded-full bg-[var(--accent)] px-3 py-1 text-[11.5px] font-semibold text-[var(--accent-ink)]">
+                    {sentBadge}
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-[1.15fr_1fr_auto] md:items-center">
@@ -469,6 +488,36 @@ export default function CoupleSpaceView({
                 <PaperPlaneTilt className="h-4.5 w-4.5" weight="fill" />
                 <span>{istStatus.greeting.buttonLabel || istStatus.greeting.title}</span>
               </button>
+            </div>
+
+            {/* Quick message & pings strip (moved from Album into Us) */}
+            <div className="mt-3.5 border-t border-[var(--border-subtle)] pt-3">
+              <div className="mb-2 flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--text-muted)]">
+                <PaperPlaneTilt className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
+                <span>Quick message &amp; pings</span>
+              </div>
+              <div className="flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+                {PINGS.map((ping) => (
+                  <button
+                    key={ping.id}
+                    type="button"
+                    onClick={() => handleSendPing(ping)}
+                    className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] active:scale-95"
+                  >
+                    {ping.emoji} {ping.label}
+                  </button>
+                ))}
+                {QUICK_NOTES.slice(0, 4).map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => handleQuickMessage(item.label, item.text)}
+                    className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] active:scale-95"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 

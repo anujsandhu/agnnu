@@ -1291,23 +1291,17 @@ export default function App() {
             className="h-full w-full"
           >
             <Suspense fallback={<TabSuspenseFallback activeTab={activeTab} />}>
-              {/* Tab 1A: Home Shared Photo Album */}
+              {/* Tab 3A: Home Shared Photo Album */}
               {activeTab === 'portrait' && homeMode === 'album' && (
                 <AlbumView
                   portraits={portraits}
                   loadingPortraits={portraitsLoading}
                   me={me}
                   profiles={coupleState?.profiles}
-                  coupleState={coupleState}
                   onOpenSettings={() => setProfileSettingsOpen(true)}
                   onSwitchMe={openIdentityPicker}
-                  homeMode={homeMode}
                   onChangeHomeMode={handleChangeHomeMode}
                   istStatus={istStatus}
-                  liveDistanceText={liveDistanceText}
-                  myCurrentSlotMissing={myCurrentSlotMissing}
-                  currentSlot={currentSlot}
-                  onOpenDaily={() => switchToTab('checkin')}
                   uploading={uploading}
                   onUploadFiles={processPortraitFiles}
                   onOpenCamera={(cap) => {
@@ -1315,7 +1309,6 @@ export default function App() {
                     setPortraitCamOpen(true);
                   }}
                   onPlayPortrait={handlePlayPortrait}
-                  onToggleLike={handleTogglePhotoLike}
                   onSetWallpaper={handleSetAlbumWallpaper}
                   onDeletePhoto={handleRemovePhoto}
                   haptic={haptic}
@@ -1685,6 +1678,9 @@ export default function App() {
                   specialDates={specialDates}
                   istStatus={istStatus}
                   sharingLocation={sharingLocation}
+                  myCurrentSlotMissing={myCurrentSlotMissing}
+                  currentSlot={currentSlot}
+                  onOpenDaily={() => switchToTab('checkin')}
                   resolvedTheme={resolvedTheme}
                   haptic={haptic}
                 />

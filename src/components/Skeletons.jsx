@@ -25,23 +25,8 @@ export function AlbumTabSkeleton() {
       </header>
 
       <div className="flex-1 overflow-y-auto px-3.5 py-4 md:px-6 md:py-5">
-        <div className="mx-auto mb-5 grid w-full max-w-6xl grid-cols-1 gap-4 md:grid-cols-[1.08fr_1fr]">
-          <SkeletonBlock className="aspect-[4/4.35] max-h-[430px] w-full rounded-[26px] md:min-h-[370px]" />
-          <div className="app-card-strong p-4.5 md:p-5">
-            <div className="mb-3 flex items-center gap-3">
-              <SkeletonBlock className="h-10 w-10 rounded-full" />
-              <div className="flex-1 space-y-1.5">
-                <SkeletonBlock className="h-3.5 w-36 rounded-md" />
-                <SkeletonBlock className="h-2.5 w-24 rounded-md" />
-              </div>
-            </div>
-            <div className="mb-3 flex gap-1.5">
-              <SkeletonBlock className="h-8 w-20 rounded-full" />
-              <SkeletonBlock className="h-8 w-20 rounded-full" />
-              <SkeletonBlock className="h-8 w-16 rounded-full" />
-            </div>
-            <SkeletonBlock className="h-10 w-full rounded-xl" />
-          </div>
+        <div className="mx-auto mb-5 w-full max-w-2xl">
+          <SkeletonBlock className="aspect-[4/4.35] max-h-[430px] w-full rounded-[26px] md:aspect-[4/3.6]" />
         </div>
 
         <div className="mx-auto mb-3 flex w-full max-w-6xl items-center gap-2">
