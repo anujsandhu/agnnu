@@ -3,30 +3,19 @@ import { motion } from 'framer-motion';
 import {
   Alarm,
   ArrowSquareOut,
-  At,
-  Bell,
-  BellSlash,
-  Camera,
   Check,
-  CheckCircle,
-  CircleNotch,
   Eye,
   EyeSlash,
   Heart,
-  Images,
-  LockSimple,
   MapPin,
-  NavigationArrow,
   PaperPlaneTilt,
   Plus,
-  ShareNetwork,
   SpeakerHigh,
   Trash,
   Vibrate
 } from '@phosphor-icons/react';
 import confetti from 'canvas-confetti';
 import AvatarChip from './AvatarChip.jsx';
-import CameraCaptureModal from './CameraCaptureModal.jsx';
 import {
   addBucketItem,
   addLoveNote,
@@ -35,7 +24,6 @@ import {
   deleteLoveNote,
   deleteSpecialDate,
   isFirebaseConfigured,
-  normalizeUsername,
   saveDailyAnswer,
   saveSecretWhisper,
   sendCoupleAlarm,
@@ -43,18 +31,10 @@ import {
   subscribeBucketList,
   subscribeLoveNotes,
   toggleBucketItem,
-  updatePartnerMood,
-  updatePartnerProfile
+  updatePartnerMood
 } from '../services/firestore.js';
 import { primeAlarmAudio, startAlarmFeedback } from '../utils/alarmAudio.js';
-import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
-import { compressImageForCache } from '../utils/imageCache.js';
-import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
-import {
-  BUILT_IN_WALLPAPERS,
-  DARK_ROMANCE_PINGS,
-  THEME_OPTIONS
-} from '../data/themesAndWallpapers.js';
+import { DARK_ROMANCE_PINGS } from '../data/themesAndWallpapers.js';
 import {
   ALARM_MODE_META,
   ALARM_QUICK_MSGS,
@@ -94,26 +74,12 @@ function formatRelative(ts) {
 
 export default function CoupleSpaceView({
   me,
-  onSwitchMe,
+  onOpenSettings,
   coupleState,
-  portraits = [],
   specialDates,
   istStatus,
   sharingLocation,
-  locationError,
-  onToggleLocation,
-  notifEnabled,
-  onToggleNotif,
-  themePref,
-  onChangeTheme,
-  deviceWallpaper,
-  onChangeWallpaper,
-  bgStyle,
-  onChangeBgStyle,
-  autoLockMins,
-  onChangeAutoLockMins,
   resolvedTheme,
-  onLock,
   haptic
 }) {
   const [bucketList, setBucketList] = useState([]);
@@ -125,14 +91,6 @@ export default function CoupleSpaceView({
   const [occDate, setOccDate] = useState('');
   const [whisperDraft, setWhisperDraft] = useState('');
   const [whisperRevealed, setWhisperRevealed] = useState(false);
-  const [uploadingWallpaper, setUploadingWallpaper] = useState(false);
-  const [uploadingAvatar, setUploadingAvatar] = useState(false);
-  const [camTarget, setCamTarget] = useState(null); // 'wallpaper' | 'avatar' | null
-  const [profileNameDraft, setProfileNameDraft] = useState('');
-  const [profileUserDraft, setProfileUserDraft] = useState('');
-  const [partnerUserDraft, setPartnerUserDraft] = useState('');
-  const [profileError, setProfileError] = useState('');
-  const [profileMsg, setProfileMsg] = useState('');
   const [alarmMode, setAlarmMode] = useState(getSavedAlarmMode);
   const [alarmDraft, setAlarmDraft] = useState('');
   const [alarmStatus, setAlarmStatus] = useState('');
@@ -154,15 +112,6 @@ export default function CoupleSpaceView({
   const partnerName = partnerProfile.displayName || (me === 'anuj' ? 'Anvesha' : 'Anuj');
 
   useEffect(() => {
-    setProfileNameDraft(myProfile.displayName || '');
-    setProfileUserDraft(myProfile.username || '');
-  }, [me, myProfile.displayName, myProfile.username]);
-
-  useEffect(() => {
-    setPartnerUserDraft(partnerProfile.username || '');
-  }, [partnerKey, partnerProfile.username]);
-
-  useEffect(() => {
     const unsubBucket = subscribeBucketList(setBucketList);
     const unsubNotes = subscribeLoveNotes(setLoveNotes);
     return () => {
@@ -174,9 +123,6 @@ export default function CoupleSpaceView({
   const myMood = coupleState?.moods?.[me] || 'Happy 😊';
   const partnerMood = coupleState?.moods?.[partnerKey] || 'Happy 😊';
   const lastPing = coupleState?.lastPing;
-  const activeWallpaper = deviceWallpaper || { id: BUILT_IN_WALLPAPERS[0].id, customUrl: null };
-  const safeCustomWallpaperUrl = sanitizeImageUrl(activeWallpaper.customUrl);
-  const customAlbumPhotos = useMemo(() => portraits.filter((p) => p.isCustom).slice(0, 6), [portraits]);
   const secretWhisper = coupleState?.secretWhisper || null;
 
   const myLoc = coupleState?.locations?.[me];
@@ -221,42 +167,6 @@ export default function CoupleSpaceView({
     await sendCouplePing(me, text || label);
   };
 
-  const handleSelectWallpaper = (presetId) => {
-    haptic?.(8);
-    onChangeWallpaper?.({ id: presetId, customUrl: null });
-    const chosen = BUILT_IN_WALLPAPERS.find((w) => w.id === presetId);
-    flashSent(chosen ? chosen.name : 'Updated');
-  };
-
-  const uploadWallpaperFile = async (file) => {
-    if (!file) return;
-
-    haptic?.(10);
-    setUploadingWallpaper(true);
-    try {
-      const { src: localDataUrl } = await compressImageForCache(file, { maxDim: 2048, quality: 0.92 });
-      let finalUrl = localDataUrl;
-      if (isCloudinaryConfigured()) {
-        try {
-          const uploaded = await uploadToCloudinary(localDataUrl);
-          finalUrl = uploaded.secureUrl;
-        } catch (err) {
-          console.warn('Wallpaper upload failed, using local HD image:', err);
-        }
-      }
-      onChangeWallpaper?.({ id: 'custom', customUrl: finalUrl });
-      flashSent('Updated on device');
-    } finally {
-      setUploadingWallpaper(false);
-    }
-  };
-
-  const handleUploadWallpaper = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    await uploadWallpaperFile(file);
-  };
-
   const handleSaveWhisper = async (e) => {
     e.preventDefault();
     if (!whisperDraft.trim()) return;
@@ -299,88 +209,6 @@ export default function CoupleSpaceView({
     const text = dailyDraft;
     setDailyDraft('');
     await saveDailyAnswer(dailyPrompt.dayKey, me, text);
-  };
-
-  const uploadAvatarFile = async (file) => {
-    if (!file) return;
-    haptic?.(10);
-    setUploadingAvatar(true);
-    try {
-      const { src: localDataUrl } = await compressImageForCache(file, { maxDim: 720, quality: 0.9 });
-      let finalUrl = localDataUrl;
-      if (isCloudinaryConfigured()) {
-        try {
-          const uploaded = await uploadToCloudinary(localDataUrl);
-          finalUrl = uploaded.secureUrl;
-        } catch (err) {
-          console.warn('Avatar upload failed, keeping local compressed image:', err);
-        }
-      }
-      await updatePartnerProfile(me, { avatarUrl: finalUrl });
-      setProfileMsg('Photo saved');
-      setTimeout(() => setProfileMsg(''), 2000);
-    } finally {
-      setUploadingAvatar(false);
-    }
-  };
-
-  const handleSaveMyProfile = async (e) => {
-    e.preventDefault();
-    setProfileError('');
-    const cleanName = profileNameDraft.trim() || (me === 'anuj' ? 'Anuj' : 'Anvesha');
-    const cleanUser = normalizeUsername(profileUserDraft);
-    if (cleanUser.length < 3) {
-      setProfileError('Username needs at least 3 letters/numbers.');
-      return;
-    }
-    if (cleanUser === normalizeUsername(partnerProfile.username)) {
-      setProfileError(`@${cleanUser} is already taken by ${partnerName}.`);
-      return;
-    }
-    haptic?.(8);
-    await updatePartnerProfile(me, { displayName: cleanName, username: cleanUser });
-    setProfileMsg('Profile saved');
-    setTimeout(() => setProfileMsg(''), 2000);
-  };
-
-  const handleSharePartnerInvite = async () => {
-    setProfileError('');
-    const cleanPartnerUser = normalizeUsername(partnerUserDraft || partnerProfile.username);
-    if (cleanPartnerUser.length < 3) {
-      setProfileError('Invite @username needs at least 3 letters/numbers.');
-      return;
-    }
-    if (cleanPartnerUser === normalizeUsername(myProfile.username)) {
-      setProfileError(`Invite @username must be different from yours (@${myProfile.username}).`);
-      return;
-    }
-    haptic?.(10);
-    if (cleanPartnerUser !== partnerProfile.username) {
-      await updatePartnerProfile(partnerKey, { username: cleanPartnerUser });
-    }
-    const webInviteUrl =
-      typeof window !== 'undefined' && window.location.protocol.startsWith('http')
-        ? `${window.location.origin}/?u=${encodeURIComponent(cleanPartnerUser)}`
-        : '';
-    const message = webInviteUrl
-      ? `Open our private app with your username @${cleanPartnerUser} (PIN: 1225): ${webInviteUrl}`
-      : `Open our app and enter your unique username @${cleanPartnerUser} (PIN: 1225). You can change your username & photo anytime in Settings.`;
-
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: `${partnerName}'s Invite`, text: message });
-        return;
-      } catch (err) {
-        if (err?.name === 'AbortError') return;
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(message);
-      setProfileMsg(`Invite for @${cleanPartnerUser} copied`);
-      setTimeout(() => setProfileMsg(''), 2500);
-    } catch {
-      setProfileMsg(`Send @${cleanPartnerUser} to ${partnerName}`);
-    }
   };
 
   const handleSendAlarm = async (messageText) => {
@@ -452,8 +280,9 @@ export default function CoupleSpaceView({
               type="button"
               onClick={() => {
                 haptic?.(6);
-                onSwitchMe();
+                onOpenSettings?.();
               }}
+              aria-label="Open profile and settings"
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] py-1 pr-2.5 pl-1 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95"
             >
               <AvatarChip
@@ -469,13 +298,13 @@ export default function CoupleSpaceView({
         </div>
       </header>
 
-      {/* Scrollable Couple Cards */}
+      {/* Scrollable Couple Moments */}
       <div
         className="flex-1 overflow-y-auto px-3.5 py-3.5 md:px-6 md:py-5"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
         <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-3.5 md:grid-cols-2 md:items-start md:gap-4 lg:grid-cols-3">
-          {/* Greeting + Alerts + Live Distance */}
+          {/* Greeting + Live Distance Status */}
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-4 shadow-[0_8px_28px_rgba(0,0,0,0.08)] backdrop-blur-xl">
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -489,18 +318,11 @@ export default function CoupleSpaceView({
                     : istStatus.greeting.subtitle}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={onToggleNotif}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                  notifEnabled
-                    ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-muted)]'
-                }`}
-              >
-                {notifEnabled ? <Bell className="h-3.5 w-3.5" weight="fill" /> : <BellSlash className="h-3.5 w-3.5" />}
-                <span>{notifEnabled ? 'Alerts on' : 'Alerts off'}</span>
-              </button>
+              {sentBadge && (
+                <span className="shrink-0 rounded-full bg-[var(--accent)]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
+                  {sentBadge}
+                </span>
+              )}
             </div>
 
             <button
@@ -512,422 +334,45 @@ export default function CoupleSpaceView({
               <span>{istStatus.greeting.buttonLabel || istStatus.greeting.title}</span>
             </button>
 
-            <div className="mt-3.5 border-t border-[var(--border-subtle)] pt-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent)]/14 text-[var(--accent)]">
-                    <MapPin className="h-4 w-4" weight="duotone" />
-                  </span>
-                  <div>
-                    <div className="text-[12.5px] font-semibold text-[var(--text-primary)]">
-                      {distanceLabel || (sharingLocation ? 'Waiting for location…' : 'Live distance')}
-                    </div>
-                    <div className="text-[11px] text-[var(--text-muted)]">
-                      {partnerLoc?.updatedAt
-                        ? `${partnerName} · ${formatRelative(partnerLoc.updatedAt)}`
-                        : `${partnerName} hasn't shared yet`}
-                    </div>
+            <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent)]/14 text-[var(--accent)]">
+                  <MapPin className="h-4 w-4" weight="duotone" />
+                </span>
+                <div>
+                  <div className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                    {distanceLabel || (sharingLocation ? 'Waiting for location…' : 'Distance off')}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)]">
+                    {partnerLoc?.updatedAt
+                      ? `${partnerName} · ${formatRelative(partnerLoc.updatedAt)}`
+                      : `${partnerName} hasn't shared yet`}
                   </div>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={onToggleLocation}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors ${
-                    sharingLocation
-                      ? 'bg-emerald-600 text-white'
-                      : 'border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)]'
-                  }`}
-                >
-                  <NavigationArrow className="h-3.5 w-3.5" weight={sharingLocation ? 'fill' : 'regular'} />
-                  <span>{sharingLocation ? 'Sharing' : 'Share GPS'}</span>
-                </button>
               </div>
 
-              {locationError && (
-                <div className="mt-1.5 text-[11px] font-medium text-red-500">{locationError}</div>
-              )}
-
-              {partnerLoc?.lat && partnerLoc?.lng && (
+              {partnerLoc?.lat && partnerLoc?.lng ? (
                 <a
                   href={`https://maps.google.com/?q=${partnerLoc.lat},${partnerLoc.lng}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent)] underline underline-offset-2"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent)] underline underline-offset-2"
                 >
-                  <span>View {partnerName} on Maps</span>
+                  <span>Maps</span>
                   <ArrowSquareOut className="h-3 w-3" />
                 </a>
-              )}
-            </div>
-          </div>
-
-          {/* Profile Photo, Unique @Username & Partner Invite */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 backdrop-blur-xl">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
-                Profile &amp; @username
-              </h2>
-              {profileMsg && (
-                <span className="text-[11px] font-medium text-[var(--accent)]">{profileMsg}</span>
-              )}
-            </div>
-
-            {/* Avatar + Camera/Gallery upload */}
-            <div className="mb-3.5 flex items-center gap-3">
-              <AvatarChip
-                src={myProfile.avatarUrl}
-                name={myDisplayName}
-                size="h-14 w-14"
-                textSize="text-[20px]"
-                isPartner={me === 'anvesha'}
-              />
-              <div className="min-w-0 flex-1">
-                <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                  {myDisplayName}
-                </div>
-                <div className="font-mono-num text-[11.5px] text-[var(--accent)]">
-                  @{myProfile.username}
-                </div>
-                <div className="mt-1.5 flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={uploadingAvatar}
-                    onClick={() => {
-                      haptic?.(8);
-                      setCamTarget('avatar');
-                    }}
-                    className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-primary)]"
-                  >
-                    <Camera className="h-3 w-3 text-[var(--accent)]" />
-                    <span>Click photo</span>
-                  </button>
-                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-primary)]">
-                    {uploadingAvatar ? (
-                      <CircleNotch className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <Images className="h-3 w-3 text-[var(--accent)]" />
-                    )}
-                    <span>{uploadingAvatar ? 'Saving…' : 'Gallery'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      hidden
-                      disabled={uploadingAvatar}
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = '';
-                        await uploadAvatarFile(file);
-                      }}
-                    />
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            {/* Edit Own Display Name & Unique @username */}
-            <form onSubmit={handleSaveMyProfile} className="space-y-2">
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  value={profileNameDraft}
-                  onChange={(e) => setProfileNameDraft(e.target.value)}
-                  placeholder="Your name"
-                  className="h-9 min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
-                />
-                <div className="relative min-w-0">
-                  <At className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-                  <input
-                    type="text"
-                    value={profileUserDraft}
-                    onChange={(e) => {
-                      setProfileUserDraft(e.target.value);
-                      setProfileError('');
-                    }}
-                    placeholder="username"
-                    className="font-mono-num h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] pr-2.5 pl-7 text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
-                  />
-                </div>
-              </div>
-
-              {profileError && (
-                <p className="m-0 text-[11px] font-medium text-red-400">{profileError}</p>
-              )}
-
-              <button
-                type="submit"
-                className="flex h-8 w-full items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[11.5px] font-semibold text-[var(--text-primary)] active:scale-[0.985]"
-              >
-                Save my profile
-              </button>
-            </form>
-
-            {/* Partner Invite Unique @Username */}
-            <div className="mt-3.5 border-t border-[var(--border-subtle)] pt-3">
-              <div className="mb-2 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <AvatarChip
-                    src={partnerProfile.avatarUrl}
-                    name={partnerName}
-                    size="h-6 w-6"
-                    textSize="text-[10px]"
-                    isPartner={partnerKey === 'anvesha'}
-                  />
-                  <span className="text-[11.5px] font-medium text-[var(--text-primary)]">
-                    Invite {partnerName} with @username
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <div className="relative min-w-0 flex-1">
-                  <At className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-                  <input
-                    type="text"
-                    value={partnerUserDraft}
-                    onChange={(e) => {
-                      setPartnerUserDraft(e.target.value);
-                      setProfileError('');
-                    }}
-                    placeholder="partner_username"
-                    className="font-mono-num h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] pr-2.5 pl-7 text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
-                  />
-                </div>
+              ) : (
                 <button
                   type="button"
-                  onClick={handleSharePartnerInvite}
-                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 text-[11.5px] font-semibold text-[var(--accent-ink)] active:scale-95"
+                  onClick={() => {
+                    haptic?.(6);
+                    onOpenSettings?.();
+                  }}
+                  className="text-[11px] font-medium text-[var(--accent)] underline underline-offset-2"
                 >
-                  <ShareNetwork className="h-3.5 w-3.5" weight="bold" />
-                  <span>Send invite</span>
+                  Settings
                 </button>
-              </div>
-              <p className="m-0 mt-1.5 text-[10.5px] text-[var(--text-muted)]">
-                Send this @username to {partnerName} — she pairs with it and can update her own @username &amp; photo later.
-              </p>
-            </div>
-          </div>
-
-          {/* Per-Device Appearance: Theme, Crisp/Soft Blur & High-Quality Photo Wallpapers */}
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 backdrop-blur-xl">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
-                Device appearance
-              </h2>
-              {sentBadge && (
-                <span className="text-[11px] font-medium text-[var(--accent)]">
-                  {sentBadge}
-                </span>
               )}
-            </div>
-
-            <div
-              className="grid grid-cols-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-1"
-              role="group"
-              aria-label="App theme"
-            >
-              {THEME_OPTIONS.map((opt) => {
-                const active = themePref === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      haptic?.(6);
-                      onChangeTheme(opt.id);
-                    }}
-                    className={`h-8 rounded-lg px-1 text-[11.5px] font-medium whitespace-nowrap transition-all ${
-                      active
-                        ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)] shadow-sm'
-                        : 'text-[var(--text-muted)]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-2.5 flex items-center justify-between gap-2">
-              <p className="m-0 text-[11px] text-[var(--text-muted)]">
-                Saved for {me === 'anuj' ? 'Anuj' : 'Anvesha'}&apos;s device only
-              </p>
-              <div className="grid grid-cols-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--input-bg)] p-0.5 text-[10.5px]">
-                {[
-                  { id: 'crisp', label: 'Crisp' },
-                  { id: 'soft', label: 'Soft blur' }
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      haptic?.(5);
-                      onChangeBgStyle?.(opt.id);
-                    }}
-                    className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
-                      bgStyle === opt.id
-                        ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                        : 'text-[var(--text-muted)]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <p className="m-0 text-[11px] text-[var(--text-muted)]">Auto-lock timer</p>
-                {onLock && (
-                  <button
-                    type="button"
-                    onClick={onLock}
-                    className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  >
-                    <LockSimple className="h-3 w-3" weight="regular" />
-                    <span>Lock</span>
-                  </button>
-                )}
-              </div>
-              <div className="grid grid-cols-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--input-bg)] p-0.5 text-[10.5px]">
-                {[
-                  { mins: 0, label: 'Off' },
-                  { mins: 10, label: '10m' },
-                  { mins: 30, label: '30m' }
-                ].map((opt) => (
-                  <button
-                    key={opt.mins}
-                    type="button"
-                    onClick={() => {
-                      haptic?.(5);
-                      onChangeAutoLockMins?.(opt.mins);
-                    }}
-                    className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
-                      autoLockMins === opt.mins
-                        ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                        : 'text-[var(--text-muted)]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-2.5 grid grid-cols-4 gap-2">
-              {BUILT_IN_WALLPAPERS.map((wp) => {
-                const isSelected = activeWallpaper.id === wp.id && !safeCustomWallpaperUrl;
-                return (
-                  <button
-                    key={wp.id}
-                    type="button"
-                    onClick={() => handleSelectWallpaper(wp.id)}
-                    className={`relative flex aspect-[4/3] flex-col justify-end overflow-hidden rounded-xl p-1.5 text-left transition-transform active:scale-95 ${
-                      isSelected
-                        ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-transparent'
-                        : 'border border-[var(--border-subtle)]'
-                    }`}
-                    style={{ background: wp.preview }}
-                  >
-                    {wp.imageUrl && (
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/65 to-transparent" />
-                    )}
-                    {isSelected && (
-                      <CheckCircle
-                        className="absolute top-1.5 right-1.5 h-3.5 w-3.5 text-white drop-shadow"
-                        weight="fill"
-                      />
-                    )}
-                    <span
-                      className={`relative truncate text-[9.5px] font-semibold leading-tight ${
-                        wp.isDark || wp.imageUrl ? 'text-white/95 drop-shadow-sm' : 'text-[#2b141b]/85'
-                      }`}
-                    >
-                      {wp.name}
-                    </span>
-                  </button>
-                );
-              })}
-
-              {customAlbumPhotos.map((photo) => {
-                const safeSrc = sanitizeImageUrl(photo.src);
-                if (!safeSrc) return null;
-                const isSelected = safeCustomWallpaperUrl === safeSrc;
-                return (
-                  <button
-                    key={photo.id}
-                    type="button"
-                    onClick={() => {
-                      haptic?.(6);
-                      onChangeWallpaper?.({ id: 'custom', customUrl: safeSrc });
-                      flashSent('Updated on device');
-                    }}
-                    className={`relative flex aspect-[4/3] overflow-hidden rounded-xl transition-transform active:scale-95 ${
-                      isSelected
-                        ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-transparent'
-                        : 'border border-[var(--border-subtle)]'
-                    }`}
-                  >
-                    <img src={safeSrc} alt={photo.caption || photo.label} className="h-full w-full object-cover" />
-                    {isSelected && (
-                      <CheckCircle
-                        className="absolute top-1.5 right-1.5 h-3.5 w-3.5 text-white drop-shadow"
-                        weight="fill"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-
-              <button
-                type="button"
-                disabled={uploadingWallpaper}
-                onClick={() => {
-                  haptic?.(8);
-                  setCamTarget('wallpaper');
-                }}
-                className="flex aspect-[4/3] flex-col items-center justify-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-1 text-center text-[var(--text-primary)] active:scale-95 disabled:opacity-45"
-              >
-                <Camera className="h-4 w-4 text-[var(--accent)]" weight="duotone" />
-                <span className="text-[9.5px] font-medium">Camera</span>
-              </button>
-
-              <label
-                className={`relative flex aspect-[4/3] cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--input-bg)] p-1 text-center text-[var(--text-primary)] ${
-                  safeCustomWallpaperUrl && !customAlbumPhotos.some((p) => sanitizeImageUrl(p.src) === safeCustomWallpaperUrl)
-                    ? 'ring-2 ring-[var(--accent)]'
-                    : ''
-                }`}
-                style={
-                  safeCustomWallpaperUrl && !customAlbumPhotos.some((p) => sanitizeImageUrl(p.src) === safeCustomWallpaperUrl)
-                    ? {
-                        backgroundImage: `linear-gradient(rgba(0,0,0,0.35), rgba(0,0,0,0.55)), url(${safeCustomWallpaperUrl})`,
-                        backgroundSize: 'cover',
-                        backgroundPosition: 'center'
-                      }
-                    : undefined
-                }
-              >
-                {uploadingWallpaper ? (
-                  <CircleNotch className="h-4 w-4 animate-spin text-[var(--accent)]" />
-                ) : (
-                  <Images
-                    className={`h-4 w-4 ${safeCustomWallpaperUrl ? 'text-white' : 'text-[var(--accent)]'}`}
-                    weight="duotone"
-                  />
-                )}
-                <span className={`text-[9.5px] font-medium ${safeCustomWallpaperUrl ? 'text-white' : ''}`}>
-                  {uploadingWallpaper ? 'Saving…' : 'Gallery'}
-                </span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  hidden
-                  disabled={uploadingWallpaper}
-                  onChange={handleUploadWallpaper}
-                />
-              </label>
             </div>
           </div>
 
@@ -1429,16 +874,6 @@ export default function CoupleSpaceView({
           </div>
         </div>
       </div>
-
-      <CameraCaptureModal
-        open={Boolean(camTarget)}
-        title={camTarget === 'avatar' ? 'Click profile photo' : 'Wallpaper camera'}
-        onClose={() => setCamTarget(null)}
-        onCapture={(file) =>
-          camTarget === 'avatar' ? uploadAvatarFile(file) : uploadWallpaperFile(file)
-        }
-        haptic={haptic}
-      />
     </section>
   );
 }

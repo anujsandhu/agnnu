@@ -26,6 +26,7 @@ const IdentityPickerModal = lazy(() => import('./components/IdentityPickerModal.
 const PermissionGateModal = lazy(() => import('./components/PermissionGateModal.jsx'));
 const AlarmOverlayModal = lazy(() => import('./components/AlarmOverlayModal.jsx'));
 const QuickTraySheet = lazy(() => import('./components/QuickTraySheet.jsx'));
+const ProfileSettingsView = lazy(() => import('./components/ProfileSettingsView.jsx'));
 import { BUILT_IN_PORTRAITS, ROMANTIC_LINES } from './data/portraits.js';
 import { BUILT_IN_WALLPAPERS, DARK_ROMANCE_LINES, DEFAULT_WALLPAPER } from './data/themesAndWallpapers.js';
 import { getIstStatus } from './utils/istTime.js';
@@ -238,6 +239,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('portrait');
   const [tabDirection, setTabDirection] = useState(0);
   const [quickTrayOpen, setQuickTrayOpen] = useState(false);
+  const [profileSettingsOpen, setProfileSettingsOpen] = useState(false);
   const [me, setMe] = useState(() => {
     try {
       return localStorage.getItem(ME_STORAGE_KEY) === 'anvesha' ? 'anvesha' : 'anuj';
@@ -1123,6 +1125,7 @@ export default function App() {
       lockState.locked ||
       identityPickerOpen ||
       quickTrayOpen ||
+      profileSettingsOpen ||
       portraitCamOpen ||
       incomingAlarm ||
       (activeTab === 'portrait' && homeMode === 'living')
@@ -1230,6 +1233,7 @@ export default function App() {
                   me={me}
                   profiles={coupleState?.profiles}
                   coupleState={coupleState}
+                  onOpenSettings={() => setProfileSettingsOpen(true)}
                   onSwitchMe={openIdentityPicker}
                   homeMode={homeMode}
                   onChangeHomeMode={handleChangeHomeMode}
@@ -1598,6 +1602,7 @@ export default function App() {
                 <DailyCheckinView
                   me={me}
                   profiles={coupleState?.profiles}
+                  onOpenSettings={() => setProfileSettingsOpen(true)}
                   onSwitchMe={openIdentityPicker}
                   checkins={checkins}
                   onSaveDailyToAlbum={handleSaveDailyToAlbum}
@@ -1608,26 +1613,12 @@ export default function App() {
               {activeTab === 'couple' && (
                 <CoupleSpaceView
                   me={me}
-                  onSwitchMe={openIdentityPicker}
+                  onOpenSettings={() => setProfileSettingsOpen(true)}
                   coupleState={coupleState}
-                  portraits={portraits}
                   specialDates={specialDates}
                   istStatus={istStatus}
                   sharingLocation={sharingLocation}
-                  locationError={locationError}
-                  onToggleLocation={handleToggleLocation}
-                  notifEnabled={notifEnabled}
-                  onToggleNotif={handleToggleNotif}
-                  themePref={themePref}
-                  onChangeTheme={handleChangeTheme}
-                  deviceWallpaper={deviceWallpaper}
-                  onChangeWallpaper={handleChangeWallpaper}
-                  bgStyle={bgStyle}
-                  onChangeBgStyle={handleChangeBgStyle}
-                  autoLockMins={autoLockMins}
-                  onChangeAutoLockMins={handleChangeAutoLockMins}
                   resolvedTheme={resolvedTheme}
-                  onLock={triggerLock}
                   haptic={haptic}
                 />
               )}
@@ -1669,7 +1660,37 @@ export default function App() {
               switchToTab('portrait');
               handleChangeHomeMode('living');
             }}
+            onOpenSettings={() => setProfileSettingsOpen(true)}
             onSwitchMe={openIdentityPicker}
+            haptic={haptic}
+          />
+        </Suspense>
+      )}
+
+      {/* Profile & System Settings Panel (opened from Profile pill in top nav) */}
+      {!lockState.locked && (
+        <Suspense fallback={null}>
+          <ProfileSettingsView
+            open={profileSettingsOpen}
+            me={me}
+            coupleState={coupleState}
+            portraits={portraits}
+            sharingLocation={sharingLocation}
+            locationError={locationError}
+            onToggleLocation={handleToggleLocation}
+            notifEnabled={notifEnabled}
+            onToggleNotif={handleToggleNotif}
+            themePref={themePref}
+            onChangeTheme={handleChangeTheme}
+            deviceWallpaper={deviceWallpaper}
+            onChangeWallpaper={handleChangeWallpaper}
+            bgStyle={bgStyle}
+            onChangeBgStyle={handleChangeBgStyle}
+            autoLockMins={autoLockMins}
+            onChangeAutoLockMins={handleChangeAutoLockMins}
+            onLock={triggerLock}
+            onSwitchIdentity={openIdentityPicker}
+            onClose={() => setProfileSettingsOpen(false)}
             haptic={haptic}
           />
         </Suspense>

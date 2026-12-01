@@ -48,6 +48,7 @@ function formatDayShort(dateKey) {
 export default function DailyCheckinView({
   me,
   profiles,
+  onOpenSettings,
   onSwitchMe,
   checkins,
   onSaveDailyToAlbum,
@@ -200,8 +201,9 @@ export default function DailyCheckinView({
               type="button"
               onClick={() => {
                 haptic?.(6);
-                onSwitchMe();
+                (onOpenSettings || onSwitchMe)?.();
               }}
+              aria-label="Open profile and settings"
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] py-1 pr-2.5 pl-1 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95"
             >
               <AvatarChip

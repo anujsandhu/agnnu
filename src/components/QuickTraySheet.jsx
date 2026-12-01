@@ -42,6 +42,7 @@ export default function QuickTraySheet({
   onClose,
   onOpenDaily,
   onOpenLiving,
+  onOpenSettings,
   onSwitchMe,
   haptic
 }) {
@@ -209,12 +210,12 @@ export default function QuickTraySheet({
                 onClick={() => {
                   haptic?.(8);
                   onClose();
-                  onSwitchMe?.();
+                  (onOpenSettings || onSwitchMe)?.();
                 }}
                 className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--input-bg)] py-2.5 text-[11px] font-medium active:scale-95"
               >
                 <UserSwitch className="h-4 w-4 text-[var(--accent)]" weight="duotone" />
-                <span>You: {myDisplayName}</span>
+                <span>Settings</span>
               </button>
             </div>
 

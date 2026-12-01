@@ -46,6 +46,7 @@ export default function AlbumView({
   me,
   profiles,
   coupleState,
+  onOpenSettings,
   onSwitchMe,
   onChangeHomeMode,
   istStatus,
@@ -268,6 +269,25 @@ export default function AlbumView({
             >
               <Sparkle className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
               <span className="hidden sm:inline">Living</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                haptic?.(6);
+                (onOpenSettings || onSwitchMe)?.();
+              }}
+              aria-label="Open profile and settings"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] py-0.5 pr-2.5 pl-1 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95"
+            >
+              <AvatarChip
+                src={myProfile.avatarUrl}
+                name={myDisplayName}
+                size="h-5 w-5"
+                textSize="text-[9.5px]"
+                isPartner={me === 'anvesha'}
+              />
+              <span className="hidden sm:inline">{myDisplayName}</span>
             </button>
           </div>
         </div>
@@ -531,24 +551,6 @@ export default function AlbumView({
               {filteredPhotos.length}
             </span>
           </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              haptic?.(6);
-              onSwitchMe();
-            }}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] py-0.5 pr-2.5 pl-0.5 text-[11px] font-medium text-[var(--text-primary)]"
-          >
-            <AvatarChip
-              src={myProfile.avatarUrl}
-              name={myDisplayName}
-              size="h-5 w-5"
-              textSize="text-[9px]"
-              isPartner={me === 'anvesha'}
-            />
-            <span>{myDisplayName}</span>
-          </button>
         </div>
 
         <div className="mx-auto mb-3 flex w-full max-w-6xl items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
