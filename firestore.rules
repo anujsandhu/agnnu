@@ -1,0 +1,11 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /portraits/{docId} { allow read, write: if true; }
+    match /dailyCheckins/{docId} { allow read, write: if true; }
+    match /bucketList/{docId} { allow read, write: if true; }
+    match /loveNotes/{docId} { allow read, write: if true; }
+    match /specialDates/{docId} { allow read, write: if true; }
+    match /appSettings/{docId} { allow read, write: if true; }
+  }
+}
