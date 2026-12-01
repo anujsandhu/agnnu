@@ -5,7 +5,6 @@ import {
   CircleNotch,
   DownloadSimple,
   Heart,
-  House,
   Images,
   Pause,
   Play,
@@ -86,8 +85,8 @@ const MODES = [
 ];
 
 const TABS = [
-  { id: 'portrait', label: 'Home', Icon: House },
   { id: 'checkin', label: 'Daily', Icon: Camera },
+  { id: 'portrait', label: 'Album', Icon: Images },
   { id: 'couple', label: 'Us', Icon: Heart }
 ];
 
@@ -1611,6 +1610,7 @@ export default function App() {
         <div className="grid h-[56px] w-full max-w-[460px] grid-cols-3">
           {TABS.map(({ id, label, Icon }) => {
             const active = activeTab === id;
+            const isCenter = id === 'portrait';
             const showDot = id === 'checkin' && (unreadCheckin || myCurrentSlotMissing);
             return (
               <button
@@ -1625,7 +1625,15 @@ export default function App() {
                   active ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
                 }`}
               >
-                <div className="relative">
+                <div
+                  className={`relative inline-flex items-center justify-center ${
+                    isCenter
+                      ? `rounded-full px-3.5 py-0.5 transition-colors ${
+                          active ? 'bg-[var(--accent)]/14' : ''
+                        }`
+                      : ''
+                  }`}
+                >
                   <Icon className="h-[20px] w-[20px]" weight={active ? 'fill' : 'regular'} />
                   {showDot && (
                     <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-[var(--accent)]" />

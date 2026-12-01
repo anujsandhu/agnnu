@@ -521,28 +521,15 @@ export default function AlbumView({
           </div>
         </div>
 
-        <div className="mx-auto mb-3 flex w-full max-w-6xl items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
-            {filters.map((item) => {
-              const active = filter === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    haptic?.(5);
-                    setFilter(item.id);
-                  }}
-                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                    active
-                      ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)]'
-                      : 'border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-muted)]'
-                  }`}
-                >
-                  {item.label} · {counts[item.id] ?? 0}
-                </button>
-              );
-            })}
+        {/* All Album Photos Section Header + Filter Chips */}
+        <div className="mx-auto mb-2.5 flex w-full max-w-6xl items-center justify-between gap-2">
+          <div className="flex items-baseline gap-2">
+            <h2 className="font-editorial m-0 text-[16px] font-medium italic text-[var(--text-primary)]">
+              All album photos
+            </h2>
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              {filteredPhotos.length}
+            </span>
           </div>
 
           <button
@@ -562,6 +549,29 @@ export default function AlbumView({
             />
             <span>{myDisplayName}</span>
           </button>
+        </div>
+
+        <div className="mx-auto mb-3 flex w-full max-w-6xl items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
+          {filters.map((item) => {
+            const active = filter === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  haptic?.(5);
+                  setFilter(item.id);
+                }}
+                className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  active
+                    ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)]'
+                    : 'border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-muted)]'
+                }`}
+              >
+                {item.label} · {counts[item.id] ?? 0}
+              </button>
+            );
+          })}
         </div>
 
         {filteredPhotos.length === 0 ? (
