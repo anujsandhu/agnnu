@@ -91,9 +91,9 @@ const MODES = [
 ];
 
 const TABS = [
+  { id: 'couple', label: 'Us', Icon: Heart },
   { id: 'checkin', label: 'Daily', Icon: Camera },
-  { id: 'portrait', label: 'Album', Icon: Images },
-  { id: 'couple', label: 'Us', Icon: Heart }
+  { id: 'portrait', label: 'Album', Icon: Images }
 ];
 
 const TAB_SLIDE_VARIANTS = {
