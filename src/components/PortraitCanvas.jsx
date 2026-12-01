@@ -176,7 +176,7 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
       const isMobile = eng.width < 640;
       const isEmoji = propsRef.current.renderMode === 'emoji';
       const targetCols = isContained
-        ? (isEmoji ? 44 : 84)
+        ? (isEmoji ? 60 : 120)
         : isEmoji
           ? (isMobile ? TARGET_COLS_PHONE_EMOJI : TARGET_COLS_DESKTOP_EMOJI)
           : (isMobile ? TARGET_COLS_PHONE : TARGET_COLS_DESKTOP);
@@ -187,12 +187,12 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
         eng.cellW = rawCellW;
         eng.cellH = rawCellW;
       } else {
-        const fontSize = Math.max(4.4, rawCellW * 1.62);
+        const fontSize = Math.max(4.4, rawCellW / (isContained ? 0.62 : 0.618));
         ctx.setTransform(eng.dpr, 0, 0, eng.dpr, 0, 0);
         ctx.font = `600 ${fontSize.toFixed(2)}px ${FONT_FAMILY}`;
         const measuredW = ctx.measureText('M').width || rawCellW;
         eng.cellW = measuredW;
-        eng.cellH = fontSize * 1.04;
+        eng.cellH = fontSize * 1.05;
         eng.fontSpec = `600 ${fontSize.toFixed(2)}px ${FONT_FAMILY}`;
         eng.fontLight = `400 ${fontSize.toFixed(2)}px ${FONT_FAMILY}`;
       }
@@ -204,9 +204,10 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
 
     const samplePortrait = (portrait, destBackdropCanvas, destBackdropCtx) => {
       const { cols, rows, cellW, cellH } = eng;
-      const img = portrait.img;
-      const iw = img.naturalWidth || img.width;
-      const ih = img.naturalHeight || img.height;
+      const img = portrait?.img;
+      const iw = img?.naturalWidth || img?.width || 0;
+      const ih = img?.naturalHeight || img?.height || 0;
+      if (!img || !iw || !ih) return null;
       const focal = portrait.focal || { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.74 };
 
       const totalW = cols * cellW;
@@ -219,12 +220,10 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
       let offsetRow = 0;
 
       if (propsRef.current.contained) {
-        const boxW = totalW * 0.96;
-        const boxH = totalH * 0.96;
-        boxCols = Math.max(16, Math.round(boxW / cellW));
-        boxRows = Math.max(16, Math.round(boxH / cellH));
-        offsetCol = Math.floor((cols - boxCols) / 2);
-        offsetRow = Math.floor((rows - boxRows) / 2);
+        boxCols = Math.max(16, cols);
+        boxRows = Math.max(16, rows);
+        offsetCol = 0;
+        offsetRow = 0;
       } else if (screenAspect < 0.72) {
         const targetBoxAspect = (focal.portraitAspect || 0.82) * 0.9;
         const boxW = totalW * 0.98;
@@ -291,7 +290,7 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
 
       const cells = new Array(cols * rows);
       const isEmoji = propsRef.current.renderMode === 'emoji';
-      const vignetteStrength = focal.vignette ?? 0.76;
+      const vignetteStrength = propsRef.current.contained ? 0.16 : (focal.vignette ?? 0.76);
 
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
@@ -378,7 +377,7 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
       }
 
       destBackdropCtx.putImageData(backImg, 0, 0);
-      return { cells, boxRect };
+      return { cells, boxRect, crop: { img, sx, sy, sw, sh } };
     };
 
     const rebuildActiveIndices = () => {
@@ -396,21 +395,31 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
       const { portraits: list, currentIndex: idx } = propsRef.current;
       const p = list[idx];
       if (!p) return;
-      eng.loadedPortraitId = p.id;
-      eng.loadedMode = propsRef.current.renderMode;
-      eng.lastAutoSwitch = performance.now();
 
       if (immediate || eng.cells.length !== eng.cols * eng.rows) {
         const res = samplePortrait(p, backdropCanvas, backdropCtx);
+        if (!res) return;
+        eng.loadedPortraitId = p.id;
+        eng.loadedPortraitSrc = p.src;
+        eng.loadedMode = propsRef.current.renderMode;
+        eng.lastAutoSwitch = performance.now();
         eng.cells = res.cells;
         eng.boxRect = res.boxRect;
+        eng.crop = res.crop;
         eng.targetCells = null;
+        eng.targetCrop = null;
         eng.morphActive = false;
         rebuildActiveIndices();
       } else {
         const res = samplePortrait(p, targetBackdropCanvas, targetBackdropCtx);
+        if (!res) return;
+        eng.loadedPortraitId = p.id;
+        eng.loadedPortraitSrc = p.src;
+        eng.loadedMode = propsRef.current.renderMode;
+        eng.lastAutoSwitch = performance.now();
         eng.targetCells = res.cells;
         eng.targetBoxRect = res.boxRect;
+        eng.targetCrop = res.crop;
         eng.morphActive = true;
         eng.morphStart = performance.now();
         rebuildActiveIndices();
@@ -455,7 +464,9 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
           backdropCanvas.height = targetBackdropCanvas.height;
           backdropCtx.drawImage(targetBackdropCanvas, 0, 0);
           eng.boxRect = eng.targetBoxRect;
+          eng.crop = eng.targetCrop;
           eng.targetCells = null;
+          eng.targetCrop = null;
           eng.morphActive = false;
           rebuildActiveIndices();
         }
@@ -464,9 +475,13 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
       ctx.setTransform(eng.dpr, 0, 0, eng.dpr, 0, 0);
       ctx.clearRect(0, 0, eng.width, eng.height);
 
+      const isContained = Boolean(propsRef.current.contained);
+      const centerX = eng.width * 0.5;
+      const centerY = isContained ? eng.height * 0.5 : eng.height * 0.36;
+
       // Soft dark vignette aura behind portrait ensures crisp readability over any shared wallpaper
       const auraR = Math.max(eng.boxRect.w, eng.boxRect.h) * 0.68 || Math.min(eng.width, eng.height) * 0.55;
-      const aura = ctx.createRadialGradient(eng.width * 0.5, eng.height * 0.36, auraR * 0.15, eng.width * 0.5, eng.height * 0.36, auraR);
+      const aura = ctx.createRadialGradient(centerX, centerY, auraR * 0.15, centerX, centerY, auraR);
       aura.addColorStop(0, 'rgba(5, 2, 4, 0.78)');
       aura.addColorStop(0.65, 'rgba(5, 2, 4, 0.42)');
       aura.addColorStop(1, 'rgba(5, 2, 4, 0)');
@@ -490,9 +505,11 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
       }
 
       const breathWave = Math.sin(t * 1.35);
-      const breathScale = curMotion === 'breathe' ? 1 + breathWave * 0.011 : 1 + breathWave * 0.004;
-      const centerX = eng.width * 0.5;
-      const centerY = eng.height * 0.36;
+      const breathScale = isContained
+        ? 1 + breathWave * 0.004
+        : curMotion === 'breathe'
+          ? 1 + breathWave * 0.011
+          : 1 + breathWave * 0.004;
       const pointerRadius = Math.min(eng.width, eng.height) * 0.24;
 
       if (eng.boxRect.w > 0 && curMotion !== 'particles') {
@@ -501,16 +518,36 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
         ctx.scale(breathScale, breathScale);
         ctx.translate(-centerX, -centerY);
         ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
 
-        const baseAlpha = isEmojiMode ? 0.38 : 0.28;
-        if (eng.morphActive && eng.targetCells) {
-          ctx.globalAlpha = baseAlpha * (1 - morphGlobal);
-          ctx.drawImage(backdropCanvas, eng.boxRect.x, eng.boxRect.y, eng.boxRect.w, eng.boxRect.h);
-          ctx.globalAlpha = baseAlpha * morphGlobal;
-          ctx.drawImage(targetBackdropCanvas, eng.targetBoxRect.x, eng.targetBoxRect.y, eng.targetBoxRect.w, eng.targetBoxRect.h);
+        if (isContained && eng.crop?.img) {
+          // Crisp Retina photo base inside Picture of the Day hero card
+          ctx.globalAlpha = isEmojiMode ? 0.72 : 0.68;
+          ctx.drawImage(
+            eng.crop.img,
+            eng.crop.sx,
+            eng.crop.sy,
+            eng.crop.sw,
+            eng.crop.sh,
+            eng.boxRect.x,
+            eng.boxRect.y,
+            eng.boxRect.w,
+            eng.boxRect.h
+          );
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = 'rgba(8, 3, 5, 0.34)';
+          ctx.fillRect(eng.boxRect.x, eng.boxRect.y, eng.boxRect.w, eng.boxRect.h);
         } else {
-          ctx.globalAlpha = baseAlpha;
-          ctx.drawImage(backdropCanvas, eng.boxRect.x, eng.boxRect.y, eng.boxRect.w, eng.boxRect.h);
+          const baseAlpha = isEmojiMode ? 0.38 : 0.28;
+          if (eng.morphActive && eng.targetCells) {
+            ctx.globalAlpha = baseAlpha * (1 - morphGlobal);
+            ctx.drawImage(backdropCanvas, eng.boxRect.x, eng.boxRect.y, eng.boxRect.w, eng.boxRect.h);
+            ctx.globalAlpha = baseAlpha * morphGlobal;
+            ctx.drawImage(targetBackdropCanvas, eng.targetBoxRect.x, eng.targetBoxRect.y, eng.targetBoxRect.w, eng.targetBoxRect.h);
+          } else {
+            ctx.globalAlpha = baseAlpha;
+            ctx.drawImage(backdropCanvas, eng.boxRect.x, eng.boxRect.y, eng.boxRect.w, eng.boxRect.h);
+          }
         }
         ctx.restore();
       }
@@ -779,8 +816,8 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
     if (eng.loadedMode !== renderMode) {
       eng.computeGridMetrics();
       eng.loadPortrait(true);
-    } else if (eng.loadedPortraitId !== target.id) {
-      eng.loadPortrait(false);
+    } else if (!eng.cells.length || eng.loadedPortraitId !== target.id || eng.loadedPortraitSrc !== target.src) {
+      eng.loadPortrait(eng.cells.length === 0);
     }
   }, [portraits, currentIndex, renderMode]);
 

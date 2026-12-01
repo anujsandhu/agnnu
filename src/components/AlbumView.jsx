@@ -295,7 +295,7 @@ export default function AlbumView({
         <div className="mx-auto mb-3.5 grid w-full max-w-6xl grid-cols-1 gap-3.5 md:grid-cols-[1.1fr_1fr] md:items-stretch">
           {/* Featured Picture of the Day in Living "i love you" Text & Emojis */}
           {featuredPortrait && (
-            <div className="relative h-[300px] overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[#080305] shadow-[0_12px_32px_rgba(0,0,0,0.22)] sm:h-[340px] md:h-auto md:min-h-[300px]">
+            <div className="relative aspect-[4/4.35] max-h-[420px] w-full overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[#080305] shadow-[0_12px_32px_rgba(0,0,0,0.22)] md:aspect-auto md:h-auto md:max-h-none md:min-h-[360px]">
               <PortraitCanvas
                 contained
                 portraits={portraits}
