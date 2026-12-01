@@ -1,6 +1,13 @@
 const AUTO_UPDATE_PREF_KEY = 'anvesha_auto_update_v1';
 const DISMISSED_UPDATE_KEY = 'anvesha_dismissed_update_v1';
 
+export const GITHUB_REPO = (
+  import.meta.env?.VITE_GITHUB_REPO || 'anujsandhu/anvesha'
+).trim();
+export const GITHUB_RELEASES_LATEST_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
+export const GITHUB_RELEASES_LATEST_PAGE = `https://github.com/${GITHUB_REPO}/releases/latest`;
+export const GITHUB_RAW_VERSION_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/public/version.json`;
+
 export const CURRENT_APP_VERSION =
   typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '2.1.0';
 export const CURRENT_APP_BUILD =
@@ -12,11 +19,32 @@ export function compareVersions(a = '0.0.0', b = '0.0.0') {
   const len = Math.max(pa.length, pb.length, 3);
   for (let i = 0; i < len; i++) {
     const va = pa[i] || 0;
-    const vb = pb[i] || 0;
-    if (va > vb) return 1;
-    if (va < vb) return -1;
+    if (va > (pb[i] || 0)) return 1;
+    if (va < (pb[i] || 0)) return -1;
   }
   return 0;
+}
+
+export function parseGitHubRelease(release) {
+  if (!release || typeof release !== 'object' || release.draft) return null;
+  const rawTag = String(release.tag_name || release.name || '').trim();
+  const cleanVer = rawTag.replace(/^v/i, '').split(/[-+]/)[0];
+  if (!/^\d+\.\d+/.test(cleanVer)) return null;
+
+  const assets = Array.isArray(release.assets) ? release.assets : [];
+  const releaseApkAsset =
+    assets.find((a) => /\.apk$/i.test(a?.name || '') && /release/i.test(a?.name || '')) ||
+    assets.find((a) => /\.apk$/i.test(a?.name || ''));
+
+  return {
+    version: cleanVer,
+    build: null,
+    notes: String(release.body || '').trim() || `New release ${rawTag} on GitHub.`,
+    apkUrl: releaseApkAsset?.browser_download_url || release.html_url || GITHUB_RELEASES_LATEST_PAGE,
+    webUrl: release.html_url || GITHUB_RELEASES_LATEST_PAGE,
+    releasedAt: release.published_at || release.created_at || null,
+    source: 'github-release'
+  };
 }
 
 export function isUpdateNewer(remoteInfo) {
@@ -27,6 +55,28 @@ export function isUpdateNewer(remoteInfo) {
     return true;
   }
   return false;
+}
+
+export function pickNewestCandidate(candidates) {
+  let best = null;
+  for (const cand of candidates) {
+    if (!cand) continue;
+    if (!best) {
+      best = cand;
+      continue;
+    }
+    const verCmp = compareVersions(cand.version || '0.0.0', best.version || '0.0.0');
+    if (verCmp > 0) {
+      best = { ...best, ...cand };
+    } else if (verCmp === 0) {
+      const candBuild = Number(cand.build) || 0;
+      const bestBuild = Number(best.build) || 0;
+      if (candBuild > bestBuild || (cand.apkUrl && !best.apkUrl)) {
+        best = { ...best, ...cand };
+      }
+    }
+  }
+  return best;
 }
 
 export function isNativeAppPlatform() {
@@ -66,26 +116,15 @@ export function setDismissedUpdateKey(key) {
   }
 }
 
-export function getVersionCheckUrl() {
-  const envUrl = (import.meta.env.VITE_VERSION_CHECK_URL || '').trim();
-  if (envUrl) return envUrl;
-  const webUrl = (import.meta.env.VITE_WEB_APP_URL || '').trim().replace(/\/+$/, '');
-  if (webUrl) return `${webUrl}/version.json`;
-  if (typeof window !== 'undefined' && window.location?.protocol?.startsWith('http')) {
-    return '/version.json';
-  }
-  return '';
-}
-
-export async function fetchRemoteVersionManifest() {
-  const baseUrl = getVersionCheckUrl();
-  if (!baseUrl) return null;
-  const sep = baseUrl.includes('?') ? '&' : '?';
+async function fetchJsonNoStore(url, headers = {}) {
+  if (!url) return null;
+  const sep = url.includes('?') ? '&' : '?';
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), 4500) : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
   try {
-    const res = await fetch(`${baseUrl}${sep}t=${Date.now()}`, {
+    const res = await fetch(`${url}${sep}t=${Date.now()}`, {
       cache: 'no-store',
+      headers,
       signal: controller?.signal
     });
     if (!res.ok) return null;
@@ -95,6 +134,36 @@ export async function fetchRemoteVersionManifest() {
   } finally {
     if (timer) clearTimeout(timer);
   }
+}
+
+export async function fetchRemoteVersionManifest() {
+  const customUrl = (import.meta.env?.VITE_VERSION_CHECK_URL || '').trim();
+  const originVersionUrl =
+    typeof window !== 'undefined' && window.location?.protocol?.startsWith('http')
+      ? '/version.json'
+      : '';
+
+  const [originManifest, customManifest, rawGhManifest, ghReleaseRaw] = await Promise.all([
+    originVersionUrl ? fetchJsonNoStore(originVersionUrl) : Promise.resolve(null),
+    customUrl ? fetchJsonNoStore(customUrl) : Promise.resolve(null),
+    fetchJsonNoStore(GITHUB_RAW_VERSION_URL),
+    fetchJsonNoStore(GITHUB_RELEASES_LATEST_API, { Accept: 'application/vnd.github+json' })
+  ]);
+
+  const ghRelease = parseGitHubRelease(ghReleaseRaw);
+  const best = pickNewestCandidate([
+    originManifest ? { ...originManifest, source: 'origin' } : null,
+    customManifest ? { ...customManifest, source: 'custom' } : null,
+    rawGhManifest ? { ...rawGhManifest, source: 'github-raw' } : null,
+    ghRelease
+  ]);
+
+  if (!best) return null;
+  return {
+    ...best,
+    apkUrl: best.apkUrl || ghRelease?.apkUrl || GITHUB_RELEASES_LATEST_PAGE,
+    webUrl: best.webUrl || ghRelease?.webUrl || GITHUB_RELEASES_LATEST_PAGE
+  };
 }
 
 export async function applyWebUpdateNow(registration) {

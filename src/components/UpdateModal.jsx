@@ -10,6 +10,7 @@ import {
 import {
   CURRENT_APP_BUILD,
   CURRENT_APP_VERSION,
+  GITHUB_RELEASES_LATEST_PAGE,
   isNativeAppPlatform
 } from '../utils/appUpdater.js';
 
@@ -63,7 +64,7 @@ export default function UpdateModal({
   const notes =
     updateInfo?.notes ||
     'Performance boosts, smoother UI, and seamless compatibility with earlier app versions.';
-  const hasApkDownload = isNative && Boolean(updateInfo?.apkUrl || updateInfo?.webUrl);
+  const hasApkDownload = isNative && Boolean(updateInfo?.apkUrl || updateInfo?.webUrl || GITHUB_RELEASES_LATEST_PAGE);
 
   return (
     <AnimatePresence>

@@ -22,6 +22,7 @@ import {
   fetchRemoteVersionManifest,
   getAutoUpdatePref,
   getDismissedUpdateKey,
+  GITHUB_RELEASES_LATEST_PAGE,
   isNativeAppPlatform,
   isUpdateNewer,
   setAutoUpdatePref,
@@ -837,7 +838,8 @@ export default function App() {
       const targetUrl =
         availableUpdate?.apkUrl ||
         availableUpdate?.webUrl ||
-        (import.meta.env.VITE_WEB_APP_URL || '').trim();
+        (import.meta.env.VITE_WEB_APP_URL || '').trim() ||
+        GITHUB_RELEASES_LATEST_PAGE;
       if (targetUrl && typeof window !== 'undefined') {
         window.open(targetUrl, '_blank', 'noopener,noreferrer');
       }

@@ -5,8 +5,9 @@ import { fileURLToPath } from 'node:url';
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(resolve(rootDir, 'package.json'), 'utf8'));
 const gradlePath = resolve(rootDir, 'android/app/build.gradle');
+const outPath = resolve(rootDir, 'public/version.json');
 
-let versionCode = 20100;
+let versionCode = 2;
 if (existsSync(gradlePath)) {
   const gradleText = readFileSync(gradlePath, 'utf8');
   const match = gradleText.match(/versionCode\s+(\d+)/);
@@ -15,14 +16,44 @@ if (existsSync(gradlePath)) {
   }
 }
 
+const repo = (process.env.VITE_GITHUB_REPO || 'anujsandhu/anvesha').trim();
+const version = pkg.version || '2.1.0';
+const notes =
+  'Faster loading, offline alert popup, customizable Us tiles, GitHub auto-updates, and old-version compatibility.';
+const apkUrl =
+  (process.env.VITE_ANDROID_APK_URL || '').trim() ||
+  `https://github.com/${repo}/releases/latest`;
+
+let existing = null;
+if (existsSync(outPath)) {
+  try {
+    existing = JSON.parse(readFileSync(outPath, 'utf8'));
+  } catch {
+    existing = null;
+  }
+}
+
+const sameContent =
+  existing &&
+  existing.version === version &&
+  Number(existing.build) === versionCode &&
+  existing.notes === notes &&
+  existing.apkUrl === apkUrl;
+
 const payload = {
-  version: pkg.version || '2.1.0',
+  version,
   build: versionCode,
   minCompatibleVersion: '1.0.0',
-  releasedAt: new Date().toISOString(),
-  notes: 'Faster loading, offline alert popup, auto-updates, and full backward compatibility.',
-  apkUrl: process.env.VITE_ANDROID_APK_URL || ''
+  releasedAt: sameContent && existing.releasedAt ? existing.releasedAt : new Date().toISOString(),
+  notes,
+  apkUrl,
+  githubRepo: repo
 };
 
-writeFileSync(resolve(rootDir, 'public/version.json'), JSON.stringify(payload, null, 2) + '\n', 'utf8');
-console.log(`Generated public/version.json -> v${payload.version} (build ${payload.build})`);
+const serialized = JSON.stringify(payload, null, 2) + '\n';
+if (!sameContent || !existsSync(outPath)) {
+  writeFileSync(outPath, serialized, 'utf8');
+  console.log(`Generated public/version.json -> v${payload.version} (build ${payload.build})`);
+} else {
+  console.log(`public/version.json up to date -> v${payload.version} (build ${payload.build})`);
+}
