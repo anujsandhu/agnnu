@@ -69,7 +69,7 @@ export default function App() {
   const [lockState, setLockState] = useState(() => ({
     checked: hasStoredPin(),
     locked: true,
-    mode: hasStoredPin() ? 'unlock' : 'setup'
+    mode: 'unlock'
   }));
   const [activeTab, setActiveTab] = useState('portrait');
   const [me, setMe] = useState(() => {
@@ -107,7 +107,7 @@ export default function App() {
     });
   };
 
-  // Sync remote Firestore lock hash on startup if local PIN isn't set yet
+  // Sync remote Firestore lock hash on startup if local PIN isn't set yet (falls back to default PIN 1225)
   useEffect(() => {
     if (lockState.checked) return undefined;
     let alive = true;
@@ -117,12 +117,10 @@ export default function App() {
         if (!alive) return;
         if (remoteHash) {
           setLocalPinHash(remoteHash);
-          setLockState({ checked: true, locked: true, mode: 'unlock' });
-        } else {
-          setLockState({ checked: true, locked: true, mode: 'setup' });
         }
+        setLockState({ checked: true, locked: true, mode: 'unlock' });
       } catch {
-        if (alive) setLockState({ checked: true, locked: true, mode: 'setup' });
+        if (alive) setLockState({ checked: true, locked: true, mode: 'unlock' });
       }
     })();
     return () => {
@@ -135,7 +133,7 @@ export default function App() {
     const onVisChange = () => {
       if (document.visibilityState === 'hidden') {
         hiddenAtRef.current = Date.now();
-      } else if (document.visibilityState === 'visible' && hasStoredPin()) {
+      } else if (document.visibilityState === 'visible') {
         if (hiddenAtRef.current && Date.now() - hiddenAtRef.current > 5000) {
           setLockState({ checked: true, locked: true, mode: 'unlock' });
         }
@@ -283,7 +281,7 @@ export default function App() {
 
   const triggerLock = () => {
     haptic(8);
-    setLockState({ checked: true, locked: true, mode: hasStoredPin() ? 'unlock' : 'setup' });
+    setLockState({ checked: true, locked: true, mode: 'unlock' });
   };
 
   const handleSave = async () => {

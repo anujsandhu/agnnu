@@ -1,6 +1,7 @@
 const PIN_HASH_KEY = 'anvesha_app_lock_hash_v1';
 const BIO_CRED_KEY = 'anvesha_app_lock_bio_id_v1';
 const LOCK_SALT = 'anvesha-gunnu-18nov2026';
+export const DEFAULT_PIN = '1225';
 
 export function hasStoredPin() {
   try {
@@ -46,7 +47,9 @@ export async function hashPin(pin) {
 
 export async function verifyPin(pin) {
   const stored = getStoredPinHash();
-  if (!stored) return false;
+  if (!stored) {
+    return pin === DEFAULT_PIN;
+  }
   const candidate = await hashPin(pin);
   return candidate === stored;
 }
