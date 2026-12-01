@@ -6,7 +6,6 @@ import {
   CaretRight,
   CircleNotch,
   DownloadSimple,
-  Heart,
   Image as ImageIcon,
   Images,
   LockSimple,
@@ -20,43 +19,24 @@ import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
 const FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'anuj', label: 'Anuj' },
-  { id: 'anvesha', label: 'Anvesha' },
-  { id: 'liked', label: 'Favorites' }
+  { id: 'anvesha', label: 'Anvesha' }
 ];
-
-function formatAlbumDate(ts) {
-  if (!ts) return 'Featured';
-  try {
-    return new Intl.DateTimeFormat('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      day: '2-digit',
-      month: 'short'
-    }).format(new Date(ts));
-  } catch {
-    return '';
-  }
-}
 
 export default function AlbumView({
   portraits,
   me,
   onSwitchMe,
-  homeMode,
   onChangeHomeMode,
-  istStatus,
-  liveDistanceText,
   uploading,
   onUploadFiles,
   onOpenCamera,
   onPlayPortrait,
-  onToggleLike,
   onSetWallpaper,
   onDeletePhoto,
   onLock,
   haptic
 }) {
   const [filter, setFilter] = useState('all');
-  const [captionDraft, setCaptionDraft] = useState('');
   const [lightboxId, setLightboxId] = useState(null);
   const [toast, setToast] = useState('');
 
@@ -65,7 +45,7 @@ export default function AlbumView({
     setTimeout(() => setToast(''), 2200);
   };
 
-  // Custom uploads newest-first, followed by built-in memories
+  // Custom uploads & daily snaps newest-first, followed by built-in memories
   const orderedPhotos = useMemo(() => {
     const customs = portraits
       .filter((p) => p.isCustom)
@@ -77,7 +57,6 @@ export default function AlbumView({
 
   const filteredPhotos = useMemo(() => {
     if (filter === 'all') return orderedPhotos;
-    if (filter === 'liked') return orderedPhotos.filter((p) => p.liked);
     return orderedPhotos.filter((p) => p.uploadedBy === filter);
   }, [orderedPhotos, filter]);
 
@@ -87,7 +66,6 @@ export default function AlbumView({
   );
   const activePhoto = lightboxIndex >= 0 ? filteredPhotos[lightboxIndex] : null;
 
-  // Laptop keyboard navigation inside lightbox
   useEffect(() => {
     if (!activePhoto) return undefined;
     const onKeyDown = (e) => {
@@ -109,10 +87,8 @@ export default function AlbumView({
     const files = Array.from(e.target.files || []);
     e.target.value = '';
     if (!files.length) return;
-    const caption = captionDraft.trim();
-    setCaptionDraft('');
-    await onUploadFiles(files, caption);
-    showToast(`Added ${files.length} photo${files.length > 1 ? 's' : ''} to Our Album ✨`);
+    await onUploadFiles(files);
+    showToast(`Added ${files.length} photo${files.length > 1 ? 's' : ''}`);
   };
 
   const handleDownloadPhoto = async (photo) => {
@@ -125,7 +101,7 @@ export default function AlbumView({
       const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = blobUrl;
-      a.download = `${(photo.caption || photo.label || 'anvesha-memory').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.jpg`;
+      a.download = `anvesha-${photo.id || 'photo'}.jpg`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
     } catch {
@@ -133,16 +109,18 @@ export default function AlbumView({
     }
   };
 
-  const counts = useMemo(() => ({
-    all: orderedPhotos.length,
-    anuj: orderedPhotos.filter((p) => p.uploadedBy === 'anuj').length,
-    anvesha: orderedPhotos.filter((p) => p.uploadedBy === 'anvesha').length,
-    liked: orderedPhotos.filter((p) => p.liked).length
-  }), [orderedPhotos]);
+  const counts = useMemo(
+    () => ({
+      all: orderedPhotos.length,
+      anuj: orderedPhotos.filter((p) => p.uploadedBy === 'anuj').length,
+      anvesha: orderedPhotos.filter((p) => p.uploadedBy === 'anvesha').length
+    }),
+    [orderedPhotos]
+  );
 
   return (
     <section className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+58px)] md:pb-[84px]">
-      {/* Minimal Single-Row Top Bar */}
+      {/* Minimal Single-Row Top Navbar */}
       <header
         className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-3.5 pb-2.5 backdrop-blur-xl"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 8px)' }}
@@ -153,7 +131,7 @@ export default function AlbumView({
               Album
             </h1>
             <span className="text-[11px] font-medium text-[var(--text-muted)]">
-              {orderedPhotos.length} photos
+              {orderedPhotos.length}
             </span>
           </div>
 
@@ -163,8 +141,7 @@ export default function AlbumView({
               disabled={uploading}
               onClick={() => {
                 haptic?.(8);
-                onOpenCamera(captionDraft.trim());
-                setCaptionDraft('');
+                onOpenCamera('');
               }}
               title="Click photo inside app"
               aria-label="Click photo with camera"
@@ -228,21 +205,20 @@ export default function AlbumView({
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="pointer-events-none fixed top-28 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[var(--accent)] px-4 py-1.5 text-[12px] font-semibold text-[var(--accent-ink)] shadow-lg"
+            className="pointer-events-none fixed top-16 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[var(--accent)] px-4 py-1.5 text-[12px] font-semibold text-[var(--accent-ink)] shadow-lg"
           >
             {toast}
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Scrollable Shared Album Grid */}
+      {/* Scrollable Pure Pinterest Masonry Feed */}
       <div
         className="flex-1 overflow-y-auto px-3 py-3 md:px-6 md:py-5"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
-        {/* Lightweight scrollable filter + caption strip (out of the top navbar) */}
-        <div className="mx-auto mb-3 flex w-full max-w-6xl flex-col gap-2 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+        <div className="mx-auto mb-3 flex w-full max-w-6xl items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
             {FILTERS.map((item) => {
               const active = filter === item.id;
               return (
@@ -265,126 +241,58 @@ export default function AlbumView({
             })}
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                haptic?.(6);
-                onSwitchMe();
-              }}
-              className="shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-primary)]"
-            >
-              As <strong className="text-[var(--accent)]">{me === 'anuj' ? 'Anuj' : 'Anvesha'}</strong>
-            </button>
-            <input
-              type="text"
-              value={captionDraft}
-              onChange={(e) => setCaptionDraft(e.target.value)}
-              placeholder="Optional caption for next photo…"
-              className="h-8 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none select-text md:w-56 md:flex-none"
-            />
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              haptic?.(6);
+              onSwitchMe();
+            }}
+            className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)]"
+          >
+            As <strong className="text-[var(--accent)]">{me === 'anuj' ? 'Anuj' : 'Anvesha'}</strong>
+          </button>
         </div>
 
         {filteredPhotos.length === 0 ? (
           <div className="mx-auto flex max-w-md flex-col items-center justify-center rounded-3xl border border-dashed border-[var(--border-subtle)] bg-[var(--surface-card)] px-6 py-12 text-center backdrop-blur-md">
             <ImageIcon className="mb-3 h-10 w-10 text-[var(--accent)] opacity-80" />
             <p className="font-editorial m-0 text-[18px] italic text-[var(--text-primary)]">
-              No photos in this album filter yet
+              No photos here yet
             </p>
             <p className="m-0 mt-1 text-[12px] text-[var(--text-muted)]">
-              Tap Click or Upload above so both of your photos appear here live.
+              Tap Camera or Add above — daily photos also save here automatically.
             </p>
           </div>
         ) : (
-          <div className="mx-auto grid w-full max-w-6xl grid-cols-2 gap-2.5 sm:grid-cols-3 md:gap-4 lg:grid-cols-4">
+          <div className="mx-auto w-full max-w-6xl columns-2 gap-2.5 sm:columns-3 md:gap-3.5 lg:columns-4">
             {filteredPhotos.map((photo) => {
               const safeSrc = sanitizeImageUrl(photo.src);
               if (!safeSrc) return null;
-              const uploaderLabel =
-                photo.uploadedBy === 'anvesha'
-                  ? 'By Anvesha'
-                  : photo.uploadedBy === 'anuj'
-                    ? 'By Anuj'
-                    : 'Featured';
 
               return (
-                <motion.div
+                <button
                   key={photo.id}
-                  layout
-                  initial={{ opacity: 0, scale: 0.96 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="group relative flex flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-md backdrop-blur-md"
+                  type="button"
+                  onClick={() => {
+                    haptic?.(6);
+                    setLightboxId(photo.id);
+                  }}
+                  className="group mb-2.5 block w-full break-inside-avoid overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-sm transition-transform active:scale-[0.985] md:mb-3.5"
                 >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      haptic?.(6);
-                      setLightboxId(photo.id);
-                    }}
-                    className="relative aspect-[3/4] w-full overflow-hidden bg-black/25 text-left"
-                  >
-                    <img
-                      src={safeSrc}
-                      alt={photo.caption || photo.label}
-                      loading="lazy"
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                      style={photo.thumbPos ? { objectPosition: photo.thumbPos } : undefined}
-                    />
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
-                    <span className="absolute top-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
-                      {uploaderLabel}
-                    </span>
-                  </button>
-
-                  {/* Heart Favorite Button */}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      haptic?.(8);
-                      onToggleLike(photo);
-                    }}
-                    aria-label={photo.liked ? 'Remove favorite' : 'Favorite photo'}
-                    className="absolute top-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm active:scale-90"
-                  >
-                    <Heart
-                      className={`h-3.5 w-3.5 ${photo.liked ? 'text-[#e05b6d]' : 'text-white/90'}`}
-                      weight={photo.liked ? 'fill' : 'regular'}
-                    />
-                  </button>
-
-                  {/* Caption + Quick Play Living Portrait */}
-                  <div className="flex items-center justify-between gap-2 px-2.5 py-2">
-                    <div className="min-w-0">
-                      <div className="truncate text-[11.5px] font-medium text-[var(--text-primary)]">
-                        {photo.caption || photo.label}
-                      </div>
-                      <div className="text-[10px] text-[var(--text-muted)]">
-                        {formatAlbumDate(photo.createdAt)}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        haptic?.(8);
-                        onPlayPortrait(photo.id);
-                      }}
-                      title="Open as Living Portrait"
-                      aria-label="Open as Living Portrait"
-                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--accent)] active:scale-90"
-                    >
-                      <Sparkle className="h-3.5 w-3.5" weight="duotone" />
-                    </button>
-                  </div>
-                </motion.div>
+                  <img
+                    src={safeSrc}
+                    alt={photo.label || 'Our photo'}
+                    loading="lazy"
+                    className="block h-auto w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                  />
+                </button>
               );
             })}
           </div>
         )}
       </div>
 
-      {/* Full-Screen Album Lightbox */}
+      {/* Clean Full-Screen Photo Lightbox */}
       <AnimatePresence>
         {activePhoto && sanitizeImageUrl(activePhoto.src) && (
           <motion.div
@@ -394,23 +302,9 @@ export default function AlbumView({
             className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white backdrop-blur-md"
           >
             <div
-              className="flex items-center justify-between px-4 pb-3"
+              className="flex items-center justify-end px-4 pb-2"
               style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 12px)' }}
             >
-              <div className="min-w-0">
-                <div className="font-editorial truncate text-[17px] italic text-white">
-                  {activePhoto.caption || activePhoto.label}
-                </div>
-                <div className="text-[11px] text-white/60">
-                  {activePhoto.uploadedBy === 'anvesha'
-                    ? 'Uploaded by Anvesha'
-                    : activePhoto.uploadedBy === 'anuj'
-                      ? 'Uploaded by Anuj'
-                      : 'Featured Memory'}{' '}
-                  · {formatAlbumDate(activePhoto.createdAt)}
-                </div>
-              </div>
-
               <button
                 type="button"
                 onClick={() => setLightboxId(null)}
@@ -438,7 +332,7 @@ export default function AlbumView({
 
               <img
                 src={sanitizeImageUrl(activePhoto.src)}
-                alt={activePhoto.caption || activePhoto.label}
+                alt={activePhoto.label || 'Our photo'}
                 className="max-h-full max-w-full rounded-2xl object-contain shadow-2xl"
               />
 
@@ -464,21 +358,6 @@ export default function AlbumView({
               <button
                 type="button"
                 onClick={() => {
-                  haptic?.(8);
-                  onToggleLike(activePhoto);
-                }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 text-[12px] font-semibold"
-              >
-                <Heart
-                  className={`h-4 w-4 ${activePhoto.liked ? 'text-[#e05b6d]' : ''}`}
-                  weight={activePhoto.liked ? 'fill' : 'regular'}
-                />
-                <span>{activePhoto.liked ? 'Favorited' : 'Favorite'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
                   const id = activePhoto.id;
                   setLightboxId(null);
                   onPlayPortrait(id);
@@ -493,7 +372,7 @@ export default function AlbumView({
                 type="button"
                 onClick={async () => {
                   await onSetWallpaper(activePhoto.src);
-                  showToast('Wallpaper updated on this device');
+                  showToast("Wallpaper updated on this device");
                 }}
                 className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 text-[12px] font-semibold"
               >

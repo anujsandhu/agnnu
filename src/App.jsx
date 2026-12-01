@@ -851,6 +851,52 @@ export default function App() {
     await processPortraitFiles(files);
   };
 
+  const handleSaveDailyToAlbum = async ({ localDataUrl, finalUrl, img, cloudinaryPublicId, slot }) => {
+    const id = `daily-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const label = slot === 'morning' ? 'Morning glow' : 'Evening glow';
+    const createdAt = Date.now();
+    loadedImgsRef.current.set(finalUrl, img);
+
+    const record = {
+      id,
+      label,
+      caption: '',
+      uploadedBy: me,
+      liked: false,
+      src: localDataUrl,
+      cloudinaryPublicId: cloudinaryPublicId || null,
+      createdAt
+    };
+
+    await savePortraitToCache(record).catch(() => {});
+    if (isFirebaseConfigured()) {
+      await saveFirestorePortrait({
+        ...record,
+        imageUrl: finalUrl
+      }).catch(() => {});
+    }
+
+    setPortraits((prev) => {
+      if (prev.some((p) => p.id === id)) return prev;
+      return [
+        ...prev,
+        {
+          id,
+          label,
+          caption: '',
+          uploadedBy: me,
+          liked: false,
+          createdAt,
+          src: finalUrl,
+          cloudinaryPublicId: cloudinaryPublicId || null,
+          img,
+          isCustom: true,
+          focal: { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.72 }
+        }
+      ];
+    });
+  };
+
   const wallpaperState = deviceWallpaper || DEFAULT_WALLPAPER;
   const activeWallpaperPreset = BUILT_IN_WALLPAPERS.find((w) => w.id === wallpaperState.id) || BUILT_IN_WALLPAPERS[0];
   const safeCustomWallpaperUrl = sanitizeImageUrl(wallpaperState.customUrl);
@@ -1306,6 +1352,7 @@ export default function App() {
             me={me}
             onSwitchMe={openIdentityPicker}
             checkins={checkins}
+            onSaveDailyToAlbum={handleSaveDailyToAlbum}
             onLock={triggerLock}
             haptic={haptic}
           />

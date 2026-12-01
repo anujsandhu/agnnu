@@ -49,6 +49,7 @@ export default function DailyCheckinView({
   me,
   onSwitchMe,
   checkins,
+  onSaveDailyToAlbum,
   onLock,
   haptic
 }) {
@@ -99,12 +100,14 @@ export default function DailyCheckinView({
     haptic?.(12);
     setUploadingSlot(slot);
     try {
-      const { src } = await compressImageForCache(file);
+      const { src, img } = await compressImageForCache(file);
       let finalUrl = src;
+      let cloudinaryPublicId = null;
       if (isCloudinaryConfigured()) {
         try {
           const uploaded = await uploadToCloudinary(src);
           finalUrl = uploaded.secureUrl;
+          cloudinaryPublicId = uploaded.publicId;
         } catch (err) {
           console.warn('Cloudinary daily photo upload failed, keeping inline compressed photo:', err);
         }
@@ -118,6 +121,15 @@ export default function DailyCheckinView({
         who: me,
         imageUrl: finalUrl,
         note
+      });
+
+      await onSaveDailyToAlbum?.({
+        localDataUrl: src,
+        finalUrl,
+        img,
+        cloudinaryPublicId,
+        slot,
+        dateKey: todayKey
       });
 
       confetti({
