@@ -9,7 +9,6 @@ import {
   DownloadSimple,
   Heart,
   Image as ImageIcon,
-  Images,
   Panorama,
   Sparkle,
   TextT,
@@ -159,18 +158,6 @@ export default function AlbumView({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activePhoto, filteredPhotos, lightboxIndex]);
 
-  const handleGalleryPick = async (e) => {
-    const files = Array.from(e.target.files || []);
-    e.target.value = '';
-    if (!files.length) return;
-    if (!isOnline) {
-      onRequireInternet?.('upload photos to your shared Album');
-      return;
-    }
-    await onUploadFiles(files);
-    showToast(`Added ${files.length} photo${files.length > 1 ? 's' : ''}`);
-  };
-
   const handleDownloadPhoto = async (photo) => {
     const safeUrl = sanitizeImageUrl(photo.src);
     if (!safeUrl) return;
@@ -222,59 +209,21 @@ export default function AlbumView({
               onClick={() => {
                 haptic?.(8);
                 if (!isOnline) {
-                  onRequireInternet?.('take and upload new photos to your shared Album');
+                  onRequireInternet?.('take or add photos to your shared Album');
                   return;
                 }
                 onOpenCamera('');
               }}
-              title="Click photo inside app"
-              aria-label="Click photo with camera"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-primary)] active:scale-95 disabled:opacity-50"
-            >
-              <Camera className="h-4.5 w-4.5" weight="duotone" />
-            </button>
-
-            <label
-              title="Upload photos"
-              aria-label="Upload photos"
-              onClick={(e) => {
-                if (!isOnline) {
-                  e.preventDefault();
-                  haptic?.(8);
-                  onRequireInternet?.('upload and sync photos in your Album');
-                }
-              }}
-              className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[12px] font-semibold text-[var(--accent-ink)] shadow-sm active:scale-95 ${
-                uploading ? 'pointer-events-none opacity-65' : ''
-              }`}
+              title="Camera or add photo"
+              aria-label="Camera or add photo"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[12px] font-semibold text-[var(--accent-ink)] shadow-sm active:scale-95 disabled:opacity-55"
             >
               {uploading ? (
                 <CircleNotch className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Images className="h-4 w-4" weight="bold" />
+                <Camera className="h-4 w-4" weight="bold" />
               )}
-              <span>{uploading ? 'Saving…' : 'Add'}</span>
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                hidden
-                disabled={uploading}
-                onChange={handleGalleryPick}
-              />
-            </label>
-
-            <button
-              type="button"
-              onClick={() => {
-                haptic?.(6);
-                onChangeHomeMode('living');
-              }}
-              title="Switch to Living Portrait"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 text-[12px] font-semibold text-[var(--text-primary)] active:scale-95"
-            >
-              <Sparkle className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
-              <span className="hidden sm:inline">Living</span>
+              <span>{uploading ? 'Saving…' : 'Add photo'}</span>
             </button>
 
             <button

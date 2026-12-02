@@ -5,14 +5,23 @@ import {
   ArrowsClockwise,
   Camera,
   Check,
+  Images,
   X
 } from '@phosphor-icons/react';
 
 /**
- * Full-screen in-app camera modal using live WebRTC viewfinder with front/rear flip,
- * instant snapshot preview, retake/confirm, and native camera input fallback.
+ * Full-screen in-app camera + direct gallery picker modal using live WebRTC viewfinder,
+ * front/rear flip, instant snapshot preview, native camera fallback, and direct gallery upload.
  */
-export default function CameraCaptureModal({ open, title = 'Click Photo', onClose, onCapture, haptic }) {
+export default function CameraCaptureModal({
+  open,
+  title = 'Click Photo',
+  allowMultiple = false,
+  onClose,
+  onCapture,
+  onSelectFiles,
+  haptic
+}) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
 
@@ -132,14 +141,30 @@ export default function CameraCaptureModal({ open, title = 'Click Photo', onClos
     );
   };
 
-  const handleNativeFallback = (e) => {
+  const handleNativeFallback = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     haptic?.(10);
-    const url = URL.createObjectURL(file);
     stopStream();
-    setCaptured({ url, file });
+    onClose();
+    if (onCapture) {
+      await onCapture(file);
+    }
+  };
+
+  const handleGalleryDirect = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!files.length) return;
+    haptic?.(10);
+    stopStream();
+    onClose();
+    if (onSelectFiles) {
+      await onSelectFiles(files);
+    } else if (onCapture) {
+      await onCapture(files[0]);
+    }
   };
 
   const handleRetake = () => {
@@ -288,7 +313,17 @@ export default function CameraCaptureModal({ open, title = 'Click Photo', onClos
                   <span className="h-full w-full rounded-full bg-white" />
                 </button>
 
-                <div className="w-[96px]" aria-hidden="true" />
+                <label className="inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 text-[11.5px] font-medium text-white/90 active:scale-95">
+                  <Images className="h-3.5 w-3.5 text-[#eab6aa]" />
+                  <span>Gallery</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple={allowMultiple}
+                    hidden
+                    onChange={handleGalleryDirect}
+                  />
+                </label>
               </>
             )}
           </div>

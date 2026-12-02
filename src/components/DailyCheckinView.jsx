@@ -6,7 +6,6 @@ import {
   CheckCircle,
   CircleNotch,
   Fire,
-  Images,
   MoonStars,
   SunHorizon,
   X
@@ -169,12 +168,6 @@ export default function DailyCheckinView({
     setCameraSlot(slot);
   };
 
-  const handleGalleryUpload = (slot) => async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    await handleUploadPhoto(slot, file);
-  };
-
   const handleNudgePartner = async () => {
     if (!isOnline) {
       onRequireInternet?.('send a daily photo reminder to your partner');
@@ -311,21 +304,8 @@ export default function DailyCheckinView({
                 ) : (
                   <Camera className="h-4.5 w-4.5" weight="fill" />
                 )}
-                <span>{mySlotDone ? 'Retake' : 'Click photo'}</span>
+                <span>{mySlotDone ? 'Retake' : 'Add photo'}</span>
               </button>
-              <label
-                title="Upload from gallery"
-                className="app-well inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center text-[var(--text-primary)] active:scale-95"
-              >
-                <Images className="h-4.5 w-4.5" />
-                <input
-                  type="file"
-                  accept="image/*"
-                  hidden
-                  disabled={Boolean(uploadingSlot)}
-                  onChange={handleGalleryUpload(activeSlot)}
-                />
-              </label>
             </div>
 
             {!partnerSlotDone && (

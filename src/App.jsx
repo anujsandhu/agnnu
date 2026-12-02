@@ -1422,12 +1422,6 @@ export default function App() {
     }
   };
 
-  const handleAddFiles = async (e) => {
-    const files = Array.from(e.target.files || []);
-    e.target.value = '';
-    await processPortraitFiles(files);
-  };
-
   const handleSaveDailyToAlbum = async ({ localDataUrl, finalUrl, img, cloudinaryPublicId, slot }) => {
     const id = `daily-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const label = slot === 'morning' ? 'Morning glow' : 'Evening glow';
@@ -1936,7 +1930,7 @@ export default function App() {
                 })}
               </div>
 
-              <div className="grid w-full grid-cols-[1.08fr_auto_1fr] gap-1.5">
+              <div className="grid w-full grid-cols-[1.15fr_1fr] gap-1.5">
                 <div className="grid grid-cols-2 rounded-[10px] bg-[#f0f0f4] p-[3px]" role="group" aria-label="Portrait style">
                   {MODES.map((m) => {
                     const active = renderMode === m.id;
@@ -1966,37 +1960,19 @@ export default function App() {
                 </div>
 
                 <motion.button
-                  whileTap={{ scale: 0.94 }}
+                  whileTap={{ scale: 0.97 }}
                   type="button"
                   disabled={uploading}
                   onClick={() => {
                     haptic(8);
                     if (!isOnline) {
-                      requireInternetFor('take and upload new living portrait photos');
+                      requireInternetFor('take or add new living portrait photos');
                       return;
                     }
                     setPortraitCamOpen(true);
                   }}
-                  title="Click a photo in-app to turn into a living portrait"
-                  aria-label="Click portrait photo with camera"
-                  className="inline-flex h-[34px] w-[36px] shrink-0 items-center justify-center rounded-[10px] bg-[#f9efed] text-[#8f473a] transition-colors active:bg-[#f1ddd9] disabled:opacity-60"
-                >
-                  <Camera className="h-4 w-4" />
-                </motion.button>
-
-                <motion.label
-                  whileTap={{ scale: 0.97 }}
-                  onClick={(e) => {
-                    if (!isOnline) {
-                      e.preventDefault();
-                      haptic(8);
-                      requireInternetFor('upload gallery photos to your shared portraits');
-                    }
-                  }}
-                  title="Add photos from gallery to upload and save more living portraits"
-                  className={`inline-flex h-[34px] w-full cursor-pointer items-center justify-center gap-1 rounded-[10px] bg-[#0b0b0e] px-2 text-[11.5px] font-semibold tracking-wide text-white whitespace-nowrap transition-colors active:bg-[#222228] ${
-                    uploading ? 'pointer-events-none opacity-75' : ''
-                  }`}
+                  title="Camera or add photos directly"
+                  className="inline-flex h-[34px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[#0b0b0e] px-2 text-[11.5px] font-semibold tracking-wide text-white whitespace-nowrap transition-colors active:bg-[#222228] disabled:opacity-65"
                 >
                   {uploading ? (
                     <>
@@ -2005,12 +1981,11 @@ export default function App() {
                     </>
                   ) : (
                     <>
-                      <Plus className="h-3.5 w-3.5" weight="bold" />
+                      <Camera className="h-3.5 w-3.5" weight="bold" />
                       <span>Add photo</span>
                     </>
                   )}
-                  <input type="file" accept="image/*" multiple hidden disabled={uploading} onChange={handleAddFiles} />
-                </motion.label>
+                </motion.button>
               </div>
             </div>
           </div>
@@ -2313,7 +2288,8 @@ export default function App() {
         <Suspense fallback={null}>
           <CameraCaptureModal
             open={portraitCamOpen}
-            title="Click Photo for Our Album"
+            title="Camera & Add Photo"
+            allowMultiple
             onClose={() => {
               setPortraitCamOpen(false);
             }}
@@ -2321,6 +2297,11 @@ export default function App() {
               const cap = pendingCamCaptionRef.current;
               pendingCamCaptionRef.current = '';
               return processPortraitFiles([file], cap);
+            }}
+            onSelectFiles={(files) => {
+              const cap = pendingCamCaptionRef.current;
+              pendingCamCaptionRef.current = '';
+              return processPortraitFiles(files, cap);
             }}
             haptic={haptic}
           />
