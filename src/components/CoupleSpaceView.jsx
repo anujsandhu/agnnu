@@ -1488,7 +1488,7 @@ export default function CoupleSpaceView({
                 />
 
                 <div
-                  className="app-well grid grid-cols-3 p-1"
+                  className="grid grid-cols-3 gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-well)] p-1"
                   role="group"
                   aria-label="Alarm mode"
                 >
@@ -1500,14 +1500,21 @@ export default function CoupleSpaceView({
                         key={opt.id}
                         type="button"
                         onClick={() => handleSelectAlarmMode(opt.id)}
-                        className={`inline-flex h-8.5 items-center justify-center gap-1 rounded-xl px-2 text-[11.5px] whitespace-nowrap transition-all cursor-pointer ${
+                        className={`relative z-0 inline-flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 text-[12px] transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)] shadow-sm'
-                            : 'font-medium text-[var(--text-muted)]'
+                            ? 'font-semibold text-[var(--accent-ink)]'
+                            : 'font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                         }`}
                       >
+                        {active && (
+                          <motion.span
+                            layoutId="alarm-mode-pill"
+                            transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                            className="absolute inset-0 -z-10 rounded-xl bg-[var(--accent)] shadow-sm"
+                          />
+                        )}
                         <ModeIcon className="h-3.5 w-3.5 shrink-0" weight={active ? 'fill' : 'regular'} />
-                        <span>{opt.label}</span>
+                        <span className="truncate">{opt.shortLabel || opt.label}</span>
                       </button>
                     );
                   })}
