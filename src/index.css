@@ -28,7 +28,7 @@
   --surface-card-strong: #1c1c23;
   --surface-well: rgba(255, 255, 255, 0.055);
   --surface-header: rgba(12, 12, 16, 0.96);
-  --surface-nav: rgba(16, 16, 22, 0.78);
+  --surface-nav: rgba(16, 16, 22, 0.72);
   --surface-whisper: linear-gradient(155deg, #2b1019 0%, #16090e 100%);
   --text-whisper: #fdeef2;
   --text-primary: rgba(255, 255, 255, 0.95);
@@ -48,7 +48,7 @@
   --surface-card-strong: #ffffff;
   --surface-well: #f7eef1;
   --surface-header: rgba(255, 250, 252, 0.96);
-  --surface-nav: rgba(255, 252, 253, 0.84);
+  --surface-nav: rgba(255, 252, 253, 0.78);
   --surface-whisper: linear-gradient(155deg, #fff1f5 0%, #fae2ea 100%);
   --text-whisper: #3a1220;
   --text-primary: #1c1115;
@@ -68,7 +68,7 @@
   --surface-card-strong: #270c17;
   --surface-well: rgba(255, 200, 218, 0.075);
   --surface-header: rgba(16, 5, 10, 0.96);
-  --surface-nav: rgba(26, 8, 15, 0.80);
+  --surface-nav: rgba(26, 8, 15, 0.74);
   --surface-whisper: linear-gradient(155deg, #3c0f20 0%, #1c070f 100%);
   --text-whisper: #fdeef2;
   --text-primary: #fcedf1;

@@ -204,7 +204,7 @@ export default function AlbumView({
   );
 
   return (
-    <section className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+88px)] md:pb-[96px]">
+    <section className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)]">
       {/* Solid Flagship Top Navbar */}
       <header
         className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
@@ -280,7 +280,7 @@ export default function AlbumView({
 
       {/* Scrollable Album Feed: Requires Internet for Cloud Albums; Cached Living Portrait stays offline */}
       {!isOnline ? (
-        <div className="flex flex-1 items-center justify-center px-4 py-6">
+        <div className="flex flex-1 items-center justify-center px-4 pt-6 pb-[calc(env(safe-area-inset-bottom,0px)+104px)]">
           <div className="app-card-strong w-full max-w-sm p-6 text-center">
             <div className="mx-auto mb-3.5 flex h-13 w-13 items-center justify-center rounded-2xl bg-[var(--accent)]/15 text-[var(--accent)]">
               <WifiSlash className="h-7 w-7" weight="duotone" />
@@ -318,7 +318,7 @@ export default function AlbumView({
         </div>
       ) : (
       <div
-        className="flex-1 overflow-y-auto px-3.5 py-4 md:px-6 md:py-5"
+        className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+104px)] md:px-6 md:pt-5 md:pb-[112px]"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
         <div className="mx-auto mb-5 w-full max-w-2xl">

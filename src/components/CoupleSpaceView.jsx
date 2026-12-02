@@ -384,7 +384,7 @@ export default function CoupleSpaceView({
 
   return (
     <section
-      className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+88px)] md:pb-[96px]"
+      className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)]"
     >
       {/* Solid Flagship Top Bar (Clean — no Live pill or Arrange button) */}
       <header
@@ -423,7 +423,7 @@ export default function CoupleSpaceView({
 
       {/* Scrollable Couple Moments */}
       <div
-        className="flex-1 overflow-y-auto px-3.5 py-4 md:px-6 md:py-5"
+        className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+104px)] md:px-6 md:pt-5 md:pb-[112px]"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
         {editingLayout && (

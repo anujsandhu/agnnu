@@ -208,7 +208,7 @@ export default function DailyCheckinView({
   ];
 
   return (
-    <section className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+88px)] md:pb-[96px]">
+    <section className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)]">
       {/* Solid Flagship Top Navbar */}
       <header
         className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
@@ -260,7 +260,7 @@ export default function DailyCheckinView({
 
       {/* Scrollable Content */}
       <div
-        className="flex-1 overflow-y-auto px-3.5 py-4 md:px-6 md:py-5"
+        className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+104px)] md:px-6 md:pt-5 md:pb-[112px]"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
         <div className="mx-auto w-full max-w-5xl space-y-4">

@@ -1906,7 +1906,7 @@ export default function App() {
 
           {/* Crisp White Portrait Console above the bottom Tab Bar */}
           <div
-            className="pointer-events-none fixed inset-x-0 z-10 flex justify-center px-3 bottom-[calc(env(safe-area-inset-bottom,0px)+84px)] md:bottom-[92px]"
+            className="pointer-events-none fixed inset-x-0 z-10 flex justify-center px-3 bottom-[calc(env(safe-area-inset-bottom,0px)+96px)] md:bottom-[104px]"
           >
             <div
               onTouchStart={(e) => {
@@ -2101,7 +2101,7 @@ export default function App() {
             haptic(8);
             switchToTab('checkin');
           }}
-          className="fixed left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-[var(--accent)] px-4 py-2 text-[12px] font-semibold text-[var(--accent-ink)] shadow-[0_10px_28px_rgba(0,0,0,0.35)] active:scale-95 bottom-[calc(env(safe-area-inset-bottom,0px)+88px)] md:bottom-[98px]"
+          className="fixed left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-[var(--accent)] px-4 py-2 text-[12px] font-semibold text-[var(--accent-ink)] shadow-[0_10px_28px_rgba(0,0,0,0.35)] active:scale-95 bottom-[calc(env(safe-area-inset-bottom,0px)+98px)] md:bottom-[106px]"
         >
           <WarningCircle className="h-4 w-4 shrink-0" weight="fill" />
           <span className="whitespace-nowrap">
@@ -2293,9 +2293,9 @@ export default function App() {
             setQuickTrayOpen(true);
           }
         }}
-        className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+12px)] left-1/2 z-20 w-[min(calc(100vw-24px),396px)] -translate-x-1/2 rounded-[28px] border border-[var(--border-strong)] bg-[var(--surface-nav)] p-1.5 shadow-[0_18px_44px_rgba(0,0,0,0.34),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-2xl backdrop-saturate-150 transition-all duration-300"
+        className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+18px)] md:bottom-[22px] left-1/2 z-30 w-[min(calc(100vw-40px),344px)] -translate-x-1/2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-nav)] p-1.5 shadow-[0_20px_48px_rgba(0,0,0,0.36),0_4px_12px_rgba(0,0,0,0.14),inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-2xl backdrop-saturate-150 transition-all duration-300"
       >
-        <div className="grid h-[54px] w-full grid-cols-3 gap-1">
+        <div className="grid h-[54px] w-full grid-cols-3 items-stretch gap-1">
           {TABS.map(({ id, label, Icon }) => {
             const active = activeTab === id;
             const showDot = id === 'checkin' && (unreadCheckin || myCurrentSlotMissing);
@@ -2309,7 +2309,7 @@ export default function App() {
                   haptic(6);
                   switchToTab(id);
                 }}
-                className={`relative flex h-full flex-col items-center justify-center gap-0.5 rounded-[22px] transition-colors duration-200 ${
+                className={`relative flex h-full w-full flex-col items-center justify-center gap-0.5 rounded-full select-none transition-colors duration-200 ${
                   active
                     ? 'text-[var(--accent)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -2319,19 +2319,19 @@ export default function App() {
                   <motion.span
                     layoutId="flutter-nav-pill"
                     transition={{ type: 'spring', stiffness: 520, damping: 36, mass: 0.7 }}
-                    className="absolute inset-0 rounded-[22px] border border-[var(--accent)]/28 bg-[var(--accent)]/14 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
+                    className="absolute inset-0 rounded-full border border-[var(--accent)]/28 bg-[var(--accent)]/16 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
                   />
                 )}
-                <span className="relative z-10 inline-flex items-center justify-center">
+                <span className="relative z-10 inline-flex h-[22px] w-[22px] items-center justify-center">
                   <motion.span
-                    animate={{ scale: active ? 1.08 : 1, y: active ? -0.5 : 0 }}
+                    animate={{ scale: active ? 1.06 : 1, y: active ? -0.5 : 0 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                    className="inline-flex"
+                    className="inline-flex items-center justify-center"
                   >
-                    <Icon className="h-[21px] w-[21px]" weight={active ? 'fill' : 'regular'} />
+                    <Icon className="h-[20px] w-[20px]" weight={active ? 'fill' : 'regular'} />
                   </motion.span>
                   {showDot && (
-                    <span className="absolute -top-0.5 -right-1.5 h-2 w-2 rounded-full bg-[var(--accent)] ring-2 ring-[var(--surface-nav)]" />
+                    <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-[var(--accent)] ring-2 ring-[var(--surface-nav)]" />
                   )}
                 </span>
                 <span
