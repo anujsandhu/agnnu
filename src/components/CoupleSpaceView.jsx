@@ -20,7 +20,6 @@ import {
   Heart,
   Images,
   Moon,
-  MusicNotes,
   PaperPlaneTilt,
   Pause,
   PencilSimple,
@@ -31,8 +30,7 @@ import {
   SpeakerHigh,
   Trash,
   Vibrate,
-  WifiHigh,
-  YoutubeLogo
+  WifiHigh
 } from '@phosphor-icons/react';
 import {
   Bell3D,
@@ -41,6 +39,7 @@ import {
   ChatBubble3D,
   EnvelopeLove3D,
   HeartSpark3D,
+  MusicNote3D,
   Pin3D,
   SparkStar3D
 } from './Icons3D.jsx';
@@ -1337,15 +1336,14 @@ export default function CoupleSpaceView({
               return wrapTile(
                 <UsCard tileId="song">
                   <CardHeader
-                    Icon={MusicNotes}
+                    Icon={MusicNote3D}
                     eyebrow="Our soundtrack"
                     title="Song of the day"
                     right={
                       songEntry ? (
-                        <StatusBadge tone="accent">
-                          <YoutubeLogo className="h-3.5 w-3.5" weight="fill" />
-                          <span>{songAuthorName}</span>
-                        </StatusBadge>
+                        <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
+                          {songAuthorName}
+                        </span>
                       ) : null
                     }
                   />
@@ -1444,7 +1442,7 @@ export default function CoupleSpaceView({
                   ) : (
                     <div className="mb-3.5">
                       <EmptyState
-                        icon={<MusicNotes className="h-5 w-5" weight="duotone" />}
+                        icon={<MusicNote3D className="h-6 w-6" />}
                         title="No song picked today"
                         description="Drop a YouTube link for a song reminding you of us today."
                       />

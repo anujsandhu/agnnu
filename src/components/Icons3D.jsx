@@ -664,3 +664,65 @@ export function Palette3D({ className = 'w-5 h-5' }) {
     </motion.svg>
   );
 }
+
+/**
+ * 3D Clay Music Note (Song of the Day)
+ */
+export function MusicNote3D({ className = 'w-5 h-5' }) {
+  const uid = cleanId(useId());
+  return (
+    <motion.svg
+      viewBox="0 0 28 28"
+      fill="none"
+      className={className}
+      animate={{ y: [0, -0.8, 0], rotate: [0, -2.5, 2.5, 0] }}
+      transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
+    >
+      <defs>
+        <linearGradient id={`${uid}-beam`} x1="8" y1="4" x2="23" y2="23" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fecdd3" />
+          <stop offset="45%" stopColor="#fb7185" />
+          <stop offset="100%" stopColor="#9f1239" />
+        </linearGradient>
+        <radialGradient id={`${uid}-disc`} cx="35%" cy="30%" r="70%">
+          <stop offset="0%" stopColor="#ffe4e6" />
+          <stop offset="50%" stopColor="#f43f5e" />
+          <stop offset="100%" stopColor="#881337" />
+        </radialGradient>
+      </defs>
+      <ellipse cx="14" cy="25.2" rx="8.5" ry="1.4" fill="rgba(136,19,55,0.22)" />
+      <path
+        d="M11 7.6L22 5.4V18.2"
+        stroke="#660b29"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        transform="translate(0 1)"
+      />
+      <path
+        d="M11 7.6V19.2"
+        stroke="#660b29"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        transform="translate(0 1)"
+      />
+      <path
+        d="M11 7.4L22 5.2V18"
+        stroke={`url(#${uid}-beam)`}
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M11 7.4V19"
+        stroke={`url(#${uid}-beam)`}
+        strokeWidth="2.8"
+        strokeLinecap="round"
+      />
+      <circle cx="8.6" cy="20" r="3.4" fill={`url(#${uid}-disc)`} stroke="rgba(255,255,255,0.75)" strokeWidth="0.8" />
+      <circle cx="19.6" cy="18.2" r="3.4" fill={`url(#${uid}-disc)`} stroke="rgba(255,255,255,0.75)" strokeWidth="0.8" />
+      <circle cx="7.7" cy="18.8" r="0.9" fill="rgba(255,255,255,0.75)" />
+      <circle cx="18.7" cy="17" r="0.9" fill="rgba(255,255,255,0.75)" />
+    </motion.svg>
+  );
+}
