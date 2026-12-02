@@ -95,7 +95,7 @@
   },
   "build": {
     "status": "success",
-    "durationMs": 2045,
+    "durationMs": 1896,
     "bundleSizeKb": 1415.6,
     "assetCount": 24,
     "warningsCount": 1,
@@ -113,7 +113,7 @@
     "openCritical": 2,
     "openHigh": 4,
     "openMedium": 3,
-    "npmAuditHigh": 5
+    "npmAuditHigh": 0
   },
   "environmentVarNames": [
     "VITE_ANDROID_APK_URL",

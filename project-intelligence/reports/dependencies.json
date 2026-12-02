@@ -3,16 +3,16 @@
   "runtimeCount": 9,
   "devCount": 6,
   "unusedRuntimeDependencies": [],
-  "outdatedStatus": "checked",
-  "outdatedCount": 3,
-  "auditStatus": "checked",
+  "outdatedStatus": "unavailable",
+  "outdatedCount": 0,
+  "auditStatus": "unavailable",
   "vulnerabilities": {
     "info": 0,
     "low": 0,
     "moderate": 0,
-    "high": 5,
+    "high": 0,
     "critical": 0,
-    "total": 5
+    "total": 0
   },
   "inventory": [
     {
@@ -53,20 +53,14 @@
       "kind": "runtime",
       "usedInSource": true,
       "outdated": null,
-      "vulnerability": "high"
+      "vulnerability": null
     },
     {
       "name": "framer-motion",
       "version": "^12.38.0",
       "kind": "runtime",
       "usedInSource": true,
-      "outdated": {
-        "current": "12.43.0",
-        "wanted": "12.43.0",
-        "latest": "14.14.0",
-        "dependent": "anvesha",
-        "location": "/Users/anujsandhu/Projects/anvesha/node_modules/framer-motion"
-      },
+      "outdated": null,
       "vulnerability": null
     },
     {
@@ -74,13 +68,7 @@
       "version": "^1.12.0",
       "kind": "runtime",
       "usedInSource": true,
-      "outdated": {
-        "current": "1.84.0",
-        "wanted": "1.86.0",
-        "latest": "1.86.0",
-        "dependent": "anvesha",
-        "location": "/Users/anujsandhu/Projects/anvesha/node_modules/lucide-react"
-      },
+      "outdated": null,
       "vulnerability": null
     },
     {
@@ -144,13 +132,7 @@
       "version": "^8.0.3",
       "kind": "dev",
       "usedInSource": false,
-      "outdated": {
-        "current": "8.4.0",
-        "wanted": "8.4.1",
-        "latest": "8.4.1",
-        "dependent": "anvesha",
-        "location": "/Users/anujsandhu/Projects/anvesha/node_modules/vite"
-      },
+      "outdated": null,
       "vulnerability": null
     }
   ]

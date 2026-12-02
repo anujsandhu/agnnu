@@ -1,6 +1,6 @@
 # System & Technical Architecture (Live Snapshot)
 
-> **Generated:** 2026-12-02T07:36:30.743Z | **Git:** `main@a39289b`
+> **Generated:** 2026-12-02T08:28:59.226Z | **Git:** `main@6f0f737`
 
 - **Pattern:** Serverless Client-First Hybrid (React 19 + Vite 8 + Capacitor 9 Android + Cloud Firestore + Cloudinary)
 - **Custom Backend Server:** No (Direct BaaS)

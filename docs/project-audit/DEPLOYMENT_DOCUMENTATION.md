@@ -1,6 +1,6 @@
 # Infrastructure & Deployment (Live Snapshot)
 
-> **Generated:** 2026-12-02T07:36:30.743Z
+> **Generated:** 2026-12-02T08:28:59.226Z
 
 - **Web Hosting (`vercel.json`):** Configured=`true` · Framework=`vite` · Headers=`X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy, Cache-Control`
 - **PWA Service Worker (`public/sw.js`):** Cache `iloveyou-app-v5`

@@ -1,6 +1,6 @@
 # Technical Debt Register (Live Snapshot)
 
-> **Generated:** 2026-12-02T07:36:30.743Z | **Tracked Items:** 15
+> **Generated:** 2026-12-02T08:28:59.226Z | **Tracked Items:** 15
 
 - **[CRITICAL] SEC-CRIT-01:** World-readable and world-writable Firestore rules (allow read, write: if true) with zero server authentication. (*firestore.rules, src/services/firestore.js*)
 - **[CRITICAL] SEC-CRIT-02:** Client-side 4-digit App Lock relies on static hardcoded LOCK_SALT and hardcoded fallback DEFAULT_PIN ("1225"). (*src/utils/appLock.js, src/services/firestore.js*)
