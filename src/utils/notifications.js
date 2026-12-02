@@ -451,6 +451,12 @@ export async function syncScheduledReminders(occasions = []) {
           title: 'Final evening photo alert',
           body: 'Click your evening photo before midnight tonight',
           schedule: { on: { hour: 21, minute: 30 }, repeats: true, allowWhileIdle: true }
+        },
+        {
+          id: 1005,
+          title: 'Tasks & Daily Question left 💭',
+          body: 'Check your Daily photo, today’s reflection question & shared bucket list!',
+          schedule: { on: { hour: 20, minute: 0 }, repeats: true, allowWhileIdle: true }
         }
       ];
 

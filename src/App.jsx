@@ -719,6 +719,23 @@ export default function App() {
       }
 
       const currentMe = meRef.current;
+      const tKey = getIstDateKey();
+      const arrivedQuestion = next?.customQuestions?.[tKey];
+      if (arrivedQuestion) {
+        const qToken = `${tKey}:${arrivedQuestion}`;
+        try {
+          const prevToken = localStorage.getItem('agnnu_notified_q_v1');
+          if (prevToken !== qToken) {
+            localStorage.setItem('agnnu_notified_q_v1', qToken);
+            if (prevToken !== null) {
+              showInstantNotification('New Daily Question 💭', arrivedQuestion);
+            }
+          }
+        } catch {
+          // Ignore storage error
+        }
+      }
+
       const lp = next?.lastPing;
       if (lp && lp.id !== lastPingIdRef.current) {
         const firstLoad = lastPingIdRef.current === null;
@@ -1736,6 +1753,42 @@ export default function App() {
   const todayIstKey = getIstDateKey();
   const todayCheckinDoc = checkins.find((d) => d.dateKey === todayIstKey);
   const myCurrentSlotMissing = !todayCheckinDoc?.[currentSlot]?.[me]?.imageUrl;
+  const myDailyAnswerMissing = !coupleState?.dailyAnswers?.[todayIstKey]?.[me];
+
+  // Notify once per slot when daily photo task or reflection question is still left
+  useEffect(() => {
+    if (lockState.locked || !identityChosen || !notifEnabled || checkinsLoading) return;
+    const pendingTasks = [];
+    if (myCurrentSlotMissing) {
+      pendingTasks.push(`${currentSlot === 'morning' ? 'Morning' : 'Evening'} check-in photo`);
+    }
+    if (myDailyAnswerMissing) {
+      pendingTasks.push("Today's reflection question");
+    }
+    if (pendingTasks.length === 0) return;
+
+    const slotStamp = `${todayIstKey}:${currentSlot}`;
+    try {
+      if (localStorage.getItem('agnnu_task_left_notified_v1') === slotStamp) return;
+      localStorage.setItem('agnnu_task_left_notified_v1', slotStamp);
+    } catch {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      showInstantNotification('Task left today ✨', pendingTasks.join(' & '));
+    }, 3500);
+    return () => clearTimeout(timer);
+  }, [
+    lockState.locked,
+    identityChosen,
+    notifEnabled,
+    checkinsLoading,
+    todayIstKey,
+    currentSlot,
+    myCurrentSlotMissing,
+    myDailyAnswerMissing
+  ]);
 
   const switchToTab = useCallback((nextTab) => {
     setActiveTab((prev) => {

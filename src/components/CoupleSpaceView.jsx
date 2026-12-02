@@ -28,7 +28,8 @@ import {
   SpeakerHigh,
   Trash,
   Vibrate,
-  WifiHigh
+  WifiHigh,
+  X
 } from '@phosphor-icons/react';
 import {
   Bell3D,
@@ -70,6 +71,8 @@ import {
   getCachedBucketList,
   getCachedLoveNotes,
   isFirebaseConfigured,
+  saveCustomMoods,
+  saveCustomQuickNotes,
   saveDailyAnswer,
   saveDailyQuestionPrompt,
   saveSecretWhisper,
@@ -333,10 +336,13 @@ export default function CoupleSpaceView({
   const heroCacheKey = `${me}:${dailyPrompt.dayKey}`;
   const [heroLoveLine, setHeroLoveLine] = useState(() => getCachedHeroLine(heroCacheKey));
   const [heroLineBusy, setHeroLineBusy] = useState(false);
-  const [questionBusy, setQuestionBusy] = useState(false);
   const [quickBusyLabel, setQuickBusyLabel] = useState('');
   const [lastQuickSentText, setLastQuickSentText] = useState('');
   const [alarmBusy, setAlarmBusy] = useState(false);
+  const [editingMoods, setEditingMoods] = useState(false);
+  const [newMoodDraft, setNewMoodDraft] = useState('');
+  const [editingQuickNotes, setEditingQuickNotes] = useState(false);
+  const [newQuickNoteDraft, setNewQuickNoteDraft] = useState('');
   const [whisperInspireBusy, setWhisperInspireBusy] = useState(false);
   const [noteInspireBusy, setNoteInspireBusy] = useState(false);
   const [songUrlDraft, setSongUrlDraft] = useState('');
@@ -476,29 +482,52 @@ export default function CoupleSpaceView({
     };
   }, [dailyPrompt.dayKey, isOnline, Boolean(syncedDailyQuestion)]);
 
-  const handleGenerateNewQuestion = async () => {
-    if (!ensureOnline('generate a new daily reflection question')) return;
-    if (questionBusy) return;
-    hapticLight();
-    setQuestionBusy(true);
-    try {
-      const nextQ = await getOrCreateDailyQuestion(
-        dailyPrompt.dayKey,
-        {
-          myName: myDisplayName,
-          partnerName,
-          period: istStatus.greeting.period,
-          exclude: activeDailyQuestion
-        },
-        { force: true }
-      );
-      if (nextQ) {
-        await saveDailyQuestionPrompt(dailyPrompt.dayKey, nextQ);
-        hapticSuccess();
-      }
-    } finally {
-      setQuestionBusy(false);
+  const moodOptionsList = useMemo(() => {
+    const custom = coupleState?.customMoods;
+    return Array.isArray(custom) && custom.length > 0 ? custom : MOODS;
+  }, [coupleState?.customMoods]);
+
+  const quickNoteOptionsList = useMemo(() => {
+    const custom = coupleState?.customQuickNotes;
+    return Array.isArray(custom) && custom.length > 0 ? custom : QUICK_NOTES;
+  }, [coupleState?.customQuickNotes]);
+
+  const handleAddCustomMood = async (e) => {
+    e.preventDefault();
+    const clean = newMoodDraft.trim();
+    if (!clean) return;
+    if (!ensureOnline('save custom mood options')) return;
+    haptic?.(8);
+    if (!moodOptionsList.includes(clean)) {
+      await saveCustomMoods([...moodOptionsList, clean]);
     }
+    setNewMoodDraft('');
+  };
+
+  const handleRemoveCustomMood = async (targetMood) => {
+    if (moodOptionsList.length <= 1) return;
+    if (!ensureOnline('update mood options')) return;
+    haptic?.(6);
+    await saveCustomMoods(moodOptionsList.filter((m) => m !== targetMood));
+  };
+
+  const handleAddCustomQuickNote = async (e) => {
+    e.preventDefault();
+    const clean = newQuickNoteDraft.trim();
+    if (!clean) return;
+    if (!ensureOnline('save quick note presets')) return;
+    haptic?.(8);
+    if (!quickNoteOptionsList.some((q) => q.label === clean)) {
+      await saveCustomQuickNotes([...quickNoteOptionsList, { label: clean, text: clean }]);
+    }
+    setNewQuickNoteDraft('');
+  };
+
+  const handleRemoveCustomQuickNote = async (targetLabel) => {
+    if (quickNoteOptionsList.length <= 1) return;
+    if (!ensureOnline('update quick note presets')) return;
+    haptic?.(6);
+    await saveCustomQuickNotes(quickNoteOptionsList.filter((q) => q.label !== targetLabel));
   };
 
   const orderedBucketList = useMemo(() => {
@@ -1517,7 +1546,7 @@ export default function CoupleSpaceView({
               <UsCard tileId="mood">
                 <CardHeader
                   Icon={HeartSpark3D}
-                  eyebrow="Touch & state"
+                  eyebrow="Touch & mood"
                   title="Mood & pings"
                   right={
                     <StatusBadge tone="accent">
@@ -1559,37 +1588,91 @@ export default function CoupleSpaceView({
                 )}
 
                 {lastPing && (
-                  <div className="mt-3 flex items-center justify-between rounded-xl bg-[var(--accent-tint)] px-3 py-2 text-[11.5px] text-[var(--accent)]">
-                    <span>
-                      <strong>{lastPing.from === 'anuj' ? 'Anuj' : 'Anvesha'}</strong> sent {lastPing.kind}
-                    </span>
-                    <span className="opacity-75">{formatRelative(lastPing.at)}</span>
+                  <div className="mt-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--accent-tint)] px-3.5 py-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--accent)]">
+                        From {lastPing.from === 'anuj' ? 'Anuj' : 'Anvesha'}
+                      </span>
+                      <span className="font-mono-num shrink-0 whitespace-nowrap text-[10.5px] text-[var(--text-muted)]">
+                        {formatRelative(lastPing.at)}
+                      </span>
+                    </div>
+                    <p className="m-0 mt-1 text-[12.5px] font-medium leading-snug text-[var(--text-primary)]">
+                      {lastPing.kind}
+                    </p>
                   </div>
                 )}
 
-                <div className="mt-3.5 flex flex-wrap gap-1.5">
-                  {MOODS.map((mood) => {
+                <div className="mt-3.5 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    Your mood
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptic?.(6);
+                      setEditingMoods((v) => !v);
+                    }}
+                    className="text-[11px] font-semibold text-[var(--accent)] cursor-pointer"
+                  >
+                    {editingMoods ? 'Done' : '+ Add / Edit'}
+                  </button>
+                </div>
+
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {moodOptionsList.map((mood) => {
                     const active = myMood === mood;
                     return (
-                      <button
-                        key={mood}
-                        type="button"
-                        onClick={() => {
-                          if (!ensureOnline('update and sync your live mood')) return;
-                          haptic?.(6);
-                          updatePartnerMood(me, mood);
-                        }}
-                        className={`rounded-full px-3 py-1.5 text-[11.5px] transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)]'
-                            : 'border border-[var(--border-subtle)] bg-[var(--surface-well)] font-medium text-[var(--text-muted)]'
-                        }`}
-                      >
-                        {mood}
-                      </button>
+                      <div key={mood} className="relative flex min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (editingMoods) return;
+                            if (!ensureOnline('update and sync your live mood')) return;
+                            haptic?.(6);
+                            updatePartnerMood(me, mood);
+                          }}
+                          className={`flex h-9 w-full min-w-0 items-center justify-center rounded-full px-3 text-[11.5px] transition-colors cursor-pointer ${
+                            editingMoods ? 'pr-7' : ''
+                          } ${
+                            active
+                              ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)]'
+                              : 'border border-[var(--border-subtle)] bg-[var(--surface-well)] font-medium text-[var(--text-muted)]'
+                          }`}
+                        >
+                          <span className="truncate">{mood}</span>
+                        </button>
+                        {editingMoods && moodOptionsList.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveCustomMood(mood)}
+                            aria-label={`Remove ${mood}`}
+                            className="absolute top-1/2 right-1.5 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--surface-card-strong)] text-[var(--text-muted)] hover:text-[var(--status-danger)] cursor-pointer"
+                          >
+                            <X className="h-3 w-3" weight="bold" />
+                          </button>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
+
+                {editingMoods && (
+                  <form onSubmit={handleAddCustomMood} className="mt-2.5 flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={newMoodDraft}
+                      onChange={(e) => setNewMoodDraft(e.target.value)}
+                      placeholder="Add mood (e.g. Cozy ☕)…"
+                      maxLength={32}
+                      className="app-input h-9 min-w-0 flex-1 px-3 text-[12px] focus:outline-none select-text"
+                    />
+                    <Button type="submit" size="sm" disabled={!newMoodDraft.trim()} className="h-9 px-3">
+                      <Plus className="h-3.5 w-3.5" weight="bold" />
+                      <span>Add</span>
+                    </Button>
+                  </form>
+                )}
               </UsCard>
             );
 
@@ -1599,17 +1682,6 @@ export default function CoupleSpaceView({
                   Icon={ChatBubble3D}
                   eyebrow="Daily reflection"
                   title="Today’s question"
-                  right={
-                    <button
-                      type="button"
-                      disabled={questionBusy}
-                      onClick={handleGenerateNewQuestion}
-                      className="inline-flex h-7.5 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--accent-tint)] px-2.5 text-[11px] font-semibold text-[var(--accent)] cursor-pointer disabled:opacity-55"
-                    >
-                      <Sparkle className={`h-3 w-3 ${questionBusy ? 'animate-spin' : ''}`} weight="fill" />
-                      <span>{questionBusy ? 'Generating…' : 'New prompt'}</span>
-                    </button>
-                  }
                 />
 
                 <p className="font-editorial m-0 mb-3.5 text-[17px] italic leading-snug text-[var(--text-primary)] select-text">
@@ -1657,32 +1729,78 @@ export default function CoupleSpaceView({
                   eyebrow="Fresh every tap"
                   title="Quick notes"
                   right={
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-tint)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--accent)]">
-                      <Sparkle className="h-3 w-3" weight="fill" />
-                      <span>Unique</span>
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        haptic?.(6);
+                        setEditingQuickNotes((v) => !v);
+                      }}
+                      className="rounded-full border border-[var(--border-subtle)] bg-[var(--accent-tint)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--accent)] cursor-pointer"
+                    >
+                      {editingQuickNotes ? 'Done' : '+ Add / Edit'}
+                    </button>
                   }
                 />
                 <div className="grid grid-cols-2 gap-2">
-                  {QUICK_NOTES.map((item) => {
+                  {quickNoteOptionsList.map((item) => {
                     const isBusy = quickBusyLabel === item.label;
                     return (
-                      <motion.button
-                        key={item.label}
-                        whileTap={{ scale: 0.96 }}
-                        type="button"
-                        disabled={Boolean(quickBusyLabel)}
-                        onClick={() => handleQuickMessage(item.label, item.text)}
-                        className="app-well flex h-11 items-center justify-center px-3 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer hover:border-[var(--border-strong)] disabled:opacity-65"
-                      >
-                        {isBusy ? 'Crafting…' : item.label}
-                      </motion.button>
+                      <div key={item.label} className="relative flex min-w-0">
+                        <motion.button
+                          whileTap={{ scale: 0.96 }}
+                          type="button"
+                          disabled={Boolean(quickBusyLabel)}
+                          onClick={() => {
+                            if (editingQuickNotes) return;
+                            handleQuickMessage(item.label, item.text);
+                          }}
+                          className={`app-well flex h-11 w-full min-w-0 items-center justify-center px-3 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer hover:border-[var(--border-strong)] disabled:opacity-65 ${
+                            editingQuickNotes ? 'pr-8' : ''
+                          }`}
+                        >
+                          <span className="truncate">{isBusy ? 'Crafting…' : item.label}</span>
+                        </motion.button>
+                        {editingQuickNotes && quickNoteOptionsList.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveCustomQuickNote(item.label)}
+                            aria-label={`Remove ${item.label}`}
+                            className="absolute top-1/2 right-1.5 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--surface-card-strong)] text-[var(--text-muted)] hover:text-[var(--status-danger)] cursor-pointer"
+                          >
+                            <X className="h-3.5 w-3.5" weight="bold" />
+                          </button>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
+                {editingQuickNotes && (
+                  <form onSubmit={handleAddCustomQuickNote} className="mt-2.5 flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={newQuickNoteDraft}
+                      onChange={(e) => setNewQuickNoteDraft(e.target.value)}
+                      placeholder="Add quick note (e.g. Chai time? ☕)…"
+                      maxLength={36}
+                      className="app-input h-9 min-w-0 flex-1 px-3 text-[12px] focus:outline-none select-text"
+                    />
+                    <Button type="submit" size="sm" disabled={!newQuickNoteDraft.trim()} className="h-9 px-3">
+                      <Plus className="h-3.5 w-3.5" weight="bold" />
+                      <span>Add</span>
+                    </Button>
+                  </form>
+                )}
                 {lastQuickSentText && (
-                  <div className="mt-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 py-2 text-[11.5px] italic text-[var(--text-muted)]">
-                    Sent: “{lastQuickSentText}”
+                  <div className="mt-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--accent-tint)] px-3.5 py-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--accent)]">
+                        Sent to {partnerName}
+                      </span>
+                      <span className="font-mono-num text-[10.5px] text-[var(--text-muted)]">just now</span>
+                    </div>
+                    <p className="m-0 mt-1 text-[12.5px] font-medium italic leading-snug text-[var(--text-primary)]">
+                      “{lastQuickSentText}”
+                    </p>
                   </div>
                 )}
               </UsCard>

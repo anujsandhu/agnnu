@@ -381,6 +381,8 @@ const DEFAULT_COUPLE_STATE = {
   lastActivity: null,
   activeAlarm: null,
   songOfTheDay: null,
+  customMoods: null,
+  customQuickNotes: null,
   pairing: null,
   typing: {
     anuj: null,
@@ -447,6 +449,8 @@ export function mergeCoupleState(liveData, signalData) {
     wallpaper: pickNewerEntry(safeSig.wallpaper, safeLive.wallpaper, 'updatedAt') || DEFAULT_COUPLE_STATE.wallpaper,
     dailyAnswers: mergeDailyAnswers(safeLive.dailyAnswers, safeSig.dailyAnswers),
     customQuestions: { ...(safeLive.customQuestions || {}), ...(safeSig.customQuestions || {}) },
+    customMoods: Array.isArray(safeLive.customMoods) ? safeLive.customMoods : null,
+    customQuickNotes: Array.isArray(safeLive.customQuickNotes) ? safeLive.customQuickNotes : null,
     pairing: pickNewerEntry(safeSig.pairing, safeLive.pairing, 'pairedAt') || pickNewerEntry(safeSig.pairing, safeLive.pairing, 'createdAt'),
     profiles: {
       anuj: { ...DEFAULT_COUPLE_STATE.profiles.anuj, ...(safeLive.profiles?.anuj || {}), ...(safeSig.profiles?.anuj || {}) },
@@ -715,6 +719,40 @@ export async function saveDailyQuestionPrompt(dayKey, question) {
     { customQuestions: { [dayKey]: clean } },
     { merge: true }
   );
+}
+
+export async function saveCustomMoods(moodList = []) {
+  const clean = Array.isArray(moodList)
+    ? moodList.map((m) => String(m || '').trim()).filter(Boolean).slice(0, 16)
+    : [];
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    writeLocal(LOCAL_KEYS.couple, { ...cur, customMoods: clean });
+    return clean;
+  }
+  await setDoc(doc(db, ...COUPLE_DOC_PATH), { customMoods: clean }, { merge: true });
+  return clean;
+}
+
+export async function saveCustomQuickNotes(noteList = []) {
+  const clean = Array.isArray(noteList)
+    ? noteList
+        .map((n) => ({
+          label: String(n?.label || '').trim(),
+          text: String(n?.text || n?.label || '').trim()
+        }))
+        .filter((n) => n.label)
+        .slice(0, 16)
+    : [];
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    writeLocal(LOCAL_KEYS.couple, { ...cur, customQuickNotes: clean });
+    return clean;
+  }
+  await setDoc(doc(db, ...COUPLE_DOC_PATH), { customQuickNotes: clean }, { merge: true });
+  return clean;
 }
 
 export async function sendCouplePing(from, kind) {

@@ -174,3 +174,12 @@ test('mergeCoupleState merges partner deviceStatus cleanly by updatedAt', () => 
   assert.equal(merged.deviceStatus.anvesha.airplaneMode, true);
   assert.equal(merged.deviceStatus.anvesha.batteryPct, 45);
 });
+
+test('mergeCoupleState preserves customMoods and customQuickNotes cleanly', () => {
+  const merged = mergeCoupleState({
+    customMoods: ['Cozy ☕', 'Missing you 🤍'],
+    customQuickNotes: [{ label: 'Chai date?', text: 'Wanna grab chai together?' }]
+  });
+  assert.deepEqual(merged.customMoods, ['Cozy ☕', 'Missing you 🤍']);
+  assert.equal(merged.customQuickNotes[0].label, 'Chai date?');
+});
