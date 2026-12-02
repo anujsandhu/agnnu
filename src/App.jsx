@@ -340,6 +340,7 @@ export default function App() {
   const [offlineModalOpen, setOfflineModalOpen] = useState(false);
   const [availableUpdate, setAvailableUpdate] = useState(null);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [usArrangeMode, setUsArrangeMode] = useState(false);
 
   const builtInInitial = BUILT_IN_PORTRAITS.map((p) => ({
     ...p,
@@ -1415,6 +1416,7 @@ export default function App() {
       profileSettingsOpen ||
       portraitCamOpen ||
       incomingAlarm ||
+      (activeTab === 'couple' && usArrangeMode) ||
       (activeTab === 'portrait' && homeMode === 'living')
     ) {
       tabSwipeRef.current = { x: 0, y: 0, blocked: true };
@@ -1942,6 +1944,8 @@ export default function App() {
                   resolvedTheme={resolvedTheme}
                   isOnline={isOnline}
                   onRequireInternet={requireInternetFor}
+                  editingLayout={usArrangeMode}
+                  onChangeEditingLayout={setUsArrangeMode}
                   haptic={haptic}
                 />
               )}
@@ -2018,6 +2022,10 @@ export default function App() {
             availableUpdate={availableUpdate}
             onCheckUpdates={() => checkForUpdates({ manual: true })}
             onOpenUpdateModal={() => setUpdateModalOpen(true)}
+            onOpenArrangeTiles={() => {
+              switchToTab('couple');
+              setUsArrangeMode(true);
+            }}
             onSwitchIdentity={openIdentityPicker}
             onClose={() => setProfileSettingsOpen(false)}
             haptic={haptic}

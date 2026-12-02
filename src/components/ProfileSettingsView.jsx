@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowsClockwise,
+  ArrowsDownUp,
   At,
   Bell,
   BellSlash,
@@ -75,6 +76,7 @@ export default function ProfileSettingsView({
   availableUpdate = null,
   onCheckUpdates,
   onOpenUpdateModal,
+  onOpenArrangeTiles,
   onSwitchIdentity,
   onClose,
   haptic
@@ -596,6 +598,32 @@ export default function ProfileSettingsView({
                       ))}
                     </div>
                   </div>
+
+                  {/* Rearrange Us Tiles (Inside Settings, Not in Navbar) */}
+                  {onOpenArrangeTiles && (
+                    <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+                      <div>
+                        <div className="text-[12px] font-medium text-[var(--text-primary)]">
+                          Rearrange Us tiles
+                        </div>
+                        <div className="text-[10.5px] text-[var(--text-muted)]">
+                          Drag &amp; drop to reorder your Us cards
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          haptic?.(8);
+                          onClose?.();
+                          onOpenArrangeTiles?.();
+                        }}
+                        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[11.5px] font-semibold text-[var(--accent)] active:scale-95"
+                      >
+                        <ArrowsDownUp className="h-3.5 w-3.5" weight="bold" />
+                        <span>Drag &amp; move</span>
+                      </button>
+                    </div>
+                  )}
 
                   {/* App Version & Play Store Updates (Native App Only) */}
                   <div className="border-t border-[var(--border-subtle)] pt-3">

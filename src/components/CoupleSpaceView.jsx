@@ -1,16 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { Reorder, motion, useDragControls } from 'framer-motion';
 import {
   Alarm,
   ArrowClockwise,
-  ArrowDown,
-  ArrowsDownUp,
   ArrowSquareOut,
-  ArrowUp,
   CalendarHeart,
   Camera,
   ChatCircleDots,
   Check,
+  DotsSixVertical,
   Eye,
   EyeSlash,
   Heart,
@@ -22,7 +20,6 @@ import {
   Plus,
   Sparkle,
   SpeakerHigh,
-  Swap,
   Trash,
   Vibrate
 } from '@phosphor-icons/react';
@@ -30,9 +27,7 @@ import { launchConfetti } from '../utils/confetti.js';
 import {
   DEFAULT_US_TILE_ORDER,
   loadTileOrder,
-  moveTileBy,
-  saveTileOrder,
-  swapTiles
+  saveTileOrder
 } from '../utils/tileOrder.js';
 import AvatarChip from './AvatarChip.jsx';
 import { SkeletonBlock } from './Skeletons.jsx';
@@ -111,6 +106,42 @@ function formatRelative(ts) {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
+function DraggableUsTile({ tileId, tileMeta, index, haptic, children }) {
+  const dragControls = useDragControls();
+  return (
+    <Reorder.Item
+      value={tileId}
+      dragListener={false}
+      dragControls={dragControls}
+      whileDrag={{ scale: 1.015, zIndex: 30, boxShadow: '0 18px 40px rgba(0,0,0,0.38)' }}
+      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+      data-no-tab-swipe
+      className="list-none rounded-[26px] border border-[var(--accent)]/40 bg-[var(--surface-card)]/90 p-2 select-none"
+    >
+      <div
+        onPointerDown={(e) => {
+          haptic?.(8);
+          dragControls.start(e);
+        }}
+        style={{ touchAction: 'none' }}
+        className="mb-1.5 flex cursor-grab items-center justify-between gap-2 rounded-xl px-2 py-1.5 active:cursor-grabbing"
+      >
+        <div className="flex items-center gap-2">
+          <DotsSixVertical className="h-4.5 w-4.5 text-[var(--accent)]" weight="bold" />
+          <span className="font-mono-num inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent)]/18 px-1.5 text-[10.5px] font-bold text-[var(--accent)]">
+            #{index + 1}
+          </span>
+          <span className="text-[12px] font-semibold text-[var(--text-primary)]">
+            {tileMeta.label}
+          </span>
+        </div>
+        <span className="text-[10.5px] font-medium text-[var(--text-muted)]">Hold &amp; drag</span>
+      </div>
+      {children}
+    </Reorder.Item>
+  );
+}
+
 export default function CoupleSpaceView({
   me,
   onOpenSettings,
@@ -124,6 +155,8 @@ export default function CoupleSpaceView({
   resolvedTheme,
   isOnline = true,
   onRequireInternet,
+  editingLayout = false,
+  onChangeEditingLayout,
   haptic
 }) {
   const [bucketList, setBucketList] = useState(getCachedBucketList);
@@ -142,48 +175,21 @@ export default function CoupleSpaceView({
   const [alarmStatus, setAlarmStatus] = useState('');
   const [sentBadge, setSentBadge] = useState('');
   const [tileOrder, setTileOrder] = useState(() => loadTileOrder(me));
-  const [editingLayout, setEditingLayout] = useState(false);
-  const [movingTileId, setMovingTileId] = useState(null);
   const isCloudLive = isFirebaseConfigured();
 
   useEffect(() => {
     setTileOrder(loadTileOrder(me));
-    setMovingTileId(null);
   }, [me]);
 
-  const handleMoveTile = (tileId, delta) => {
-    haptic?.(8);
-    setTileOrder((prev) => {
-      const next = moveTileBy(prev, tileId, delta);
-      saveTileOrder(me, next);
-      return next;
-    });
-  };
-
-  const handleSwapTap = (tileId) => {
-    haptic?.(8);
-    if (!movingTileId) {
-      setMovingTileId(tileId);
-      return;
-    }
-    if (movingTileId === tileId) {
-      setMovingTileId(null);
-      return;
-    }
-    const sourceId = movingTileId;
-    setMovingTileId(null);
-    setTileOrder((prev) => {
-      const next = swapTiles(prev, sourceId, tileId);
-      saveTileOrder(me, next);
-      return next;
-    });
+  const handleReorderTiles = (nextOrder) => {
+    setTileOrder(nextOrder);
+    saveTileOrder(me, nextOrder);
   };
 
   const handleResetTileOrder = () => {
     haptic?.(10);
     const next = DEFAULT_US_TILE_ORDER.slice();
     setTileOrder(next);
-    setMovingTileId(null);
     saveTileOrder(me, next);
   };
 
@@ -378,7 +384,7 @@ export default function CoupleSpaceView({
     <section
       className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+74px)] md:pb-[92px]"
     >
-      {/* Solid Flagship Top Bar */}
+      {/* Solid Flagship Top Bar (Clean — no Live pill or Arrange button) */}
       <header
         className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 10px)' }}
@@ -388,43 +394,9 @@ export default function CoupleSpaceView({
             <h1 className="font-editorial m-0 truncate text-[22px] font-medium italic tracking-tight text-[var(--text-primary)]">
               Anuj &amp; Anvesha
             </h1>
-            <span
-              title={isCloudLive ? 'Live sync active' : 'Device preview'}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--text-muted)]"
-            >
-              <span className={`h-1.5 w-1.5 rounded-full ${isCloudLive ? 'bg-emerald-500' : 'bg-[var(--accent)]'}`} />
-              <span>{isCloudLive ? 'Live' : 'Local'}</span>
-            </span>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                haptic?.(8);
-                setEditingLayout((v) => !v);
-                setMovingTileId(null);
-              }}
-              aria-pressed={editingLayout}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold transition-colors active:scale-95 ${
-                editingLayout
-                  ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
-                  : 'border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-primary)]'
-              }`}
-            >
-              {editingLayout ? (
-                <>
-                  <Check className="h-3.5 w-3.5" weight="bold" />
-                  <span>Done</span>
-                </>
-              ) : (
-                <>
-                  <ArrowsDownUp className="h-3.5 w-3.5 text-[var(--accent)]" weight="bold" />
-                  <span>Arrange</span>
-                </>
-              )}
-            </button>
-
             <button
               type="button"
               onClick={() => {
@@ -453,25 +425,36 @@ export default function CoupleSpaceView({
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
         {editingLayout && (
-          <div className="app-card-strong mx-auto mb-4 flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-2.5">
+          <div className="app-card-strong mx-auto mb-4 flex w-full max-w-2xl items-center justify-between gap-2 px-4 py-2.5">
             <span className="text-[12px] font-medium text-[var(--text-primary)]">
-              {movingTileId
-                ? 'Tap another tile to swap spots'
-                : 'Use arrows to move or tap Swap between any two tiles'}
+              Hold &amp; drag tiles to move them
             </span>
-            <button
-              type="button"
-              onClick={handleResetTileOrder}
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 text-[11.5px] font-semibold text-[var(--accent)] active:scale-95"
-            >
-              <ArrowClockwise className="h-3.5 w-3.5" weight="bold" />
-              <span>Reset</span>
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleResetTileOrder}
+                className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 text-[11.5px] font-semibold text-[var(--text-muted)] active:scale-95"
+              >
+                <ArrowClockwise className="h-3.5 w-3.5" weight="bold" />
+                <span>Reset</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  haptic?.(8);
+                  onChangeEditingLayout?.(false);
+                }}
+                className="inline-flex h-8 items-center gap-1 rounded-full bg-[var(--accent)] px-3 text-[11.5px] font-semibold text-[var(--accent-ink)] active:scale-95"
+              >
+                <Check className="h-3.5 w-3.5" weight="bold" />
+                <span>Done</span>
+              </button>
+            </div>
           </div>
         )}
 
-        <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-4 md:grid-cols-2 md:items-start lg:grid-cols-3">
-          {tileOrder.map((tileId, tileIndex) => {
+        {(() => {
+          const tileItems = tileOrder.map((tileId, tileIndex) => {
             const tileMeta = {
               hero: { spanClass: 'md:col-span-2 lg:col-span-3', label: 'Couple hub' },
               whisper: { spanClass: '', label: 'Secret whisper' },
@@ -485,69 +468,22 @@ export default function CoupleSpaceView({
             }[tileId];
             if (!tileMeta) return null;
 
-            const isMovingSource = movingTileId === tileId;
-            const wrapTile = (cardBody) => (
-              <motion.div
-                key={tileId}
-                layout
-                transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                className={`${tileMeta.spanClass} ${
-                  editingLayout
-                    ? isMovingSource
-                      ? 'rounded-[26px] ring-2 ring-[var(--accent)]'
-                      : 'rounded-[26px] ring-1 ring-[var(--border-strong)]'
-                    : ''
-                }`}
-              >
-                {editingLayout && (
-                  <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono-num inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-[var(--accent)]/18 px-2 text-[11px] font-bold text-[var(--accent)]">
-                        #{tileIndex + 1}
-                      </span>
-                      <span className="text-[11.5px] font-semibold text-[var(--text-muted)]">
-                        {tileMeta.label}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleSwapTap(tileId)}
-                        className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold active:scale-95 ${
-                          isMovingSource
-                            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                            : movingTileId
-                              ? 'border border-[var(--accent)] bg-[var(--accent)]/18 text-[var(--accent)]'
-                              : 'border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-primary)]'
-                        }`}
-                      >
-                        <Swap className="h-3.5 w-3.5" weight="bold" />
-                        <span>{isMovingSource ? 'Cancel' : movingTileId ? 'Place here' : 'Swap'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={tileIndex === 0}
-                        onClick={() => handleMoveTile(tileId, -1)}
-                        aria-label={`Move ${tileMeta.label} up`}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-primary)] active:scale-95 disabled:opacity-35"
-                      >
-                        <ArrowUp className="h-3.5 w-3.5" weight="bold" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={tileIndex === tileOrder.length - 1}
-                        onClick={() => handleMoveTile(tileId, 1)}
-                        aria-label={`Move ${tileMeta.label} down`}
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-primary)] active:scale-95 disabled:opacity-35"
-                      >
-                        <ArrowDown className="h-3.5 w-3.5" weight="bold" />
-                      </button>
-                    </div>
-                  </div>
-                )}
-                {cardBody}
-              </motion.div>
-            );
+            const wrapTile = (cardBody) =>
+              editingLayout ? (
+                <DraggableUsTile
+                  key={tileId}
+                  tileId={tileId}
+                  tileMeta={tileMeta}
+                  index={tileIndex}
+                  haptic={haptic}
+                >
+                  {cardBody}
+                </DraggableUsTile>
+              ) : (
+                <div key={tileId} className={tileMeta.spanClass}>
+                  {cardBody}
+                </div>
+              );
 
             if (tileId === 'hero') return wrapTile(
               // Flagship Hero Card: Duo Presence, Moods & Live Distance
@@ -1295,8 +1231,23 @@ export default function CoupleSpaceView({
           </div>
             );
             return null;
-          })}
-        </div>
+          });
+
+          return editingLayout ? (
+            <Reorder.Group
+              axis="y"
+              values={tileOrder}
+              onReorder={handleReorderTiles}
+              className="m-0 mx-auto flex w-full max-w-2xl list-none flex-col gap-3.5 p-0"
+            >
+              {tileItems}
+            </Reorder.Group>
+          ) : (
+            <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-4 md:grid-cols-2 md:items-start lg:grid-cols-3">
+              {tileItems}
+            </div>
+          );
+        })()}
       </div>
     </section>
   );
