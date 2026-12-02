@@ -383,7 +383,7 @@ export default function CoupleSpaceView({
 
   return (
     <section
-      className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+74px)] md:pb-[92px]"
+      className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+88px)] md:pb-[96px]"
     >
       {/* Solid Flagship Top Bar (Clean — no Live pill or Arrange button) */}
       <header

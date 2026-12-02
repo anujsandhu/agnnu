@@ -186,7 +186,7 @@ export default function AlbumView({
   );
 
   return (
-    <section className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+74px)] md:pb-[92px]">
+    <section className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)] pb-[calc(env(safe-area-inset-bottom,0px)+88px)] md:pb-[96px]">
       {/* Solid Flagship Top Navbar */}
       <header
         className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"

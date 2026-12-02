@@ -1847,7 +1847,7 @@ export default function App() {
 
           {/* Crisp White Portrait Console above the bottom Tab Bar */}
           <div
-            className="pointer-events-none fixed inset-x-0 z-10 flex justify-center px-3 bottom-[calc(env(safe-area-inset-bottom,0px)+64px)] md:bottom-[86px]"
+            className="pointer-events-none fixed inset-x-0 z-10 flex justify-center px-3 bottom-[calc(env(safe-area-inset-bottom,0px)+84px)] md:bottom-[92px]"
           >
             <div
               onTouchStart={(e) => {
@@ -2042,7 +2042,7 @@ export default function App() {
             haptic(8);
             switchToTab('checkin');
           }}
-          className="fixed left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-[var(--accent)] px-4 py-2 text-[12px] font-semibold text-[var(--accent-ink)] shadow-[0_10px_28px_rgba(0,0,0,0.35)] active:scale-95 bottom-[calc(env(safe-area-inset-bottom,0px)+76px)] md:bottom-[96px]"
+          className="fixed left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-[var(--accent)] px-4 py-2 text-[12px] font-semibold text-[var(--accent-ink)] shadow-[0_10px_28px_rgba(0,0,0,0.35)] active:scale-95 bottom-[calc(env(safe-area-inset-bottom,0px)+88px)] md:bottom-[98px]"
         >
           <WarningCircle className="h-4 w-4 shrink-0" weight="fill" />
           <span className="whitespace-nowrap">
@@ -2216,7 +2216,7 @@ export default function App() {
         </button>
       )}
 
-      {/* Solid Flagship Bottom Dock with Gliding Pill & Pull-Up Quick Tray */}
+      {/* Flagship Floating Frosted-Glass Bottom Navigation Bar */}
       <nav
         aria-label="Primary navigation"
         onTouchStart={(e) => {
@@ -2230,51 +2230,52 @@ export default function App() {
             setQuickTrayOpen(true);
           }
         }}
-        className="fixed inset-x-0 bottom-0 z-20 flex flex-col items-center border-t border-[var(--border-strong)] bg-[var(--surface-nav)] shadow-[0_-8px_28px_rgba(0,0,0,0.22)] transition-all duration-300 md:inset-x-auto md:bottom-4 md:left-1/2 md:w-[440px] md:-translate-x-1/2 md:rounded-3xl md:border md:shadow-[var(--shadow-strong)]"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+        className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+12px)] left-1/2 z-20 w-[min(calc(100vw-24px),396px)] -translate-x-1/2 rounded-[28px] border border-[var(--border-strong)] bg-[var(--surface-nav)] p-1.5 shadow-[0_18px_44px_rgba(0,0,0,0.34),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-2xl backdrop-saturate-150 transition-all duration-300"
       >
-        <button
-          type="button"
-          onClick={() => {
-            haptic(8);
-            setQuickTrayOpen((v) => !v);
-          }}
-          aria-label="Open quick action tray"
-          className="flex h-4 w-full items-center justify-center pt-1.5"
-        >
-          <span className="h-1 w-10 rounded-full bg-[var(--text-muted)]/35 transition-colors hover:bg-[var(--accent)]" />
-        </button>
-        <div className="grid h-[58px] w-full max-w-[460px] grid-cols-3 px-2">
+        <div className="grid h-[54px] w-full grid-cols-3 gap-1">
           {TABS.map(({ id, label, Icon }) => {
             const active = activeTab === id;
             const showDot = id === 'checkin' && (unreadCheckin || myCurrentSlotMissing);
             return (
               <motion.button
                 key={id}
-                whileTap={{ scale: 0.92 }}
+                whileTap={{ scale: 0.94 }}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => {
                   haptic(6);
                   switchToTab(id);
                 }}
-                className={`relative flex flex-col items-center justify-center gap-0.5 transition-colors ${
-                  active ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                className={`relative flex h-full flex-col items-center justify-center gap-0.5 rounded-[22px] transition-colors duration-200 ${
+                  active
+                    ? 'text-[var(--accent)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <div className="relative flex h-8 w-14 items-center justify-center">
-                  {active && (
-                    <motion.span
-                      layoutId="flutter-nav-pill"
-                      transition={{ type: 'spring', stiffness: 480, damping: 34 }}
-                      className="absolute inset-0 rounded-full border border-[var(--accent)]/25 bg-[var(--accent)]/16"
-                    />
-                  )}
-                  <Icon className="relative z-10 h-[21px] w-[21px]" weight={active ? 'fill' : 'regular'} />
+                {active && (
+                  <motion.span
+                    layoutId="flutter-nav-pill"
+                    transition={{ type: 'spring', stiffness: 520, damping: 36, mass: 0.7 }}
+                    className="absolute inset-0 rounded-[22px] border border-[var(--accent)]/28 bg-[var(--accent)]/14 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
+                  />
+                )}
+                <span className="relative z-10 inline-flex items-center justify-center">
+                  <motion.span
+                    animate={{ scale: active ? 1.08 : 1, y: active ? -0.5 : 0 }}
+                    transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+                    className="inline-flex"
+                  >
+                    <Icon className="h-[21px] w-[21px]" weight={active ? 'fill' : 'regular'} />
+                  </motion.span>
                   {showDot && (
-                    <span className="absolute top-0.5 right-3 z-10 h-2.5 w-2.5 rounded-full bg-[var(--accent)] ring-2 ring-[var(--surface-nav)]" />
+                    <span className="absolute -top-0.5 -right-1.5 h-2 w-2 rounded-full bg-[var(--accent)] ring-2 ring-[var(--surface-nav)]" />
                   )}
-                </div>
-                <span className={`text-[11px] tracking-wide ${active ? 'font-semibold' : 'font-medium'}`}>
+                </span>
+                <span
+                  className={`relative z-10 text-[10.5px] leading-none tracking-[0.015em] ${
+                    active ? 'font-semibold' : 'font-medium opacity-85'
+                  }`}
+                >
                   {label}
                 </span>
               </motion.button>

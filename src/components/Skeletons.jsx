@@ -8,7 +8,7 @@ export function AlbumTabSkeleton() {
     <section
       aria-busy="true"
       aria-label="Loading album"
-      className="relative z-10 flex h-full w-full flex-col pb-[calc(env(safe-area-inset-bottom,0px)+74px)] md:pb-[92px]"
+      className="relative z-10 flex h-full w-full flex-col pb-[calc(env(safe-area-inset-bottom,0px)+88px)] md:pb-[96px]"
     >
       <header
         className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
@@ -50,7 +50,7 @@ export function DailyTabSkeleton() {
     <section
       aria-busy="true"
       aria-label="Loading daily check-in"
-      className="relative z-10 flex h-full w-full flex-col pb-[calc(env(safe-area-inset-bottom,0px)+74px)] md:pb-[92px]"
+      className="relative z-10 flex h-full w-full flex-col pb-[calc(env(safe-area-inset-bottom,0px)+88px)] md:pb-[96px]"
     >
       <header
         className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
@@ -94,7 +94,7 @@ export function CoupleTabSkeleton() {
     <section
       aria-busy="true"
       aria-label="Loading us space"
-      className="relative z-10 flex h-full w-full flex-col pb-[calc(env(safe-area-inset-bottom,0px)+74px)] md:pb-[92px]"
+      className="relative z-10 flex h-full w-full flex-col pb-[calc(env(safe-area-inset-bottom,0px)+88px)] md:pb-[96px]"
     >
       <header
         className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
