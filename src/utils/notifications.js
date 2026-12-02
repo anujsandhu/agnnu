@@ -1,7 +1,6 @@
-import { registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { AppPermissions } from './appPermissionsPlugin.js';
 
-const AppPermissions = registerPlugin('AppPermissions');
 const NOTIF_PREF_KEY = 'anvesha_notifications_enabled_v1';
 const TYPING_NOTIF_ID = 4001;
 

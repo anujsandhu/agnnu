@@ -1,7 +1,6 @@
-import { registerPlugin } from '@capacitor/core';
+import { AppPermissions } from './appPermissionsPlugin.js';
 import { persistPinHashToVault } from './identityPersistence.js';
 
-const AppPermissions = registerPlugin('AppPermissions');
 const isCapacitorNative = () =>
   typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.());
 

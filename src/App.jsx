@@ -825,21 +825,6 @@ export default function App() {
           });
         });
       }, 1200);
-      const wp = next?.wallpaper;
-      if (
-        wp?.id &&
-        (wp.updatedAt || 0) > lastWallpaperAtRef.current &&
-        BUILT_IN_WALLPAPERS.some((w) => w.id === wp.id)
-      ) {
-        lastWallpaperAtRef.current = wp.updatedAt || Date.now();
-        const syncedWp = { id: wp.id, customUrl: null };
-        setDeviceWallpaper((prev) => (prev?.id === syncedWp.id ? prev : syncedWp));
-        try {
-          localStorage.setItem(WALLPAPER_STORAGE_KEY, JSON.stringify(syncedWp));
-        } catch {
-          // Ignore
-        }
-      }
 
       const currentMe = meRef.current;
       const partner = currentMe === 'anuj' ? 'anvesha' : 'anuj';
