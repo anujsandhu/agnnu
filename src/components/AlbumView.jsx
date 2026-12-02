@@ -360,7 +360,7 @@ export default function AlbumView({
       {/* Scrollable Editorial Gallery (Offline Cached Photos + Pull-to-Refresh!) */}
       <PullToRefresh
         onRefresh={() => new Promise((r) => setTimeout(r, 350))}
-        className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+106px)] md:px-6 md:pt-5 md:pb-[112px]"
+        className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+126px)] md:px-6 md:pt-5 md:pb-[128px]"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
         {!isOnline && (

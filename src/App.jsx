@@ -2451,23 +2451,6 @@ export default function App() {
         </AnimatePresence>
       </TabErrorBoundary>
 
-      {/* Mandatory Daily Morning/Evening Photo In-App Alert Banner */}
-      {!lockState.locked && identityChosen && allPermissionsGranted && myCurrentSlotMissing && activeTab !== 'checkin' && (
-        <button
-          type="button"
-          onClick={() => {
-            haptic(8);
-            switchToTab('checkin');
-          }}
-          className="fixed left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-[var(--accent)] px-4 py-2 text-[12px] font-semibold text-[var(--accent-ink)] shadow-[0_10px_28px_rgba(0,0,0,0.35)] active:scale-95 bottom-[calc(env(safe-area-inset-bottom,0px)+98px)] md:bottom-[106px]"
-        >
-          <WarningCircle className="h-4 w-4 shrink-0" weight="fill" />
-          <span className="whitespace-nowrap">
-            {currentSlot === 'morning' ? 'Morning photo required · Tap' : 'Evening photo required · Tap'}
-          </span>
-        </button>
-      )}
-
       {/* Flutter-Style Draggable Quick Tray Sheet (Swipe up from bottom bar or tap handle) */}
       {!lockState.locked && (
         <Suspense fallback={null}>
