@@ -318,7 +318,8 @@ export default function App() {
   const [deviceWallpaper, setDeviceWallpaper] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(WALLPAPER_STORAGE_KEY) || 'null');
-      return saved?.id ? saved : DEFAULT_WALLPAPER;
+      const isAllowedPreset = saved?.id && BUILT_IN_WALLPAPERS.some((w) => w.id === saved.id);
+      return isAllowedPreset ? { id: saved.id, customUrl: null } : DEFAULT_WALLPAPER;
     } catch {
       return DEFAULT_WALLPAPER;
     }
@@ -1471,8 +1472,7 @@ export default function App() {
 
   const wallpaperState = deviceWallpaper || DEFAULT_WALLPAPER;
   const activeWallpaperPreset = BUILT_IN_WALLPAPERS.find((w) => w.id === wallpaperState.id) || BUILT_IN_WALLPAPERS[0];
-  const safeCustomWallpaperUrl = sanitizeImageUrl(wallpaperState.customUrl);
-  const bgImageUrl = safeCustomWallpaperUrl || sanitizeImageUrl(activeWallpaperPreset.imageUrl);
+  const bgImageUrl = sanitizeImageUrl(activeWallpaperPreset.imageUrl);
 
   const allPermissionsGranted =
     permStatus.camera === 'granted' &&

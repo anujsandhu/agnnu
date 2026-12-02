@@ -105,19 +105,19 @@ function UsCard({ tileId, resolvedTheme, children }) {
 
   const scrimStyle = isWhisper
     ? isLight
-      ? 'linear-gradient(135deg, rgba(255, 242, 246, 0.86) 0%, rgba(250, 224, 234, 0.74) 55%, rgba(246, 206, 220, 0.62) 100%)'
-      : 'linear-gradient(135deg, rgba(26, 7, 15, 0.82) 0%, rgba(36, 9, 20, 0.64) 55%, rgba(18, 5, 10, 0.50) 100%)'
+      ? 'linear-gradient(135deg, rgba(255, 244, 248, 0.90) 0%, rgba(250, 228, 236, 0.80) 58%, rgba(246, 214, 226, 0.68) 100%)'
+      : 'linear-gradient(135deg, rgba(24, 7, 14, 0.86) 0%, rgba(34, 9, 19, 0.72) 58%, rgba(18, 5, 10, 0.58) 100%)'
     : isLight
-      ? 'linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 249, 251, 0.74) 55%, rgba(255, 242, 246, 0.56) 100%)'
+      ? 'linear-gradient(135deg, rgba(255, 255, 255, 0.91) 0%, rgba(255, 250, 252, 0.80) 58%, rgba(255, 244, 248, 0.64) 100%)'
       : resolvedTheme === 'romance'
-        ? 'linear-gradient(135deg, rgba(27, 8, 16, 0.86) 0%, rgba(27, 8, 16, 0.68) 58%, rgba(42, 11, 22, 0.50) 100%)'
-        : 'linear-gradient(135deg, rgba(19, 19, 25, 0.86) 0%, rgba(19, 19, 25, 0.68) 58%, rgba(24, 24, 33, 0.50) 100%)';
+        ? 'linear-gradient(135deg, rgba(27, 8, 16, 0.88) 0%, rgba(27, 8, 16, 0.74) 58%, rgba(40, 11, 22, 0.58) 100%)'
+        : 'linear-gradient(135deg, rgba(18, 18, 24, 0.88) 0%, rgba(18, 18, 24, 0.74) 58%, rgba(24, 24, 33, 0.58) 100%)';
 
   const frameClass = isWhisper
-    ? 'relative overflow-hidden rounded-[24px] border border-[var(--border-strong)] p-4.5 shadow-[var(--shadow-card)] md:p-5'
+    ? 'relative overflow-hidden rounded-[24px] border border-[var(--border-strong)] p-5 shadow-[var(--shadow-card)]'
     : isHero
-      ? 'app-card-strong relative overflow-hidden p-4.5 md:p-5'
-      : 'app-card relative overflow-hidden p-4.5 md:p-5';
+      ? 'app-card-strong relative overflow-hidden p-5'
+      : 'app-card relative overflow-hidden p-5';
 
   return (
     <div
@@ -132,7 +132,7 @@ function UsCard({ tileId, resolvedTheme, children }) {
           loading={isHero || isWhisper ? 'eager' : 'lazy'}
           decoding="async"
           className={`pointer-events-none absolute inset-0 h-full w-full object-cover select-none transition-opacity duration-300 ${
-            isLight ? 'opacity-65' : 'opacity-80'
+            isLight ? 'opacity-55' : 'opacity-70'
           }`}
         />
       )}
@@ -695,36 +695,6 @@ export default function CoupleSpaceView({
                 <PaperPlaneTilt className="h-4.5 w-4.5" weight="fill" />
                 <span>{istStatus.greeting.buttonLabel || istStatus.greeting.title}</span>
               </button>
-            </div>
-
-            {/* Quick message & pings strip (moved from Album into Us) */}
-            <div className="mt-3.5 border-t border-[var(--border-subtle)] pt-3">
-              <div className="mb-2 flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--text-muted)]">
-                <PaperPlaneTilt className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
-                <span>Quick message &amp; pings</span>
-              </div>
-              <div className="flex items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none]">
-                {PINGS.map((ping) => (
-                  <button
-                    key={ping.id}
-                    type="button"
-                    onClick={() => handleSendPing(ping)}
-                    className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] active:scale-95"
-                  >
-                    {ping.emoji} {ping.label}
-                  </button>
-                ))}
-                {QUICK_NOTES.slice(0, 4).map((item) => (
-                  <button
-                    key={item.label}
-                    type="button"
-                    onClick={() => handleQuickMessage(item.label, item.text)}
-                    className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] active:scale-95"
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
             </div>
           </UsCard>
 

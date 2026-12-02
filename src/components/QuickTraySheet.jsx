@@ -26,6 +26,7 @@ import {
 import { primeAlarmAudio } from '../utils/alarmAudio.js';
 import { getTypingContextLabel, isTypingFresh, useTypingReporter } from '../utils/typingIndicator.js';
 import AvatarChip from './AvatarChip.jsx';
+import { Bell3D, Camera3D, HeartSpark3D, SparkStar3D } from './Icons3D.jsx';
 
 const MODE_ICON = {
   both: Alarm,
@@ -188,7 +189,7 @@ export default function QuickTraySheet({
                 }}
                 className="app-well flex flex-col items-center justify-center gap-1.5 py-3 text-[11.5px] font-semibold active:scale-95"
               >
-                <Camera className="h-4.5 w-4.5 text-[var(--accent)]" weight="duotone" />
+                <Camera3D className="h-5.5 w-5.5" active />
                 <span>
                   {myCurrentSlotMissing
                     ? currentSlot === 'morning'
@@ -207,7 +208,7 @@ export default function QuickTraySheet({
                 }}
                 className="app-well flex flex-col items-center justify-center gap-1.5 py-3 text-[11.5px] font-semibold active:scale-95"
               >
-                <Sparkle className="h-4.5 w-4.5 text-[var(--accent)]" weight="fill" />
+                <SparkStar3D className="h-5.5 w-5.5" />
                 <span>Living view</span>
               </button>
 
@@ -220,7 +221,7 @@ export default function QuickTraySheet({
                 }}
                 className="app-well flex flex-col items-center justify-center gap-1.5 py-3 text-[11.5px] font-semibold active:scale-95"
               >
-                <UserSwitch className="h-4.5 w-4.5 text-[var(--accent)]" weight="duotone" />
+                <HeartSpark3D className="h-5.5 w-5.5" />
                 <span>Settings</span>
               </button>
             </div>
@@ -229,7 +230,7 @@ export default function QuickTraySheet({
             <div className="app-well mb-4 p-3.5">
               <div className="mb-2.5 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-[12px] font-semibold">
-                  <Alarm className="h-4 w-4 text-[var(--accent)]" weight="fill" />
+                  <Bell3D className="h-4.5 w-4.5" />
                   <span>One-click alarm</span>
                 </div>
                 <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-0.5">

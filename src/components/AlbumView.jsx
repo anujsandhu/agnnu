@@ -9,7 +9,6 @@ import {
   DownloadSimple,
   Heart,
   Image as ImageIcon,
-  Panorama,
   Sparkle,
   TextT,
   Trash,
@@ -570,18 +569,6 @@ export default function AlbumView({
               >
                 <Sparkle className="h-4 w-4" weight="fill" />
                 <span>Living Portrait</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={async () => {
-                  await onSetWallpaper(activePhoto.src);
-                  showToast("Wallpaper updated on this device");
-                }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 text-[12px] font-semibold"
-              >
-                <Panorama className="h-4 w-4" />
-                <span>Set Wallpaper</span>
               </button>
 
               <button
