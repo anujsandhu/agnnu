@@ -27,7 +27,7 @@ import {
   subscribeFirestoreStatus,
   updatePartnerProfile
 } from '../services/firestore.js';
-import { CURRENT_APP_BUILD, CURRENT_APP_VERSION } from '../utils/appUpdater.js';
+import { CURRENT_APP_BUILD, CURRENT_APP_VERSION, isNativeAppPlatform } from '../utils/appUpdater.js';
 import { compressImageForCache } from '../utils/imageCache.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
 import AvatarChip from './AvatarChip.jsx';
@@ -64,8 +64,6 @@ export default function ProfileSettingsView({
   autoLockMins,
   onChangeAutoLockMins,
   onLock,
-  autoUpdate = true,
-  onToggleAutoUpdate,
   availableUpdate = null,
   onCheckUpdates,
   onOpenUpdateModal,
@@ -475,81 +473,73 @@ export default function ProfileSettingsView({
                     </div>
                   </div>
 
-                  {/* Auto-Update & In-App Update Check */}
+                  {/* App Version & Play Store Updates (Native App Only) */}
                   <div className="border-t border-[var(--border-subtle)] pt-3">
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
-                          Auto-update app
+                          App version
                         </div>
                         <div className="font-mono-num text-[10.5px] text-[var(--text-muted)]">
                           Installed v{CURRENT_APP_VERSION} (#{CURRENT_APP_BUILD}) · Old versions supported
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          haptic?.(6);
-                          onToggleAutoUpdate?.();
-                        }}
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
-                          autoUpdate
-                            ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-muted)]'
-                        }`}
-                      >
-                        <Sparkle className="h-3.5 w-3.5" weight={autoUpdate ? 'fill' : 'regular'} />
-                        <span>{autoUpdate ? 'On' : 'Off'}</span>
-                      </button>
-                    </div>
-
-                    <div className="mt-2.5 flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-[var(--text-muted)]">
-                        {availableUpdate
-                          ? `Update ${availableUpdate.version ? `v${availableUpdate.version}` : 'ready'}`
-                          : updateCheckStatus || 'Ready'}
-                      </span>
-
-                      {availableUpdate ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            haptic?.(8);
-                            onClose?.();
-                            onOpenUpdateModal?.();
-                          }}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3 text-[11.5px] font-semibold text-[var(--accent-ink)] active:scale-95"
-                        >
-                          <Sparkle className="h-3.5 w-3.5" weight="fill" />
-                          <span>Update available</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={checkingUpdate}
-                          onClick={async () => {
-                            haptic?.(6);
-                            setCheckingUpdate(true);
-                            setUpdateCheckStatus('Checking…');
-                            try {
-                              const res = await onCheckUpdates?.();
-                              if (res?.available) {
-                                setUpdateCheckStatus('Update available!');
-                                onClose?.();
-                              } else {
-                                setUpdateCheckStatus(`Up to date (v${CURRENT_APP_VERSION})`);
-                              }
-                            } finally {
-                              setCheckingUpdate(false);
-                            }
-                          }}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95 disabled:opacity-60"
-                        >
-                          <ArrowsClockwise className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
-                          <span>{checkingUpdate ? 'Checking…' : 'Check updates'}</span>
-                        </button>
+                      {!isNativeAppPlatform() && (
+                        <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-muted)]">
+                          Web
+                        </span>
                       )}
                     </div>
+
+                    {isNativeAppPlatform() && (
+                      <div className="mt-2.5 flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-[var(--text-muted)]">
+                          {availableUpdate
+                            ? `Update ${availableUpdate.version ? `v${availableUpdate.version}` : 'ready'} on Play Store`
+                            : updateCheckStatus || 'Managed by Google Play'}
+                        </span>
+
+                        {availableUpdate ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              haptic?.(8);
+                              onClose?.();
+                              onOpenUpdateModal?.();
+                            }}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3 text-[11.5px] font-semibold text-[var(--accent-ink)] active:scale-95"
+                          >
+                            <Sparkle className="h-3.5 w-3.5" weight="fill" />
+                            <span>Update available</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={checkingUpdate}
+                            onClick={async () => {
+                              haptic?.(6);
+                              setCheckingUpdate(true);
+                              setUpdateCheckStatus('Checking…');
+                              try {
+                                const res = await onCheckUpdates?.();
+                                if (res?.available) {
+                                  setUpdateCheckStatus('Update available!');
+                                  onClose?.();
+                                } else {
+                                  setUpdateCheckStatus(`Up to date (v${CURRENT_APP_VERSION})`);
+                                }
+                              } finally {
+                                setCheckingUpdate(false);
+                              }
+                            }}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95 disabled:opacity-60"
+                          >
+                            <ArrowsClockwise className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                            <span>{checkingUpdate ? 'Checking…' : 'Check updates'}</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Live Cloud & Media Status */}

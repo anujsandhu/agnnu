@@ -18,15 +18,11 @@ import {
 import AppLock from './components/AppLock.jsx';
 import { TabSuspenseFallback } from './components/Skeletons.jsx';
 import {
-  applyWebUpdateNow,
   fetchRemoteVersionManifest,
-  getAttemptedUpdateKey,
-  getAutoUpdatePref,
   getDismissedUpdateKey,
-  GITHUB_RELEASES_LATEST_PAGE,
   isNativeAppPlatform,
   isUpdateNewer,
-  setAutoUpdatePref,
+  PLAY_STORE_URL,
   setDismissedUpdateKey,
   subscribeWebServiceWorkerUpdates
 } from './utils/appUpdater.js';
@@ -336,7 +332,6 @@ export default function App() {
 
   const [isOnline, setIsOnline] = useState(getNavigatorOnline);
   const [offlineDismissed, setOfflineDismissed] = useState(false);
-  const [autoUpdate, setAutoUpdate] = useState(getAutoUpdatePref);
   const [availableUpdate, setAvailableUpdate] = useState(null);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
 
@@ -778,11 +773,9 @@ export default function App() {
   }, []);
 
   const surfaceAvailableUpdate = useCallback((nextInfo, { manual = false } = {}) => {
+    if (!isNativeAppPlatform()) return false;
     if (!isUpdateNewer(nextInfo)) return false;
-    const key = `${nextInfo.version || 'sw'}-${nextInfo.build || '0'}`;
-    if (!manual && getAttemptedUpdateKey() === key) {
-      return false;
-    }
+    const key = `${nextInfo.version || 'play'}-${nextInfo.build || '0'}`;
     setAvailableUpdate((prev) => ({ ...(prev || {}), ...nextInfo }));
     if (manual || getDismissedUpdateKey() !== key) {
       setUpdateModalOpen(true);
@@ -792,6 +785,9 @@ export default function App() {
 
   const checkForUpdates = useCallback(
     async ({ manual = false } = {}) => {
+      if (!isNativeAppPlatform()) {
+        return { available: false, info: null };
+      }
       const manifest = await fetchRemoteVersionManifest();
       if (manifest && surfaceAvailableUpdate(manifest, { manual })) {
         return { available: true, info: manifest };
@@ -805,26 +801,25 @@ export default function App() {
     [availableUpdate, surfaceAvailableUpdate]
   );
 
-  // Auto-check SW & remote version manifest cleanly without blocking UI
+  // Check Play Store updates ONLY inside the native Android app; on web, keep SW fresh silently.
   useEffect(() => {
     let alive = true;
-    const unsubSw = subscribeWebServiceWorkerUpdates((registration) => {
-      if (!alive) return;
-      surfaceAvailableUpdate({
-        swWaiting: true,
-        registration,
-        notes: 'A new app update is ready to activate cleanly.'
+    if (!isNativeAppPlatform()) {
+      const unsubSw = subscribeWebServiceWorkerUpdates((registration) => {
+        if (registration?.waiting) {
+          registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+        }
       });
-    });
+      return () => {
+        alive = false;
+        unsubSw?.();
+      };
+    }
 
-    // Only surface Firestore Android APK releases inside the native app;
-    // web reloads must come from the current web origin's build/SW.
-    const unsubRelease = isNativeAppPlatform()
-      ? subscribeAppRelease((release) => {
-          if (!alive || !release) return;
-          surfaceAvailableUpdate(release);
-        })
-      : () => {};
+    const unsubRelease = subscribeAppRelease((release) => {
+      if (!alive || !release) return;
+      surfaceAvailableUpdate(release);
+    });
 
     const timer = setTimeout(() => {
       if (alive && getNavigatorOnline()) {
@@ -837,39 +832,22 @@ export default function App() {
     return () => {
       alive = false;
       clearTimeout(timer);
-      unsubSw?.();
       unsubRelease?.();
     };
   }, [surfaceAvailableUpdate]);
 
-  const handleToggleAutoUpdate = useCallback(() => {
-    setAutoUpdate((prev) => {
-      const next = !prev;
-      setAutoUpdatePref(next);
-      return next;
-    });
-  }, []);
-
   const handleApplyUpdate = useCallback(async () => {
-    if (isNativeAppPlatform()) {
-      const targetUrl =
-        availableUpdate?.apkUrl ||
-        availableUpdate?.webUrl ||
-        (import.meta.env.VITE_WEB_APP_URL || '').trim() ||
-        GITHUB_RELEASES_LATEST_PAGE;
-      if (targetUrl && typeof window !== 'undefined') {
-        window.open(targetUrl, '_blank', 'noopener,noreferrer');
-      }
-      return;
+    if (!isNativeAppPlatform()) return;
+    const targetUrl = availableUpdate?.playUrl || PLAY_STORE_URL;
+    if (targetUrl && typeof window !== 'undefined') {
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
     }
-    const key = `${availableUpdate?.version || 'sw'}-${availableUpdate?.build || '0'}`;
-    await applyWebUpdateNow(availableUpdate?.registration, key);
   }, [availableUpdate]);
 
   const handleDismissUpdate = useCallback(() => {
     setUpdateModalOpen(false);
     if (availableUpdate) {
-      setDismissedUpdateKey(`${availableUpdate.version || 'sw'}-${availableUpdate.build || '0'}`);
+      setDismissedUpdateKey(`${availableUpdate.version || 'play'}-${availableUpdate.build || '0'}`);
     }
   }, [availableUpdate]);
 
@@ -1984,8 +1962,6 @@ export default function App() {
             autoLockMins={autoLockMins}
             onChangeAutoLockMins={handleChangeAutoLockMins}
             onLock={triggerLock}
-            autoUpdate={autoUpdate}
-            onToggleAutoUpdate={handleToggleAutoUpdate}
             availableUpdate={availableUpdate}
             onCheckUpdates={() => checkForUpdates({ manual: true })}
             onOpenUpdateModal={() => setUpdateModalOpen(true)}
@@ -2064,13 +2040,12 @@ export default function App() {
         </button>
       )}
 
-      {/* In-App Update Available Modal */}
-      {!lockState.locked && updateModalOpen && availableUpdate && (
+      {/* In-App Update Available Modal (Native Android App Only) */}
+      {isNativeAppPlatform() && !lockState.locked && updateModalOpen && availableUpdate && (
         <Suspense fallback={null}>
           <UpdateModal
             open={updateModalOpen}
             updateInfo={availableUpdate}
-            autoUpdate={autoUpdate}
             onUpdateNow={handleApplyUpdate}
             onLater={handleDismissUpdate}
             haptic={haptic}
@@ -2078,8 +2053,8 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Compact In-App Update Pill when Deferred */}
-      {!lockState.locked && isOnline && availableUpdate && !updateModalOpen && (
+      {/* Compact In-App Update Pill when Deferred (Native Android App Only) */}
+      {isNativeAppPlatform() && !lockState.locked && isOnline && availableUpdate && !updateModalOpen && (
         <button
           type="button"
           onClick={() => {

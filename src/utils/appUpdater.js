@@ -5,6 +5,8 @@ const ATTEMPTED_UPDATE_KEY = 'anvesha_attempted_update_v1';
 export const GITHUB_REPO = (
   import.meta.env?.VITE_GITHUB_REPO || 'anujsandhu/anvesha'
 ).trim();
+export const PLAY_STORE_PACKAGE_ID = 'agunnu.vercel.app';
+export const PLAY_STORE_URL = `https://play.google.com/store/apps/details?id=${PLAY_STORE_PACKAGE_ID}`;
 export const GITHUB_RELEASES_LATEST_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 export const GITHUB_RELEASES_LATEST_PAGE = `https://github.com/${GITHUB_REPO}/releases/latest`;
 export const GITHUB_RAW_VERSION_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/public/version.json`;
@@ -161,26 +163,11 @@ async function fetchJsonNoStore(url, headers = {}) {
 }
 
 export async function fetchRemoteVersionManifest() {
-  const customUrl = (import.meta.env?.VITE_VERSION_CHECK_URL || '').trim();
-  const isNative = isNativeAppPlatform();
-  const originVersionUrl =
-    !isNative && typeof window !== 'undefined' && window.location?.protocol?.startsWith('http')
-      ? '/version.json'
-      : '';
-
-  if (!isNative) {
-    // Web browsers can only reload from the current web origin; never loop on GitHub/Android build bumps.
-    const [originManifest, customManifest] = await Promise.all([
-      originVersionUrl ? fetchJsonNoStore(originVersionUrl) : Promise.resolve(null),
-      customUrl ? fetchJsonNoStore(customUrl) : Promise.resolve(null)
-    ]);
-    const best = pickNewestCandidate([
-      originManifest ? { ...originManifest, source: 'origin' } : null,
-      customManifest ? { ...customManifest, source: 'custom' } : null
-    ]);
-    return best || null;
+  if (!isNativeAppPlatform()) {
+    return null;
   }
 
+  const customUrl = (import.meta.env?.VITE_VERSION_CHECK_URL || '').trim();
   const [customManifest, rawGhManifest, ghReleaseRaw] = await Promise.all([
     customUrl ? fetchJsonNoStore(customUrl) : Promise.resolve(null),
     fetchJsonNoStore(GITHUB_RAW_VERSION_URL),
@@ -197,8 +184,9 @@ export async function fetchRemoteVersionManifest() {
   if (!best) return null;
   return {
     ...best,
-    apkUrl: best.apkUrl || ghRelease?.apkUrl || GITHUB_RELEASES_LATEST_PAGE,
-    webUrl: best.webUrl || ghRelease?.webUrl || GITHUB_RELEASES_LATEST_PAGE
+    playUrl: best.playUrl || PLAY_STORE_URL,
+    apkUrl: best.apkUrl || ghRelease?.apkUrl || PLAY_STORE_URL,
+    webUrl: best.webUrl || ghRelease?.webUrl || PLAY_STORE_URL
   };
 }
 
