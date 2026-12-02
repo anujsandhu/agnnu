@@ -7,9 +7,11 @@ import {
   SPRING_CONFIGS
 } from '../src/config/designTokens.js';
 import {
+  addLoveNote,
   deleteBucketItem,
   detectDeviceBindingFromState,
   getCachedBucketList,
+  getCachedLoveNotes,
   mergeCoupleState,
   mergeWhisperHistory,
   saveSecretWhisper
@@ -238,4 +240,14 @@ test('saveSecretWhisper persists 24h multi-turn whisper chat history and prunes 
     'Missing you more',
     'Call soon?'
   ]);
+});
+
+test('addLoveNote preserves notes from both Anuj and Anvesha simultaneously', async () => {
+  installMockBrowserStorage();
+  const n1 = await addLoveNote('Proud of you today', 'anuj', { title: 'Morning' });
+  const n2 = await addLoveNote('Missing you too', 'anvesha', { title: 'Evening' });
+  assert.ok(n1.id && n2.id && n1.id !== n2.id);
+  const notes = getCachedLoveNotes();
+  assert.equal(notes.some((n) => n.author === 'anuj' && n.body === 'Proud of you today'), true);
+  assert.equal(notes.some((n) => n.author === 'anvesha' && n.body === 'Missing you too'), true);
 });

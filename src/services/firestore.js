@@ -1125,12 +1125,13 @@ export async function addLoveNote(body, author, extras = {}) {
     createdAt: Date.now()
   };
   markCollectionTouchedLocal('notes');
+  const cur = getCachedLoveNotes();
   const db = getDb();
   if (!db) {
-    const cur = getCachedLoveNotes();
     writeLocal(LOCAL_KEYS.notes, [note, ...cur]);
     return note;
   }
+  saveLocalQuiet(LOCAL_KEYS.notes, [note, ...cur]);
   await setDoc(doc(db, NOTES_COL, note.id), note);
   return note;
 }

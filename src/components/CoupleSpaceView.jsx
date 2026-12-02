@@ -822,11 +822,34 @@ export default function CoupleSpaceView({
     if (!newNoteText.trim()) return;
     if (!ensureOnline('post a love note for your partner')) return;
     haptic?.(8);
-    const text = newNoteText;
-    const title = newNoteTitle;
+    const text = newNoteText.trim();
+    const title = newNoteTitle.trim();
+    const tempId = `n-local-${Date.now()}`;
+    const optimistic = {
+      id: tempId,
+      author: me,
+      title,
+      body: text,
+      createdAt: Date.now()
+    };
     setNewNoteText('');
     setNewNoteTitle('');
-    await addLoveNote(text, me, { title });
+    setLoveNotes((prev) => [optimistic, ...prev]);
+    try {
+      const saved = await addLoveNote(text, me, { title });
+      if (saved) {
+        setLoveNotes((prev) => [
+          saved,
+          ...prev.filter((n) => n.id !== tempId && n.id !== saved.id)
+        ]);
+      }
+      flashSent('Saved 💌');
+      onTrackActivity?.('added_love_note', 'left a love note 💌');
+    } catch {
+      setLoveNotes((prev) => prev.filter((n) => n.id !== tempId));
+      setNewNoteText(text);
+      setNewNoteTitle(title);
+    }
   };
 
   const handleSaveNoteEdit = async (e) => {
@@ -2452,115 +2475,156 @@ export default function CoupleSpaceView({
                   </div>
                 </form>
 
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   {notesLoading ? (
-                    <>
-                      <SkeletonBlock className="h-16 w-full rounded-2xl" />
-                      <SkeletonBlock className="h-14 w-5/6 rounded-2xl" />
-                    </>
-                  ) : loveNotes.length === 0 ? (
-                    <EmptyState
-                      icon={<Heart className="h-5 w-5" weight="fill" />}
-                      title="No saved letters yet"
-                      description="Leave the first note to start your shared letterbook."
-                    />
-                  ) : (
-                    <AnimatePresence initial={false}>
-                      {loveNotes.map((note) => {
-                        const isEditing = editingNoteId === note.id;
-                        const isExpanded = expandedNoteId === note.id;
+                    <div className="grid grid-cols-2 gap-2">
+                      <SkeletonBlock className="h-28 w-full rounded-2xl" />
+                      <SkeletonBlock className="h-28 w-full rounded-2xl" />
+                    </div>
+                  ) : (() => {
+                    const renderNoteCard = (note, { slotLabel = '', emptyHint = '' } = {}) => {
+                      if (!note) {
                         return (
-                          <motion.div
-                            key={note.id}
-                            layout
-                            {...M3_CARD_EXPAND}
-                            className="app-well p-3.5"
-                          >
-                            {isEditing ? (
-                              <form onSubmit={handleSaveNoteEdit} className="space-y-2">
-                                <textarea
-                                  rows={3}
-                                  value={editingNoteText}
-                                  onChange={(e) => setEditingNoteText(e.target.value)}
-                                  className="app-input w-full resize-none p-2.5 text-[13px] focus:outline-none select-text"
-                                  autoFocus
-                                />
-                                <div className="flex items-center justify-end gap-1.5">
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => setEditingNoteId(null)}
-                                  >
-                                    Cancel
-                                  </Button>
-                                  <Button type="submit" size="sm">
-                                    Save
-                                  </Button>
-                                </div>
-                              </form>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    hapticLight();
-                                    setExpandedNoteId(isExpanded ? null : note.id);
-                                  }}
-                                  className="w-full text-left cursor-pointer"
-                                >
-                                  {note.title && (
-                                    <div className="mb-1 text-[12px] font-semibold text-[var(--accent)]">
-                                      {note.title}
-                                    </div>
-                                  )}
-                                  <p
-                                    className={`font-editorial m-0 text-[14.5px] italic leading-relaxed text-[var(--text-primary)] select-text ${
-                                      isExpanded ? '' : 'line-clamp-3'
-                                    }`}
-                                  >
-                                    “{note.body}”
-                                  </p>
-                                </button>
-                                <div className="mt-2.5 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-                                  <span>
-                                    — {note.author === 'anuj' ? 'Anuj' : 'Anvesha'}
-                                    {note.createdAt ? ` · ${formatRelative(note.createdAt)}` : ''}
-                                  </span>
-                                  <div className="flex items-center gap-1">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setEditingNoteId(note.id);
-                                        setEditingNoteText(note.body || '');
-                                      }}
-                                      aria-label="Edit love note"
-                                      className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                                    >
-                                      <PencilSimple className="h-3.5 w-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setPendingDelete({
-                                          kind: 'note',
-                                          id: note.id,
-                                          label: 'this love note'
-                                        })
-                                      }
-                                      aria-label="Delete note"
-                                      className="p-1.5 text-[var(--text-muted)] hover:text-[var(--status-danger)] cursor-pointer"
-                                    >
-                                      <Trash className="h-3.5 w-3.5" />
-                                    </button>
-                                  </div>
-                                </div>
-                              </>
-                            )}
-                          </motion.div>
+                          <div className="app-well flex flex-col justify-between p-3 opacity-80">
+                            <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-[var(--accent)]">
+                              {slotLabel}
+                            </div>
+                            <p className="m-0 py-3 text-[12px] italic leading-snug text-[var(--text-muted)]">
+                              {emptyHint}
+                            </p>
+                          </div>
                         );
-                      })}
-                    </AnimatePresence>
-                  )}
+                      }
+                      const isEditing = editingNoteId === note.id;
+                      const isExpanded = expandedNoteId === note.id;
+                      return (
+                        <motion.div
+                          key={note.id}
+                          layout
+                          {...M3_CARD_EXPAND}
+                          className="app-well flex flex-col justify-between p-3"
+                        >
+                          {isEditing ? (
+                            <form onSubmit={handleSaveNoteEdit} className="space-y-2">
+                              <textarea
+                                rows={3}
+                                value={editingNoteText}
+                                onChange={(e) => setEditingNoteText(e.target.value)}
+                                className="app-input w-full resize-none p-2.5 text-[12.5px] focus:outline-none select-text"
+                                autoFocus
+                              />
+                              <div className="flex items-center justify-end gap-1.5">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setEditingNoteId(null)}
+                                >
+                                  Cancel
+                                </Button>
+                                <Button type="submit" size="sm">
+                                  Save
+                                </Button>
+                              </div>
+                            </form>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  hapticLight();
+                                  setExpandedNoteId(isExpanded ? null : note.id);
+                                }}
+                                className="w-full text-left cursor-pointer"
+                              >
+                                {slotLabel && (
+                                  <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-[var(--accent)]">
+                                    {slotLabel}
+                                  </div>
+                                )}
+                                {note.title && (
+                                  <div className="mb-1 text-[11.5px] font-semibold text-[var(--text-primary)]">
+                                    {note.title}
+                                  </div>
+                                )}
+                                <p
+                                  className={`font-editorial m-0 text-[13.5px] italic leading-relaxed text-[var(--text-primary)] select-text ${
+                                    isExpanded ? '' : 'line-clamp-4'
+                                  }`}
+                                >
+                                  “{note.body}”
+                                </p>
+                              </button>
+                              <div className="mt-2.5 flex items-center justify-between gap-1 text-[10.5px] text-[var(--text-muted)]">
+                                <span className="truncate">
+                                  — {note.author === 'anuj' ? 'Anuj' : 'Anvesha'}
+                                  {note.createdAt ? ` · ${formatRelative(note.createdAt)}` : ''}
+                                </span>
+                                <div className="flex shrink-0 items-center gap-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingNoteId(note.id);
+                                      setEditingNoteText(note.body || '');
+                                    }}
+                                    aria-label="Edit love note"
+                                    className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                                  >
+                                    <PencilSimple className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPendingDelete({
+                                        kind: 'note',
+                                        id: note.id,
+                                        label: 'this love note'
+                                      })
+                                    }
+                                    aria-label="Delete note"
+                                    className="p-1 text-[var(--text-muted)] hover:text-[var(--status-danger)] cursor-pointer"
+                                  >
+                                    <Trash className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            </>
+                          )}
+                        </motion.div>
+                      );
+                    };
+
+                    const myLatestNote = loveNotes.find((n) => n.author === me) || null;
+                    const partnerLatestNote = loveNotes.find((n) => n.author === partnerKey) || null;
+                    const earlierNotes = loveNotes.filter(
+                      (n) => n.id !== myLatestNote?.id && n.id !== partnerLatestNote?.id
+                    );
+
+                    return (
+                      <>
+                        <div className="grid grid-cols-2 gap-2">
+                          {renderNoteCard(myLatestNote, {
+                            slotLabel: `From ${myDisplayName}`,
+                            emptyHint: 'Write your note above'
+                          })}
+                          {renderNoteCard(partnerLatestNote, {
+                            slotLabel: `From ${partnerName}`,
+                            emptyHint: `Waiting for ${partnerName}…`
+                          })}
+                        </div>
+
+                        {earlierNotes.length > 0 && (
+                          <div className="space-y-2 pt-1">
+                            <div className="px-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                              Earlier letters ({earlierNotes.length})
+                            </div>
+                            <AnimatePresence initial={false}>
+                              {earlierNotes.map((note) => renderNoteCard(note))}
+                            </AnimatePresence>
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
               </UsCard>
             );
