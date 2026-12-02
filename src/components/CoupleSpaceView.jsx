@@ -1282,9 +1282,9 @@ export default function CoupleSpaceView({
                   ) : (
                     <div className="mb-3.5">
                       <EmptyState
-                        icon={MusicNotes}
+                        icon={<MusicNotes className="h-5 w-5" weight="duotone" />}
                         title="No song picked today"
-                        body="Drop a YouTube link for a song reminding you of us today."
+                        description="Drop a YouTube link for a song reminding you of us today."
                       />
                     </div>
                   )}
