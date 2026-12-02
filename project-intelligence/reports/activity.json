@@ -1,48 +1,48 @@
 [
   {
-    "timestamp": "2026-12-02T12:44:29.826Z",
+    "timestamp": "2026-12-02T16:09:16.471Z",
     "stage": "audit",
     "status": "started",
     "detail": "Triggered intelligence run (audit)"
   },
   {
-    "timestamp": "2026-12-02T12:44:29.903Z",
+    "timestamp": "2026-12-02T16:09:16.649Z",
     "stage": "repository",
     "status": "completed",
-    "detail": "Scanned 62 modules (18824 LOC)"
+    "detail": "Scanned 87 modules (24923 LOC)"
   },
   {
-    "timestamp": "2026-12-02T12:44:52.950Z",
+    "timestamp": "2026-12-02T16:10:04.906Z",
     "stage": "build",
     "status": "success",
-    "detail": "Duration 23037ms, 1515.26 kB"
+    "detail": "Duration 48237ms, 1765 kB"
   },
   {
-    "timestamp": "2026-12-02T12:44:52.950Z",
+    "timestamp": "2026-12-02T16:10:04.906Z",
     "stage": "tests",
     "status": "failed_checks",
-    "detail": "5/5 passed"
+    "detail": "6/6 passed"
   },
   {
-    "timestamp": "2026-12-02T12:44:52.950Z",
+    "timestamp": "2026-12-02T16:10:04.906Z",
     "stage": "security",
     "status": "completed",
     "detail": "npm audit status: checked"
   },
   {
-    "timestamp": "2026-12-02T12:44:52.956Z",
+    "timestamp": "2026-12-02T16:10:04.909Z",
     "stage": "readiness",
     "status": "completed",
-    "detail": "Score 16.5% (90% verified)"
+    "detail": "Score 50.5% (90% verified)"
   },
   {
-    "timestamp": "2026-12-02T12:44:52.959Z",
+    "timestamp": "2026-12-02T16:10:04.913Z",
     "stage": "history",
     "status": "saved",
-    "detail": "Immutable snapshot stored at history/2026-12-02T124452Z"
+    "detail": "Immutable snapshot stored at history/2026-12-02T161004Z"
   },
   {
-    "timestamp": "2026-12-02T12:44:52.970Z",
+    "timestamp": "2026-12-02T16:10:04.924Z",
     "stage": "reports",
     "status": "completed",
     "detail": "Generated reports/*.json & docs/project-audit/*.md"

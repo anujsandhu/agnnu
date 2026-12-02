@@ -18,6 +18,7 @@ import { CardArtwork } from './ui/CardArtwork.jsx';
 const CameraCaptureModal = lazy(() => import('./CameraCaptureModal.jsx'));
 import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
 import { sendCouplePing, submitDailyCheckin } from '../services/firestore.js';
+import { CheckinsRepo } from '../services/offline/index.js';
 import { compressImageForCache } from '../utils/imageCache.js';
 import { getCurrentCheckinSlot, getIstDateKey } from '../utils/istTime.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
@@ -118,36 +119,39 @@ export default function DailyCheckinView({
 
   const handleUploadPhoto = async (slot, file) => {
     if (!file || uploadingSlot) return;
-    if (!isOnline) {
-      onRequireInternet?.('upload your mandatory daily photo check-in');
-      return;
-    }
     haptic?.(12);
     setUploadingSlot(slot);
     try {
       const { src, img } = await compressImageForCache(file);
       let finalUrl = src;
       let cloudinaryPublicId = null;
-      if (isCloudinaryConfigured()) {
+      if (isOnline && isCloudinaryConfigured()) {
         try {
           const uploaded = await uploadToCloudinary(src);
           finalUrl = uploaded.secureUrl;
           cloudinaryPublicId = uploaded.publicId;
         } catch (err) {
-          console.warn('Cloudinary daily photo upload failed, keeping inline compressed photo:', err);
+          console.warn('Cloudinary daily photo upload queued offline:', err);
         }
       }
 
       const note = noteDraft.trim();
       setNoteDraft('');
       await Promise.all([
+        CheckinsRepo.submit({
+          dateKey: todayKey,
+          slot,
+          who: me,
+          localDataUrl: src,
+          note
+        }).catch(() => {}),
         submitDailyCheckin({
           dateKey: todayKey,
           slot,
           who: me,
           imageUrl: finalUrl,
           note
-        }),
+        }).catch(() => {}),
         onSaveDailyToAlbum?.({
           localDataUrl: src,
           finalUrl,
@@ -164,7 +168,11 @@ export default function DailyCheckinView({
         origin: { y: 0.35 },
         colors: ['#eab6aa', '#ffffff', '#e47d99']
       });
-      showToast(`${slot === 'morning' ? 'Morning' : 'Evening'} photo checked in`);
+      showToast(
+        isOnline
+          ? `${slot === 'morning' ? 'Morning' : 'Evening'} photo checked in`
+          : `${slot === 'morning' ? 'Morning' : 'Evening'} saved offline — will sync`
+      );
     } finally {
       setUploadingSlot(null);
     }
@@ -172,10 +180,6 @@ export default function DailyCheckinView({
 
   const openCameraForSlot = (slot) => {
     haptic?.(8);
-    if (!isOnline) {
-      onRequireInternet?.('click and send your mandatory daily photo check-in');
-      return;
-    }
     setCameraSlot(slot);
   };
 

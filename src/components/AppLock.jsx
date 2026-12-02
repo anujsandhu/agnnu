@@ -54,6 +54,10 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
   }, []);
 
   useEffect(() => {
+    setStage(initialMode === 'change' ? 'verify-old' : initialMode);
+  }, [initialMode]);
+
+  useEffect(() => {
     onUnlockRef.current = onUnlock;
   }, [onUnlock]);
 

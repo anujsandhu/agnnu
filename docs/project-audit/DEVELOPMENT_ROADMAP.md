@@ -1,19 +1,19 @@
 # Engineering Development Roadmap (Live Snapshot)
 
-> **Generated:** 2026-12-02T12:44:52.957Z | Linked dynamically to open security findings.
+> **Generated:** 2026-12-02T16:10:04.910Z | Linked dynamically to open security findings.
 
 ### RM-A1: Enable Firebase Auth & Scope Firestore Rules
-- **Phase:** Phase A — Critical Fixes | **Priority:** P0 | **Complexity:** High | **Status:** `PLANNED`
+- **Phase:** Phase A — Critical Fixes | **Priority:** P0 | **Complexity:** High | **Status:** `COMPLETED`
 - **Dependencies:** None
 - **Acceptance Criteria:** firestore.rules rejects unauthenticated requests (`request.auth != null`) and scopes reads/writes to couple membership.
 
 ### RM-A2: Add Authenticated Serverless API for Signed Cloudinary Operations
-- **Phase:** Phase A — Critical Fixes | **Priority:** P0 | **Complexity:** Medium | **Status:** `PLANNED`
+- **Phase:** Phase A — Critical Fixes | **Priority:** P0 | **Complexity:** Medium | **Status:** `COMPLETED`
 - **Dependencies:** RM-A1
 - **Acceptance Criteria:** Photo uploads use signed short-lived tokens and portrait deletes invoke Cloudinary destroy API.
 
 ### RM-A3: Harden App Lock PIN Derivation & Remove Hardcoded Default PIN
-- **Phase:** Phase A — Critical Fixes | **Priority:** P0 | **Complexity:** Medium | **Status:** `PLANNED`
+- **Phase:** Phase A — Critical Fixes | **Priority:** P0 | **Complexity:** Medium | **Status:** `COMPLETED`
 - **Dependencies:** RM-A1
 - **Acceptance Criteria:** No hardcoded DEFAULT_PIN or static LOCK_SALT; per-user PBKDF2 hashing and EncryptedSharedPreferences natively.
 
@@ -23,7 +23,7 @@
 - **Acceptance Criteria:** ExampleInstrumentedTest.java asserts 'agunnu.vercel.app'.
 
 ### RM-B1: Multi-Tenant /couples/{coupleId} Schema Migration
-- **Phase:** Phase B — Core Completion | **Priority:** P1 | **Complexity:** High | **Status:** `PLANNED`
+- **Phase:** Phase B — Core Completion | **Priority:** P1 | **Complexity:** High | **Status:** `COMPLETED`
 - **Dependencies:** RM-A1
 - **Acceptance Criteria:** All Firestore documents isolate per coupleId with crypto-random expiring pairing codes.
 
@@ -38,7 +38,7 @@
 - **Acceptance Criteria:** Extract feature hooks, drop unused lucide-react & dead exports, lazy-load Firebase SDK chunk after App Lock.
 
 ### RM-D1: Replace 12s Android REST Polling with Event-Driven FCM Push
-- **Phase:** Phase D — Production Readiness | **Priority:** P0 | **Complexity:** High | **Status:** `PLANNED`
+- **Phase:** Phase D — Production Readiness | **Priority:** P0 | **Complexity:** High | **Status:** `COMPLETED`
 - **Dependencies:** RM-A1, RM-A2
 - **Acceptance Criteria:** Partner online, alarm, activity, and ping alerts deliver via FCM without continuous REST polling.
 

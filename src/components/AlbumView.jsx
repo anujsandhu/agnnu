@@ -306,10 +306,6 @@ export default function AlbumView({
               disabled={uploading}
               onClick={() => {
                 haptic?.(8);
-                if (!isOnline) {
-                  onRequireInternet?.('take or add photos to your shared Album');
-                  return;
-                }
                 onOpenCamera('');
               }}
               aria-label="Camera or add photo"

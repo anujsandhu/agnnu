@@ -56,7 +56,7 @@ public class AppPermissionsPlugin extends Plugin {
     private static final String PREFS_NAME = "agnnu_perm_prefs";
 
     private SharedPreferences getPrefs() {
-        return getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        return AgnnuSecurePrefs.open(getContext(), PREFS_NAME);
     }
 
     private void markAsked(String group) {
@@ -284,7 +284,7 @@ public class AppPermissionsPlugin extends Plugin {
 
     @PluginMethod
     public void startBackgroundSync(PluginCall call) {
-        SharedPreferences prefs = getContext().getSharedPreferences(PartnerSyncService.PREFS_NAME, Context.MODE_PRIVATE);
+        SharedPreferences prefs = AgnnuSecurePrefs.open(getContext(), PartnerSyncService.PREFS_NAME);
         SharedPreferences.Editor ed = prefs.edit();
         ed.putBoolean("enabled", call.getBoolean("enabled", true));
         if (call.getData().has("sharingLocation")) {
@@ -304,6 +304,7 @@ public class AppPermissionsPlugin extends Plugin {
 
         if (prefs.getBoolean("enabled", true)) {
             PartnerSyncService.start(getContext());
+            AgnnuSyncWorker.schedulePeriodicSync(getContext());
         } else {
             PartnerSyncService.stop(getContext());
         }
@@ -316,7 +317,7 @@ public class AppPermissionsPlugin extends Plugin {
 
     @PluginMethod
     public void stopBackgroundSync(PluginCall call) {
-        SharedPreferences prefs = getContext().getSharedPreferences(PartnerSyncService.PREFS_NAME, Context.MODE_PRIVATE);
+        SharedPreferences prefs = AgnnuSecurePrefs.open(getContext(), PartnerSyncService.PREFS_NAME);
         prefs.edit().putBoolean("enabled", false).apply();
         PartnerSyncService.stop(getContext());
         JSObject ret = new JSObject();
@@ -327,7 +328,7 @@ public class AppPermissionsPlugin extends Plugin {
 
     @PluginMethod
     public void getBackgroundSyncStatus(PluginCall call) {
-        SharedPreferences prefs = getContext().getSharedPreferences(PartnerSyncService.PREFS_NAME, Context.MODE_PRIVATE);
+        SharedPreferences prefs = AgnnuSecurePrefs.open(getContext(), PartnerSyncService.PREFS_NAME);
         JSObject ret = new JSObject();
         ret.put("running", PartnerSyncService.isRunning());
         ret.put("enabled", prefs.getBoolean("enabled", true));
@@ -358,8 +359,7 @@ public class AppPermissionsPlugin extends Plugin {
         if (bm == null) return false;
         int res = bm.canAuthenticate(
             BiometricManager.Authenticators.BIOMETRIC_STRONG |
-            BiometricManager.Authenticators.BIOMETRIC_WEAK |
-            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            BiometricManager.Authenticators.BIOMETRIC_WEAK
         );
         return res == BiometricManager.BIOMETRIC_SUCCESS;
     }
@@ -410,20 +410,18 @@ public class AppPermissionsPlugin extends Plugin {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             builder.setAllowedAuthenticators(
                 BiometricManager.Authenticators.BIOMETRIC_STRONG |
-                BiometricManager.Authenticators.BIOMETRIC_WEAK |
-                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                BiometricManager.Authenticators.BIOMETRIC_WEAK
             );
-        } else {
-            builder.setNegativeButton("Use PIN", ContextCompat.getMainExecutor(activity), (dialog, which) -> {
-                if (settled.compareAndSet(false, true)) {
-                    JSObject ret = new JSObject();
-                    ret.put("success", false);
-                    ret.put("cancelled", true);
-                    ret.put("error", "Use PIN instead");
-                    call.resolve(ret);
-                }
-            });
         }
+        builder.setNegativeButton("Use App PIN", ContextCompat.getMainExecutor(activity), (dialog, which) -> {
+            if (settled.compareAndSet(false, true)) {
+                JSObject ret = new JSObject();
+                ret.put("success", false);
+                ret.put("cancelled", true);
+                ret.put("error", "Use App PIN instead");
+                call.resolve(ret);
+            }
+        });
 
         BiometricPrompt prompt = builder.build();
         CancellationSignal cancel = new CancellationSignal();

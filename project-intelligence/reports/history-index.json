@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-02T12:44:52.957Z",
-  "count": 8,
+  "updatedAt": "2026-12-02T16:10:04.910Z",
+  "count": 10,
   "snapshots": [
     {
       "snapshotId": "2026-12-02T072214Z",
@@ -105,6 +105,32 @@
       "openFindings": 9,
       "buildStatus": "success",
       "bundleSizeKb": 1515.26
+    },
+    {
+      "snapshotId": "2026-12-02T160806Z",
+      "generatedAt": "2026-12-02T16:08:06.512Z",
+      "shortCommit": "5588eea",
+      "branch": "main",
+      "verifiedScorePct": 26.5,
+      "checksVerifiedPct": 90,
+      "totalSourceFiles": 87,
+      "totalLinesOfCode": 24923,
+      "openFindings": 3,
+      "buildStatus": "success",
+      "bundleSizeKb": 1765
+    },
+    {
+      "snapshotId": "2026-12-02T161004Z",
+      "generatedAt": "2026-12-02T16:10:04.910Z",
+      "shortCommit": "5588eea",
+      "branch": "main",
+      "verifiedScorePct": 50.5,
+      "checksVerifiedPct": 90,
+      "totalSourceFiles": 87,
+      "totalLinesOfCode": 24923,
+      "openFindings": 2,
+      "buildStatus": "success",
+      "bundleSizeKb": 1765
     }
   ]
 }

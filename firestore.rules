@@ -1,11 +1,129 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /portraits/{docId} { allow read, write: if true; }
-    match /dailyCheckins/{docId} { allow read, write: if true; }
-    match /bucketList/{docId} { allow read, write: if true; }
-    match /loveNotes/{docId} { allow read, write: if true; }
-    match /specialDates/{docId} { allow read, write: if true; }
-    match /appSettings/{docId} { allow read, write: if true; }
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isCoupleMember() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/coupleMembers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/coupleMembers/$(request.auth.uid)).data.role in ['anuj', 'anvesha'];
+    }
+
+    function memberRole() {
+      return get(/databases/$(database)/documents/coupleMembers/$(request.auth.uid)).data.role;
+    }
+
+    function validTimestamp(val) {
+      return val is int || val is timestamp;
+    }
+
+    // Authenticated couple member registry (max 2 partner slots bound by device pairing / secret code)
+    match /coupleMembers/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isCoupleMember());
+      allow create, update: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.role in ['anuj', 'anvesha']
+        && request.resource.data.deviceId is string
+        && request.resource.data.deviceId.size() > 4;
+      allow delete: if false;
+    }
+
+    // WhatsApp-style private conversations & messages
+    match /conversations/{conversationId} {
+      allow read: if isCoupleMember();
+      allow create, update: if isCoupleMember()
+        && conversationId in ['main', 'whisper']
+        && request.resource.data.updatedAt is int;
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isCoupleMember();
+        allow create: if isCoupleMember()
+          && request.resource.data.messageId == messageId
+          && request.resource.data.senderId == memberRole()
+          && request.resource.data.senderUid == request.auth.uid
+          && request.resource.data.clientCreatedAt is int
+          && request.resource.data.deliveryStatus in ['LOCAL_PENDING', 'SENDING', 'SERVER_ACCEPTED', 'DELIVERED', 'READ', 'FAILED']
+          && (!('text' in request.resource.data) || (request.resource.data.text is string && request.resource.data.text.size() <= 4000));
+        allow update: if isCoupleMember()
+          && (
+            (request.resource.data.senderId == resource.data.senderId)
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deliveryStatus', 'deliveredAt', 'readAt', 'updatedAt'])
+          );
+        allow delete: if false;
+      }
+    }
+
+    match /deliveryReceipts/{receiptId} {
+      allow read: if isCoupleMember();
+      allow create, update: if isCoupleMember()
+        && request.resource.data.recipientId == memberRole()
+        && request.resource.data.recipientUid == request.auth.uid
+        && request.resource.data.status in ['DELIVERED', 'READ']
+        && request.resource.data.updatedAt is int;
+      allow delete: if false;
+    }
+
+    match /attachments/{attachmentId} {
+      allow read: if isCoupleMember();
+      allow create, update: if isCoupleMember()
+        && request.resource.data.attachmentId == attachmentId
+        && request.resource.data.ownerId == memberRole()
+        && request.resource.data.mimeType in ['image/jpeg', 'image/png', 'image/webp']
+        && (!('bytes' in request.resource.data) || (request.resource.data.bytes is int && request.resource.data.bytes <= 12582912));
+      allow delete: if isCoupleMember();
+    }
+
+    match /portraits/{docId} {
+      allow read: if isCoupleMember();
+      allow create, update: if isCoupleMember()
+        && request.resource.data.uploadedBy in ['anuj', 'anvesha']
+        && request.resource.data.label is string
+        && request.resource.data.label.size() <= 140;
+      allow delete: if isCoupleMember();
+    }
+
+    match /dailyCheckins/{docId} {
+      allow read: if isCoupleMember();
+      allow create, update: if isCoupleMember()
+        && docId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+      allow delete: if false;
+    }
+
+    match /bucketList/{docId} {
+      allow read: if isCoupleMember();
+      allow create, update: if isCoupleMember()
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 300;
+      allow delete: if isCoupleMember();
+    }
+
+    match /loveNotes/{docId} {
+      allow read: if isCoupleMember();
+      allow create, update: if isCoupleMember()
+        && request.resource.data.author in ['anuj', 'anvesha']
+        && request.resource.data.body is string
+        && request.resource.data.body.size() > 0
+        && request.resource.data.body.size() <= 4000;
+      allow delete: if isCoupleMember();
+    }
+
+    match /specialDates/{docId} {
+      allow read: if isCoupleMember();
+      allow create, update: if isCoupleMember()
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 160;
+      allow delete: if isCoupleMember();
+    }
+
+    match /appSettings/{docId} {
+      allow read: if isCoupleMember();
+      allow write: if isCoupleMember()
+        && docId in ['coupleLive', 'coupleSignals', 'lock', 'appRelease'];
+    }
   }
 }

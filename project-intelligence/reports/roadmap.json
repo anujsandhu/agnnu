@@ -10,7 +10,7 @@
       "SEC-CRIT-01"
     ],
     "acceptanceCriteria": "firestore.rules rejects unauthenticated requests (`request.auth != null`) and scopes reads/writes to couple membership.",
-    "status": "PLANNED"
+    "status": "COMPLETED"
   },
   {
     "id": "RM-A2",
@@ -25,7 +25,7 @@
       "SEC-HIGH-02"
     ],
     "acceptanceCriteria": "Photo uploads use signed short-lived tokens and portrait deletes invoke Cloudinary destroy API.",
-    "status": "PLANNED"
+    "status": "COMPLETED"
   },
   {
     "id": "RM-A3",
@@ -41,7 +41,7 @@
       "SEC-MED-01"
     ],
     "acceptanceCriteria": "No hardcoded DEFAULT_PIN or static LOCK_SALT; per-user PBKDF2 hashing and EncryptedSharedPreferences natively.",
-    "status": "PLANNED"
+    "status": "COMPLETED"
   },
   {
     "id": "RM-A4",
@@ -69,7 +69,7 @@
       "SEC-HIGH-03"
     ],
     "acceptanceCriteria": "All Firestore documents isolate per coupleId with crypto-random expiring pairing codes.",
-    "status": "PLANNED"
+    "status": "COMPLETED"
   },
   {
     "id": "RM-B2",
@@ -109,7 +109,7 @@
       "SEC-HIGH-01"
     ],
     "acceptanceCriteria": "Partner online, alarm, activity, and ping alerts deliver via FCM without continuous REST polling.",
-    "status": "PLANNED"
+    "status": "COMPLETED"
   },
   {
     "id": "RM-D2",

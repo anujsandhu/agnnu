@@ -1,9 +1,11 @@
 # Project Intelligence Changelog
 
-> **Latest Audit:** 2026-12-02T12:44:52.957Z | **Current Revision:** `main@54922a7`
+> **Latest Audit:** 2026-12-02T16:10:04.910Z | **Current Revision:** `main@5588eea`
 
 ## Recent Historical Audits
 
+- **`2026-12-02T161004Z`** (`5588eea`): Score **50.5%** · Files `87` · LOC `24923` · Open Findings `2`
+- **`2026-12-02T160806Z`** (`5588eea`): Score **26.5%** · Files `87` · LOC `24923` · Open Findings `3`
 - **`2026-12-02T124452Z`** (`54922a7`): Score **16.5%** · Files `62` · LOC `18824` · Open Findings `9`
 - **`2026-12-02T114713Z`** (`e2895c0`): Score **16.5%** · Files `49` · LOC `15874` · Open Findings `9`
 - **`2026-12-02T073630Z`** (`a39289b`): Score **16.5%** · Files `48` · LOC `15537` · Open Findings `9`
@@ -15,13 +17,13 @@
 
 ## Recent Git Commits
 
-- `54922a7` (2026-12-02T17:17:22+05:30): perf(sync): v2.2.0 faster startup, persistent update identity, and cross-version compatibility
-- `e2895c0` (2026-12-02T14:02:22+05:30): chore(audit): sync generated audit reports
-- `09281f3` (2026-12-02T14:02:15+05:30): fix(ci): remove undeclared JAVA_HOME_21_X64 context lookup
-- `6f0f737` (2026-12-02T13:06:49+05:30): feat(ui): Lovora-inspired editorial UI/UX redesign and intelligence refresh
-- `a39289b` (2026-12-02T12:52:37+05:30): Add Live Project Intelligence Engine, Collectors, Private Dashboard, Reports, and CI Audit
-- `2217b48` (2026-12-02T12:41:19+05:30): Simplify Settings tray & Us cards, remove personal background wallpapers, upgrade 3D animated icons
-- `aa43e48` (2026-12-02T12:32:20+05:30): Remove internal Firestore and Cloudinary status details from Settings UI
-- `95ecef9` (2026-12-02T12:30:57+05:30): Add sculpted 3D animated icons across bottom nav, Us cards, and headers
-- `fb80dd6` (2026-12-02T12:28:20+05:30): Add aesthetic card backgrounds on Us page and default app launch to Us tab
-- `fdeea71` (2026-12-02T12:24:00+05:30): Make bottom nav bar truly floating with aligned pill tabs
+- `5588eea` (2026-12-02T20:49:45+05:30): feat(notes): display side-by-side partner love note slots and optimistic save (v2.3.11)
+- `9e97244` (2026-12-02T20:43:56+05:30): ui(sheets): replace modal cross buttons with drag-to-dismiss handle bars (v2.3.10)
+- `566dee7` (2026-12-02T20:39:20+05:30): ui(hero): organize header greeting row and full-width single-line status strip (v2.3.9)
+- `c36e6d4` (2026-12-02T20:36:01+05:30): feat(whisper): retain and show full 24h whisper chats in full chat view (v2.3.8)
+- `1af3896` (2026-12-02T20:32:49+05:30): ui(chat): fix partner avatar size and polish full-page whisper chat (v2.3.7)
+- `97e1c05` (2026-12-02T20:27:34+05:30): feat(chat): full-page whisper chat view and hide nav dock cleanly during typing (v2.3.6)
+- `aace41e` (2026-12-02T20:22:42+05:30): fix(location): auto-start native+web GPS sync when allowed without settings toggle (v2.3.5)
+- `7b322a1` (2026-12-02T20:16:11+05:30): ui(hero): refine partner phone status pill without redundant name (v2.3.4)
+- `41b3295` (2026-12-02T20:13:28+05:30): ui(bucket): replace native select picker with in-app bottom sheet tray (v2.3.3)
+- `0b9bef5` (2026-12-02T20:08:28+05:30): fix(whisper): sync last 5 chat whispers end-to-end and speed up WebView UI (v2.3.2)

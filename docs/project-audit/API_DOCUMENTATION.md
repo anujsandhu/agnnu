@@ -1,6 +1,6 @@
 # External APIs & Native Bridge (Live Snapshot)
 
-> **Generated:** 2026-12-02T12:44:52.957Z | **Custom HTTP API Endpoints:** 0
+> **Generated:** 2026-12-02T16:10:04.910Z | **Custom HTTP API Endpoints:** 0
 
 ## External Service Integrations
 
@@ -13,4 +13,4 @@
 
 ## Android Capacitor Plugin Bridge (`AppPermissions`)
 
-Methods exposed to JS runtime: `checkStatus()`, `requestAll()`, `requestOne()`, `openAppSettings()`, `startBackgroundSync()`, `stopBackgroundSync()`, `getBackgroundSyncStatus()`, `checkBiometricAvailable()`, `authenticateBiometric()`
+Methods exposed to JS runtime: `checkStatus()`, `requestAll()`, `requestOne()`, `openAppSettings()`, `startBackgroundSync()`, `stopBackgroundSync()`, `getBackgroundSyncStatus()`, `checkBiometricAvailable()`, `authenticateBiometric()`, `getDeviceStatus()`, `getCurrentLocation()`

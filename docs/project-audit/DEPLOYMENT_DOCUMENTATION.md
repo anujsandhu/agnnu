@@ -1,11 +1,11 @@
 # Infrastructure & Deployment (Live Snapshot)
 
-> **Generated:** 2026-12-02T12:44:52.957Z
+> **Generated:** 2026-12-02T16:10:04.910Z
 
-- **Web Hosting (`vercel.json`):** Configured=`true` · Framework=`vite` · Headers=`X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy, Cache-Control`
+- **Web Hosting (`vercel.json`):** Configured=`true` · Framework=`vite` · Headers=`X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy, Strict-Transport-Security, Content-Security-Policy, Cache-Control`
 - **PWA Service Worker (`public/sw.js`):** Cache `iloveyou-app-v6`
 - **CI/CD Workflows (`.github/workflows`):** `ci-release.yml`, `project-intelligence.yml`
-- **Android Build:** `agunnu.vercel.app` v`2.2.0` (`versionCode 9`, `targetSdk 36`)
+- **Android Build:** `agunnu.vercel.app` v`2.4.0` (`versionCode 22`, `targetSdk 36`)
 - **Packaged Release Artifacts:**
   - `agnnu-v2.1.0-debug.apk` (5.81 MB)
   - `agnnu-v2.1.0-play.aab` (2.65 MB)
@@ -13,6 +13,42 @@
   - `agnnu-v2.2.0-debug.apk` (5.75 MB)
   - `agnnu-v2.2.0-play.aab` (2.65 MB)
   - `agnnu-v2.2.0-release.apk` (2.24 MB)
+  - `agnnu-v2.3.0-debug.apk` (5.8 MB)
+  - `agnnu-v2.3.0-play.aab` (2.7 MB)
+  - `agnnu-v2.3.0-release.apk` (2.27 MB)
+  - `agnnu-v2.3.1-debug.apk` (5.89 MB)
+  - `agnnu-v2.3.1-play.aab` (2.71 MB)
+  - `agnnu-v2.3.1-release.apk` (2.28 MB)
+  - `agnnu-v2.3.10-debug.apk` (5.82 MB)
+  - `agnnu-v2.3.10-play.aab` (2.71 MB)
+  - `agnnu-v2.3.10-release.apk` (2.28 MB)
+  - `agnnu-v2.3.11-debug.apk` (5.82 MB)
+  - `agnnu-v2.3.11-play.aab` (2.71 MB)
+  - `agnnu-v2.3.11-release.apk` (2.28 MB)
+  - `agnnu-v2.3.2-debug.apk` (5.81 MB)
+  - `agnnu-v2.3.2-play.aab` (2.71 MB)
+  - `agnnu-v2.3.2-release.apk` (2.28 MB)
+  - `agnnu-v2.3.3-debug.apk` (5.81 MB)
+  - `agnnu-v2.3.3-play.aab` (2.71 MB)
+  - `agnnu-v2.3.3-release.apk` (2.28 MB)
+  - `agnnu-v2.3.4-debug.apk` (5.81 MB)
+  - `agnnu-v2.3.4-play.aab` (2.71 MB)
+  - `agnnu-v2.3.4-release.apk` (2.28 MB)
+  - `agnnu-v2.3.5-debug.apk` (5.81 MB)
+  - `agnnu-v2.3.5-play.aab` (2.71 MB)
+  - `agnnu-v2.3.5-release.apk` (2.28 MB)
+  - `agnnu-v2.3.6-debug.apk` (5.82 MB)
+  - `agnnu-v2.3.6-play.aab` (2.71 MB)
+  - `agnnu-v2.3.6-release.apk` (2.28 MB)
+  - `agnnu-v2.3.7-debug.apk` (5.82 MB)
+  - `agnnu-v2.3.7-play.aab` (2.71 MB)
+  - `agnnu-v2.3.7-release.apk` (2.28 MB)
+  - `agnnu-v2.3.8-debug.apk` (5.82 MB)
+  - `agnnu-v2.3.8-play.aab` (2.71 MB)
+  - `agnnu-v2.3.8-release.apk` (2.28 MB)
+  - `agnnu-v2.3.9-debug.apk` (5.82 MB)
+  - `agnnu-v2.3.9-play.aab` (2.71 MB)
+  - `agnnu-v2.3.9-release.apk` (2.28 MB)
   - `testers.csv` (0 MB)
   - `version.json` (0 MB)
 

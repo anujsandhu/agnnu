@@ -66,7 +66,15 @@ import {
   loadImage,
   savePortraitToCache
 } from './utils/imageCache.js';
-import { isCloudinaryConfigured, uploadToCloudinary } from './services/cloudinary.js';
+import { isCloudinaryConfigured, uploadToCloudinary, destroyCloudinaryMedia } from './services/cloudinary.js';
+import { attachAuthObserver, ensureFirebaseAuth } from './services/auth.js';
+import {
+  SyncEngine,
+  NetworkMonitor,
+  SyncStatusManager,
+  MemoriesRepo
+} from './services/offline/index.js';
+import SyncStatusPill from './components/SyncStatusPill.jsx';
 import {
   clearCoupleAlarm,
   deleteFirestorePortrait,
@@ -80,6 +88,7 @@ import {
   getFirebaseRestConfig,
   isFirebaseConfigured,
   normalizeUsername,
+  registerCoupleMember,
   saveFirestorePortrait,
   subscribeAppRelease,
   subscribeCoupleState,
@@ -301,7 +310,7 @@ export default function App() {
   const [lockState, setLockState] = useState(() => ({
     checked: true,
     locked: !isSessionUnlocked(getSavedAutoLockMins()),
-    mode: 'unlock'
+    mode: hasStoredPin() ? 'unlock' : 'setup'
   }));
   const [activeTab, setActiveTab] = useState('couple');
   const [tabDirection, setTabDirection] = useState(0);
@@ -417,19 +426,42 @@ export default function App() {
     return () => clearTimeout(id);
   }, []);
 
-  // Bridge real-time Firestore connection status into lightweight Zustand UI store
+  // Start AGNNU V5 Offline-First SyncEngine, Auth observer, & NetworkMonitor
   useEffect(() => {
-    return subscribeFirestoreStatus((st) => {
-      if (!isOnline) {
-        useAppStore.getState().setSyncStatus('offline');
-        return;
-      }
-      if (st.status === 'connected') useAppStore.getState().setSyncStatus('synced');
-      else if (st.status === 'connecting') useAppStore.getState().setSyncStatus('syncing');
-      else if (st.status === 'error') useAppStore.getState().setSyncStatus('error');
-      else useAppStore.getState().setSyncStatus('cached');
+    const unsubAuth = attachAuthObserver();
+    const stopNet = NetworkMonitor.start();
+    SyncEngine.start().catch(() => {});
+
+    const unsubNet = NetworkMonitor.subscribe((snap) => {
+      setIsOnline(snap.online);
+      if (snap.online) setOfflineModalOpen(false);
     });
-  }, [isOnline]);
+
+    const unsubFs = subscribeFirestoreStatus(() => {
+      SyncStatusManager.refresh();
+    });
+
+    return () => {
+      unsubAuth?.();
+      stopNet?.();
+      unsubNet?.();
+      unsubFs?.();
+      SyncEngine.stop();
+    };
+  }, []);
+
+  // Ensure authenticated Firebase couple membership whenever online & unlocked
+  useEffect(() => {
+    if (lockState.locked || !identityChosen || !isOnline) return;
+    ensureFirebaseAuth()
+      .then((res) => {
+        if (res?.authenticated) {
+          return registerCoupleMember({ role: me, deviceId });
+        }
+        return null;
+      })
+      .catch(() => {});
+  }, [lockState.locked, identityChosen, isOnline, me, deviceId]);
 
   const handleChangeHomeMode = (nextMode) => {
     setHomeMode(nextMode);
@@ -658,7 +690,10 @@ export default function App() {
     let alive = true;
     fetchRemoteLockHash()
       .then((remoteHash) => {
-        if (alive && remoteHash) setLocalPinHash(remoteHash);
+        if (alive && remoteHash) {
+          setLocalPinHash(remoteHash);
+          setLockState((prev) => (prev.locked ? { ...prev, mode: 'unlock' } : prev));
+        }
       })
       .catch(() => {});
     return () => {
@@ -1653,7 +1688,11 @@ export default function App() {
     haptic(10);
     await Promise.all([
       deletePortraitFromCache(photo.id).catch(() => {}),
-      deleteFirestorePortrait(photo.id).catch(() => {})
+      MemoriesRepo.remove(photo.id).catch(() => {}),
+      deleteFirestorePortrait(photo.id).catch(() => {}),
+      photo.cloudinaryPublicId
+        ? destroyCloudinaryMedia(photo.cloudinaryPublicId).catch(() => {})
+        : Promise.resolve()
     ]);
     setPortraits((prev) => {
       const next = prev.filter((p) => p.id !== photo.id);
@@ -1760,10 +1799,15 @@ export default function App() {
 
             await Promise.all([
               savePortraitToCache(record),
-              isFirebaseConfigured()
-                ? saveFirestorePortrait({ ...record, imageUrl: finalUrl }).catch((err) =>
-                    console.warn('Firestore save failed:', err)
-                  )
+              MemoriesRepo.create({
+                id,
+                label,
+                caption,
+                uploadedBy: me,
+                localDataUrl
+              }).catch(() => {}),
+              isOnline && isFirebaseConfigured()
+                ? saveFirestorePortrait({ ...record, imageUrl: finalUrl }).catch(() => {})
                 : Promise.resolve()
             ]);
 
@@ -2461,10 +2505,6 @@ export default function App() {
                   disabled={uploading}
                   onClick={() => {
                     haptic(8);
-                    if (!isOnline) {
-                      requireInternetFor('take or add new living portrait photos');
-                      return;
-                    }
                     setPortraitCamOpen(true);
                   }}
                   title="Camera or add photos directly"
@@ -2665,21 +2705,8 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Subtle Non-Blocking Offline Mode Indicator */}
-      {!isOnline && !offlineModalOpen && (
-        <button
-          type="button"
-          onClick={() => {
-            haptic(8);
-            requireInternetFor('sync albums, partner updates, and cloud settings');
-          }}
-          className="fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-amber-400/35 bg-[var(--surface-card-strong)] px-3.5 py-1 text-[11px] font-semibold text-amber-400 shadow-[var(--shadow-strong)] active:scale-95"
-          style={{ top: 'calc(env(safe-area-inset-top, 10px) + 56px)' }}
-        >
-          <WifiSlash className="h-3.5 w-3.5 shrink-0" weight="bold" />
-          <span>Offline · Cached on phone</span>
-        </button>
-      )}
+      {/* Centralized Network & Synchronization Status Pill */}
+      {!offlineModalOpen && <SyncStatusPill haptic={haptic} compact />}
 
       {/* In-App Update Available Modal (Native Android App Only) */}
       {isNativeAppPlatform() && !lockState.locked && updateModalOpen && availableUpdate && (

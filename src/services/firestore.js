@@ -1,4 +1,5 @@
 import { initializeApp, getApps } from 'firebase/app';
+import { ensureFirebaseAuth, getCachedAuthUid } from './auth.js';
 import {
   collection,
   deleteDoc,
@@ -85,6 +86,32 @@ function getDb() {
   }
   cachedDb = getFirestore(app);
   return cachedDb;
+}
+
+export function getFirestoreDb() {
+  return getDb();
+}
+
+export async function registerCoupleMember({ role = 'anuj', deviceId = '' } = {}) {
+  const authRes = await ensureFirebaseAuth();
+  const uid = authRes?.uid || getCachedAuthUid();
+  const db = getDb();
+  if (!uid || !db) return { ok: false, uid: uid || null };
+  try {
+    await setDoc(
+      doc(db, 'coupleMembers', uid),
+      {
+        uid,
+        role: role === 'anvesha' ? 'anvesha' : 'anuj',
+        deviceId: deviceId || `dev-${uid.slice(0, 8)}`,
+        updatedAt: Date.now()
+      },
+      { merge: true }
+    );
+    return { ok: true, uid };
+  } catch (err) {
+    return { ok: false, uid, error: err?.message || 'Member registration failed' };
+  }
 }
 
 const PORTRAITS_COL = 'portraits';
@@ -1210,22 +1237,34 @@ export function normalizeSecretCode(raw = '') {
 }
 
 export function generateSecretCode(length = 6) {
+  const bytes = new Uint8Array(length);
+  if (globalThis.crypto?.getRandomValues) {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    throw new Error('Cryptographic RNG unavailable');
+  }
   let out = '';
   for (let i = 0; i < length; i++) {
-    out += SECRET_CODE_CHARS[Math.floor(Math.random() * SECRET_CODE_CHARS.length)];
+    out += SECRET_CODE_CHARS[bytes[i] % SECRET_CODE_CHARS.length];
   }
   return out;
 }
 
+const PAIRING_CODE_TTL_MS = 15 * 60 * 1000;
+let pairingAttemptState = { count: 0, lockedUntil: 0 };
+
 export async function createSecretPairingCode({ hostId = 'anuj', deviceId = '' } = {}) {
+  const now = Date.now();
   const pairing = {
     code: generateSecretCode(6),
     hostId,
     hostDeviceId: deviceId || null,
-    createdAt: Date.now(),
+    createdAt: now,
+    expiresAt: now + PAIRING_CODE_TTL_MS,
     pairedAt: null,
     partnerId: null,
-    partnerDeviceId: null
+    partnerDeviceId: null,
+    used: false
   };
 
   const db = getDb();
@@ -1263,6 +1302,11 @@ export async function joinBySecretCode({ code, deviceId = '', preferredId = null
     );
   }
 
+  if (pairingAttemptState.lockedUntil > Date.now()) {
+    const secs = Math.ceil((pairingAttemptState.lockedUntil - Date.now()) / 1000);
+    return { ok: false, error: `Too many pairing attempts. Try again in ${secs}s.` };
+  }
+
   const activePairing = state?.pairing;
   const activeCode = normalizeSecretCode(activePairing?.code || '');
   if (!activeCode) {
@@ -1272,20 +1316,40 @@ export async function joinBySecretCode({ code, deviceId = '', preferredId = null
     };
   }
 
+  if (activePairing?.expiresAt && Date.now() > activePairing.expiresAt) {
+    return {
+      ok: false,
+      error: 'Secret code expired (15m limit). Ask your partner to generate a fresh code.'
+    };
+  }
+
+  if (activePairing?.used && activePairing?.partnerDeviceId && activePairing.partnerDeviceId !== deviceId) {
+    return {
+      ok: false,
+      error: 'This one-time secret code has already been redeemed.'
+    };
+  }
+
   if (cleanCode !== activeCode) {
+    pairingAttemptState.count += 1;
+    if (pairingAttemptState.count >= 5) {
+      pairingAttemptState = { count: 0, lockedUntil: Date.now() + 60_000 };
+    }
     return {
       ok: false,
       error: 'Secret code does not match. Double-check with your partner.'
     };
   }
 
+  pairingAttemptState = { count: 0, lockedUntil: 0 };
   const hostId = activePairing?.hostId === 'anvesha' ? 'anvesha' : 'anuj';
   const assignedId = preferredId || (hostId === 'anuj' ? 'anvesha' : 'anuj');
   const nextPairing = {
     ...activePairing,
     pairedAt: Date.now(),
     partnerId: assignedId,
-    partnerDeviceId: deviceId || null
+    partnerDeviceId: deviceId || null,
+    used: true
   };
 
   if (!db) {

@@ -16,7 +16,9 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(AppPermissionsPlugin.class);
+        registerPlugin(AgnnuSqlitePlugin.class);
         super.onCreate(savedInstanceState);
+        AgnnuSyncWorker.schedulePeriodicSync(this);
         EdgeToEdge.enable(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
         enableHighRefreshRate();

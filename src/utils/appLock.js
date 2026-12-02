@@ -8,10 +8,61 @@ const PIN_HASH_KEY = 'anvesha_app_lock_hash_v1';
 const BIO_CRED_KEY = 'anvesha_app_lock_bio_id_v1';
 const NATIVE_BIO_KEY = 'anvesha_app_lock_bio_native_v1';
 const ATTEMPTS_KEY = 'anvesha_app_lock_attempts_v1';
-const LOCK_SALT = 'anvesha-gunnu-18nov2026';
+const PBKDF2_ITERATIONS = 100_000;
 const MAX_FAILED_ATTEMPTS = 5;
 const COOLDOWN_MS = 30_000;
-export const DEFAULT_PIN = '1225';
+
+function bytesToHex(bytes) {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(hex) {
+  const clean = String(hex || '').trim();
+  const out = new Uint8Array(Math.floor(clean.length / 2));
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16) || 0;
+  }
+  return out;
+}
+
+function generateSaltHex(len = 16) {
+  const bytes = new Uint8Array(len);
+  if (globalThis.crypto?.getRandomValues) {
+    globalThis.crypto.getRandomValues(bytes);
+  }
+  return bytesToHex(bytes);
+}
+
+function constantTimeEqual(a, b) {
+  const strA = String(a || '');
+  const strB = String(b || '');
+  if (strA.length !== strB.length) return false;
+  let diff = 0;
+  for (let i = 0; i < strA.length; i++) {
+    diff |= strA.charCodeAt(i) ^ strB.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function derivePinBits(pin, saltHex, iterations = PBKDF2_ITERATIONS) {
+  const subtle = globalThis.crypto?.subtle;
+  const enc = new TextEncoder();
+  if (subtle) {
+    const keyMaterial = await subtle.importKey('raw', enc.encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
+    const bits = await subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: hexToBytes(saltHex),
+        iterations,
+        hash: 'SHA-256'
+      },
+      keyMaterial,
+      256
+    );
+    return bytesToHex(new Uint8Array(bits));
+  }
+  throw new Error('Secure WebCrypto PBKDF2 is unavailable');
+}
 
 export function getLockCooldownRemainingMs() {
   try {
@@ -69,31 +120,27 @@ export function setLocalPinHash(hash) {
   persistPinHashToVault(hash);
 }
 
-export async function hashPin(pin) {
-  const input = `${LOCK_SALT}:${pin}`;
-  if (window.crypto?.subtle) {
-    const bytes = new TextEncoder().encode(input);
-    const digest = await crypto.subtle.digest('SHA-256', bytes);
-    return Array.from(new Uint8Array(digest))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-  }
-  // Deterministic fallback if WebCrypto subtle is unavailable on insecure HTTP origin
-  let h = 2166136261;
-  for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return `fnv_${(h >>> 0).toString(16)}`;
+export async function hashPin(pin, existingSaltHex = null) {
+  const saltHex = existingSaltHex || generateSaltHex(16);
+  const derivedHex = await derivePinBits(pin, saltHex, PBKDF2_ITERATIONS);
+  return `pbkdf2_v1$${PBKDF2_ITERATIONS}$${saltHex}$${derivedHex}`;
 }
 
 export async function verifyPin(pin) {
   const stored = getStoredPinHash();
   if (!stored) {
-    return pin === DEFAULT_PIN;
+    return false;
   }
-  const candidate = await hashPin(pin);
-  return candidate === stored;
+  if (stored.startsWith('pbkdf2_v1$')) {
+    const parts = stored.split('$');
+    if (parts.length !== 4) return false;
+    const iterations = Math.max(10_000, Number(parts[1]) || PBKDF2_ITERATIONS);
+    const saltHex = parts[2];
+    const expectedHex = parts[3];
+    const candidateHex = await derivePinBits(pin, saltHex, iterations);
+    return constantTimeEqual(candidateHex, expectedHex);
+  }
+  return false;
 }
 
 export async function isBiometricSupported() {

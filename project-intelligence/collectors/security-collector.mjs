@@ -59,6 +59,7 @@ export async function collectSecuritySignals({ filesystem, runAudit = true } = {
   const appLockJs = await fs.readFile(resolve(PATHS.repoRoot, 'src/utils/appLock.js'), 'utf8').catch(() => '');
   const cloudinaryJs = await fs.readFile(resolve(PATHS.repoRoot, 'src/services/cloudinary.js'), 'utf8').catch(() => '');
   const firestoreJs = await fs.readFile(resolve(PATHS.repoRoot, 'src/services/firestore.js'), 'utf8').catch(() => '');
+  const authJs = await fs.readFile(resolve(PATHS.repoRoot, 'src/services/auth.js'), 'utf8').catch(() => '');
   const appJsx = await fs.readFile(resolve(PATHS.repoRoot, 'src/App.jsx'), 'utf8').catch(() => '');
   const vercelJson = await fs.readFile(resolve(PATHS.repoRoot, 'vercel.json'), 'utf8').catch(() => '');
   const manifestXml = await fs.readFile(resolve(PATHS.repoRoot, 'android/app/src/main/AndroidManifest.xml'), 'utf8').catch(() => '');
@@ -85,7 +86,7 @@ export async function collectSecuritySignals({ filesystem, runAudit = true } = {
     npmAudit,
     checks: {
       openFirestoreRules: /allow\s+read,\s*write\s*:\s*if\s+true\s*;/.test(firestoreRules),
-      hasFirebaseAuthUsage: /firebase\/auth|getAuth|signInWith/.test(firestoreJs + appJsx),
+      hasFirebaseAuthUsage: /firebase\/auth|getAuth|signInWith|signInAnonymously/.test(firestoreJs + authJs + appJsx),
       hasStaticLockSalt: /const\s+LOCK_SALT\s*=/.test(appLockJs),
       hasDefaultPinFallback: /export\s+const\s+DEFAULT_PIN\s*=/.test(appLockJs),
       cloudinaryUnsignedPreset: /upload_preset/.test(cloudinaryJs) && !/cloudinary\/destroy|signature/.test(cloudinaryJs),

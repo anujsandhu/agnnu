@@ -58,28 +58,48 @@
   ],
   "securityRules": [
     {
+      "collection": "coupleMembers",
+      "rule": "allow read: if isSignedIn() && (request.auth.uid == uid || isCoupleMember())"
+    },
+    {
+      "collection": "conversations",
+      "rule": "allow read: if isCoupleMember()"
+    },
+    {
+      "collection": "messages",
+      "rule": "allow read: if isCoupleMember()"
+    },
+    {
+      "collection": "deliveryReceipts",
+      "rule": "allow read: if isCoupleMember()"
+    },
+    {
+      "collection": "attachments",
+      "rule": "allow read: if isCoupleMember()"
+    },
+    {
       "collection": "portraits",
-      "rule": "allow read, write: if true"
+      "rule": "allow read: if isCoupleMember()"
     },
     {
       "collection": "dailyCheckins",
-      "rule": "allow read, write: if true"
+      "rule": "allow read: if isCoupleMember()"
     },
     {
       "collection": "bucketList",
-      "rule": "allow read, write: if true"
+      "rule": "allow read: if isCoupleMember()"
     },
     {
       "collection": "loveNotes",
-      "rule": "allow read, write: if true"
+      "rule": "allow read: if isCoupleMember()"
     },
     {
       "collection": "specialDates",
-      "rule": "allow read, write: if true"
+      "rule": "allow read: if isCoupleMember()"
     },
     {
       "collection": "appSettings",
-      "rule": "allow read, write: if true"
+      "rule": "allow read: if isCoupleMember()"
     }
   ],
   "dataConsistencyRisks": [

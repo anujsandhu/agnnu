@@ -8,6 +8,8 @@
       "X-Frame-Options",
       "Referrer-Policy",
       "Permissions-Policy",
+      "Strict-Transport-Security",
+      "Content-Security-Policy",
       "Cache-Control"
     ]
   },
@@ -25,10 +27,10 @@
   },
   "android": {
     "packageId": "agunnu.vercel.app",
-    "versionName": "2.2.0",
-    "versionCode": 9,
+    "versionName": "2.4.0",
+    "versionCode": 22,
     "targetSdk": 36,
-    "releaseArtifactsCount": 8,
+    "releaseArtifactsCount": 44,
     "artifacts": [
       {
         "name": "agnnu-v2.1.0-debug.apk",
@@ -67,6 +69,222 @@
         "mtimeIso": "2026-12-02T09:27:39.956Z"
       },
       {
+        "name": "agnnu-v2.3.0-debug.apk",
+        "bytes": 6083106,
+        "mb": 5.8,
+        "mtimeIso": "2026-12-02T13:00:47.734Z"
+      },
+      {
+        "name": "agnnu-v2.3.0-play.aab",
+        "bytes": 2830092,
+        "mb": 2.7,
+        "mtimeIso": "2026-12-02T13:00:47.724Z"
+      },
+      {
+        "name": "agnnu-v2.3.0-release.apk",
+        "bytes": 2384324,
+        "mb": 2.27,
+        "mtimeIso": "2026-12-02T13:00:47.720Z"
+      },
+      {
+        "name": "agnnu-v2.3.1-debug.apk",
+        "bytes": 6177105,
+        "mb": 5.89,
+        "mtimeIso": "2026-12-02T13:59:36.985Z"
+      },
+      {
+        "name": "agnnu-v2.3.1-play.aab",
+        "bytes": 2837416,
+        "mb": 2.71,
+        "mtimeIso": "2026-12-02T13:59:36.970Z"
+      },
+      {
+        "name": "agnnu-v2.3.1-release.apk",
+        "bytes": 2389740,
+        "mb": 2.28,
+        "mtimeIso": "2026-12-02T13:59:36.967Z"
+      },
+      {
+        "name": "agnnu-v2.3.10-debug.apk",
+        "bytes": 6098562,
+        "mb": 5.82,
+        "mtimeIso": "2026-12-02T15:13:39.989Z"
+      },
+      {
+        "name": "agnnu-v2.3.10-play.aab",
+        "bytes": 2844226,
+        "mb": 2.71,
+        "mtimeIso": "2026-12-02T15:13:39.981Z"
+      },
+      {
+        "name": "agnnu-v2.3.10-release.apk",
+        "bytes": 2395175,
+        "mb": 2.28,
+        "mtimeIso": "2026-12-02T15:13:39.978Z"
+      },
+      {
+        "name": "agnnu-v2.3.11-debug.apk",
+        "bytes": 6098986,
+        "mb": 5.82,
+        "mtimeIso": "2026-12-02T15:19:30.147Z"
+      },
+      {
+        "name": "agnnu-v2.3.11-play.aab",
+        "bytes": 2844555,
+        "mb": 2.71,
+        "mtimeIso": "2026-12-02T15:19:30.139Z"
+      },
+      {
+        "name": "agnnu-v2.3.11-release.apk",
+        "bytes": 2395498,
+        "mb": 2.28,
+        "mtimeIso": "2026-12-02T15:19:30.136Z"
+      },
+      {
+        "name": "agnnu-v2.3.2-debug.apk",
+        "bytes": 6091698,
+        "mb": 5.81,
+        "mtimeIso": "2026-12-02T14:37:50.906Z"
+      },
+      {
+        "name": "agnnu-v2.3.2-play.aab",
+        "bytes": 2838290,
+        "mb": 2.71,
+        "mtimeIso": "2026-12-02T14:37:50.887Z"
+      },
+      {
+        "name": "agnnu-v2.3.2-release.apk",
+        "bytes": 2390403,
+        "mb": 2.28,
+        "mtimeIso": "2026-12-02T14:37:50.885Z"
+      },
+      {
+        "name": "agnnu-v2.3.3-debug.apk",
+        "bytes": 6092622,
+        "mb": 5.81,
+        "mtimeIso": "2026-12-02T14:42:55.339Z"
+      },
+      {
+        "name": "agnnu-v2.3.3-play.aab",
+        "bytes": 2838958,
+        "mb": 2.71,
+        "mtimeIso": "2026-12-02T14:42:55.321Z"
+      },
+      {
+        "name": "agnnu-v2.3.3-release.apk",
+        "bytes": 2391077,
+        "mb": 2.28,
+        "mtimeIso": "2026-12-02T14:42:55.318Z"
+      },
+      {
+        "name": "agnnu-v2.3.4-debug.apk",
+        "bytes": 6092782,
+        "mb": 5.81,
+        "mtimeIso": "2026-12-02T14:46:00.193Z"
+      },
+      {
+        "name": "agnnu-v2.3.4-play.aab",
+        "bytes": 2839087,
+        "mb": 2.71,
+        "mtimeIso": "2026-12-02T14:46:00.167Z"
+      },
+      {
+        "name": "agnnu-v2.3.4-release.apk",
+        "bytes": 2391227,
+        "mb": 2.28,
+        "mtimeIso": "2026-12-02T14:46:00.159Z"
+      },
+      {
+        "name": "agnnu-v2.3.5-debug.apk",
+        "bytes": 6095982,
+        "mb": 5.81,
+        "mtimeIso": "2026-12-02T14:52:20.827Z"
+      },
+      {
+        "name": "agnnu-v2.3.5-play.aab",
+        "bytes": 2842313,
+        "mb": 2.71,
+        "mtimeIso": "2026-12-02T14:52:20.811Z"
+      },
+      {
+        "name": "agnnu-v2.3.5-release.apk",
+        "bytes": 2393257,
+        "mb": 2.28,
+        "mtimeIso": "2026-12-02T14:52:20.807Z"
+      },
+      {
+        "name": "agnnu-v2.3.6-debug.apk",
+        "bytes": 6097830,
+        "mb": 5.82,
+        "mtimeIso": "2026-12-02T14:57:23.582Z"
+      },
+      {
+        "name": "agnnu-v2.3.6-play.aab",
+        "bytes": 2843604,
+        "mb": 2.71,
+        "mtimeIso": "2026-12-02T14:57:23.573Z"
+      },
+      {
+        "name": "agnnu-v2.3.6-release.apk",
+        "bytes": 2394578,
+        "mb": 2.28,
+        "mtimeIso": "2026-12-02T14:57:23.570Z"
+      },
+      {
+        "name": "agnnu-v2.3.7-debug.apk",
+        "bytes": 6098358,
+        "mb": 5.82,
+        "mtimeIso": "2026-12-02T15:02:40.204Z"
+      },
+      {
+        "name": "agnnu-v2.3.7-play.aab",
+        "bytes": 2844015,
+        "mb": 2.71,
+        "mtimeIso": "2026-12-02T15:02:40.197Z"
+      },
+      {
+        "name": "agnnu-v2.3.7-release.apk",
+        "bytes": 2394977,
+        "mb": 2.28,
+        "mtimeIso": "2026-12-02T15:02:40.193Z"
+      },
+      {
+        "name": "agnnu-v2.3.8-debug.apk",
+        "bytes": 6098478,
+        "mb": 5.82,
+        "mtimeIso": "2026-12-02T15:05:46.582Z"
+      },
+      {
+        "name": "agnnu-v2.3.8-play.aab",
+        "bytes": 2844118,
+        "mb": 2.71,
+        "mtimeIso": "2026-12-02T15:05:46.573Z"
+      },
+      {
+        "name": "agnnu-v2.3.8-release.apk",
+        "bytes": 2395078,
+        "mb": 2.28,
+        "mtimeIso": "2026-12-02T15:05:46.570Z"
+      },
+      {
+        "name": "agnnu-v2.3.9-debug.apk",
+        "bytes": 6098426,
+        "mb": 5.82,
+        "mtimeIso": "2026-12-02T15:09:07.625Z"
+      },
+      {
+        "name": "agnnu-v2.3.9-play.aab",
+        "bytes": 2844076,
+        "mb": 2.71,
+        "mtimeIso": "2026-12-02T15:09:07.615Z"
+      },
+      {
+        "name": "agnnu-v2.3.9-release.apk",
+        "bytes": 2395027,
+        "mb": 2.28,
+        "mtimeIso": "2026-12-02T15:09:07.612Z"
+      },
+      {
         "name": "testers.csv",
         "bytes": 43,
         "mb": 0,
@@ -74,9 +292,9 @@
       },
       {
         "name": "version.json",
-        "bytes": 352,
+        "bytes": 354,
         "mb": 0,
-        "mtimeIso": "2026-12-02T09:27:39.969Z"
+        "mtimeIso": "2026-12-02T15:19:30.147Z"
       }
     ]
   },

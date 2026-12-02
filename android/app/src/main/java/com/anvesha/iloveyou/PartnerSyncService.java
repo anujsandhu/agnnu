@@ -75,7 +75,7 @@ public class PartnerSyncService extends Service implements LocationListener {
 
     public static void start(Context context) {
         if (context == null) return;
-        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        SharedPreferences prefs = AgnnuSecurePrefs.open(context, PREFS_NAME);
         if (!prefs.getBoolean("enabled", true)) return;
         Intent intent = new Intent(context, PartnerSyncService.class);
         try {
@@ -110,7 +110,7 @@ public class PartnerSyncService extends Service implements LocationListener {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         running = true;
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        SharedPreferences prefs = AgnnuSecurePrefs.open(this, PREFS_NAME);
         if (!prefs.getBoolean("enabled", true)) {
             stopSelf();
             return START_NOT_STICKY;
@@ -204,7 +204,7 @@ public class PartnerSyncService extends Service implements LocationListener {
     }
 
     private void pushDeviceStatusIfChanged(boolean force, String powerState) {
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        SharedPreferences prefs = AgnnuSecurePrefs.open(this, PREFS_NAME);
         if (!prefs.getBoolean("enabled", true)) return;
         String projectId = prefs.getString("projectId", "");
         String apiKey = prefs.getString("apiKey", "");
@@ -230,10 +230,9 @@ public class PartnerSyncService extends Service implements LocationListener {
         try {
             String endpoint = String.format(
                 Locale.US,
-                "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents/appSettings/coupleSignals?updateMask.fieldPaths=deviceStatus.%s&key=%s",
+                "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents/appSettings/coupleSignals?updateMask.fieldPaths=deviceStatus.%s",
                 projectId,
-                me,
-                apiKey
+                me
             );
 
             JSONObject statusFields = new JSONObject();
@@ -264,6 +263,7 @@ public class PartnerSyncService extends Service implements LocationListener {
             conn.setReadTimeout(4500);
             conn.setRequestMethod("POST");
             conn.setRequestProperty("X-HTTP-Method-Override", "PATCH");
+            conn.setRequestProperty("X-Goog-Api-Key", apiKey);
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
             conn.setDoOutput(true);
             try (OutputStream os = conn.getOutputStream()) {
@@ -419,7 +419,7 @@ public class PartnerSyncService extends Service implements LocationListener {
     public void onProviderDisabled(String provider) {}
 
     private void pushLocationIfNeeded(Location loc) {
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        SharedPreferences prefs = AgnnuSecurePrefs.open(this, PREFS_NAME);
         if (!prefs.getBoolean("sharingLocation", true)) return;
 
         String projectId = prefs.getString("projectId", "");
@@ -446,10 +446,9 @@ public class PartnerSyncService extends Service implements LocationListener {
         try {
             String endpoint = String.format(
                 Locale.US,
-                "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents/appSettings/coupleSignals?updateMask.fieldPaths=locations.%s&key=%s",
+                "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents/appSettings/coupleSignals?updateMask.fieldPaths=locations.%s",
                 projectId,
-                me,
-                apiKey
+                me
             );
             JSONObject locFields = new JSONObject();
             locFields.put("lat", new JSONObject().put("doubleValue", lat));
@@ -470,6 +469,7 @@ public class PartnerSyncService extends Service implements LocationListener {
             conn.setReadTimeout(6000);
             conn.setRequestMethod("POST");
             conn.setRequestProperty("X-HTTP-Method-Override", "PATCH");
+            conn.setRequestProperty("X-Goog-Api-Key", apiKey);
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
             conn.setDoOutput(true);
             try (OutputStream os = conn.getOutputStream()) {
@@ -483,7 +483,7 @@ public class PartnerSyncService extends Service implements LocationListener {
 
     private void pollCoupleSignalsSafely() {
         try {
-            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            SharedPreferences prefs = AgnnuSecurePrefs.open(this, PREFS_NAME);
             ensureLocationUpdates(prefs);
             if (prefs.getBoolean("sharingLocation", true) && hasLocationPermission()) {
                 long now = System.currentTimeMillis();
@@ -501,7 +501,7 @@ public class PartnerSyncService extends Service implements LocationListener {
     }
 
     private void pollCoupleSignals() throws Exception {
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        SharedPreferences prefs = AgnnuSecurePrefs.open(this, PREFS_NAME);
         if (!prefs.getBoolean("enabled", true)) return;
 
         String projectId = prefs.getString("projectId", "");
@@ -513,14 +513,14 @@ public class PartnerSyncService extends Service implements LocationListener {
 
         String endpoint = String.format(
             Locale.US,
-            "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents/appSettings/coupleSignals?key=%s",
-            projectId,
-            apiKey
+            "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents/appSettings/coupleSignals",
+            projectId
         );
         HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
         conn.setConnectTimeout(6000);
         conn.setReadTimeout(6000);
         conn.setRequestMethod("GET");
+        conn.setRequestProperty("X-Goog-Api-Key", apiKey);
         int code = conn.getResponseCode();
         if (code != 200) {
             conn.disconnect();

@@ -1,38 +1,38 @@
 {
   "package": {
     "name": "anvesha-living-ascii-portrait",
-    "version": "2.2.0"
+    "version": "2.4.0"
   },
   "code": {
-    "totalSourceFiles": 62,
-    "totalLinesOfCode": 18824,
-    "jsModules": 53,
-    "javaModules": 3,
-    "buildScripts": 4,
+    "totalSourceFiles": 87,
+    "totalLinesOfCode": 24923,
+    "jsModules": 74,
+    "javaModules": 6,
+    "buildScripts": 5,
     "largestFiles": [
-      {
-        "path": "src/App.jsx",
-        "ext": ".jsx",
-        "lines": 2637,
-        "bytes": 100219,
-        "mtimeMs": 1796215185748,
-        "mtimeIso": "2026-12-02T12:39:45.747Z"
-      },
       {
         "path": "src/components/CoupleSpaceView.jsx",
         "ext": ".jsx",
-        "lines": 2259,
-        "bytes": 97064,
-        "mtimeMs": 1796215261578,
-        "mtimeIso": "2026-12-02T12:41:01.578Z"
+        "lines": 2895,
+        "bytes": 128590,
+        "mtimeMs": 1796227483207,
+        "mtimeIso": "2026-12-02T16:04:43.206Z"
+      },
+      {
+        "path": "src/App.jsx",
+        "ext": ".jsx",
+        "lines": 2861,
+        "bytes": 107938,
+        "mtimeMs": 1796227366446,
+        "mtimeIso": "2026-12-02T16:02:46.446Z"
       },
       {
         "path": "src/services/firestore.js",
         "ext": ".js",
-        "lines": 1236,
-        "bytes": 37099,
-        "mtimeMs": 1796215109796,
-        "mtimeIso": "2026-12-02T12:38:29.795Z"
+        "lines": 1418,
+        "bytes": 43277,
+        "mtimeMs": 1796225424225,
+        "mtimeIso": "2026-12-02T15:30:24.224Z"
       },
       {
         "path": "src/components/PortraitCanvas.jsx",
@@ -45,74 +45,74 @@
       {
         "path": "src/components/ProfileSettingsView.jsx",
         "ext": ".jsx",
-        "lines": 887,
-        "bytes": 39189,
-        "mtimeMs": 1796212314606,
-        "mtimeIso": "2026-12-02T11:51:54.605Z"
+        "lines": 929,
+        "bytes": 41240,
+        "mtimeMs": 1796224295061,
+        "mtimeIso": "2026-12-02T15:11:35.060Z"
       },
       {
         "path": "src/components/AlbumView.jsx",
         "ext": ".jsx",
-        "lines": 768,
-        "bytes": 31096,
-        "mtimeMs": 1796212306596,
-        "mtimeIso": "2026-12-02T11:51:46.596Z"
+        "lines": 767,
+        "bytes": 31367,
+        "mtimeMs": 1796227336779,
+        "mtimeIso": "2026-12-02T16:02:16.779Z"
       },
       {
         "path": "src/components/Icons3D.jsx",
         "ext": ".jsx",
-        "lines": 667,
-        "bytes": 22922,
-        "mtimeMs": 1796195377453,
-        "mtimeIso": "2026-12-02T07:09:37.452Z"
+        "lines": 733,
+        "bytes": 23341,
+        "mtimeMs": 1796222051046,
+        "mtimeIso": "2026-12-02T14:34:11.046Z"
       },
       {
         "path": "android/app/src/main/java/com/anvesha/iloveyou/PartnerSyncService.java",
         "ext": ".java",
-        "lines": 575,
-        "bytes": 22377,
-        "mtimeMs": 1796187243643,
-        "mtimeIso": "2026-12-02T04:54:03.642Z"
+        "lines": 732,
+        "bytes": 30192,
+        "mtimeMs": 1796227260223,
+        "mtimeIso": "2026-12-02T16:01:00.223Z"
+      },
+      {
+        "path": "android/app/src/main/java/com/anvesha/iloveyou/AppPermissionsPlugin.java",
+        "ext": ".java",
+        "lines": 694,
+        "bytes": 27570,
+        "mtimeMs": 1796227257600,
+        "mtimeIso": "2026-12-02T16:00:57.599Z"
       },
       {
         "path": "src/components/DailyCheckinView.jsx",
         "ext": ".jsx",
-        "lines": 564,
-        "bytes": 23501,
-        "mtimeMs": 1796212253459,
-        "mtimeIso": "2026-12-02T11:50:53.458Z"
-      },
-      {
-        "path": "src/components/IdentityPickerModal.jsx",
-        "ext": ".jsx",
-        "lines": 557,
-        "bytes": 23974,
-        "mtimeMs": 1796186591777,
-        "mtimeIso": "2026-12-02T04:43:11.777Z"
+        "lines": 579,
+        "bytes": 24348,
+        "mtimeMs": 1796227334432,
+        "mtimeIso": "2026-12-02T16:02:14.431Z"
       }
     ],
     "todoCount": 0
   },
   "build": {
     "status": "success",
-    "durationMs": 23037,
-    "bundleSizeKb": 1515.26,
+    "durationMs": 48237,
+    "bundleSizeKb": 1765,
     "assetCount": 27,
     "warningsCount": 0,
     "errorsCount": 0
   },
   "testing": {
-    "totalTests": 5,
-    "passedTests": 5,
+    "totalTests": 6,
+    "passedTests": 6,
     "failedTests": 1,
-    "skippedTests": 1,
+    "skippedTests": 0,
     "functionalCoveragePct": 0
   },
   "security": {
     "totalFindings": 9,
-    "openCritical": 2,
-    "openHigh": 4,
-    "openMedium": 3,
+    "openCritical": 0,
+    "openHigh": 1,
+    "openMedium": 1,
     "npmAuditHigh": 5
   },
   "environmentVarNames": [

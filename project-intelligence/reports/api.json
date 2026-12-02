@@ -39,6 +39,8 @@
     "stopBackgroundSync",
     "getBackgroundSyncStatus",
     "checkBiometricAvailable",
-    "authenticateBiometric"
+    "authenticateBiometric",
+    "getDeviceStatus",
+    "getCurrentLocation"
   ]
 }

@@ -91,6 +91,16 @@ import {
   updatePartnerMood
 } from '../services/firestore.js';
 import {
+  BucketRepo,
+  DELIVERY_STATUS,
+  LocalDatabase,
+  LoveNotesRepo,
+  MessagingEngine,
+  MoodsRepo,
+  OPS,
+  SyncEngine
+} from '../services/offline/index.js';
+import {
   generateFreshAlarmMessage,
   generateFreshLoveNoteSuggestion,
   generateFreshQuickNote,
@@ -257,6 +267,22 @@ function formatRelative(ts) {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
+function DeliveryTick({ status }) {
+  if (status === DELIVERY_STATUS.READ) {
+    return <span className="ml-1 font-semibold text-sky-400" title="Read">✓✓</span>;
+  }
+  if (status === DELIVERY_STATUS.DELIVERED) {
+    return <span className="ml-1 font-semibold" title="Delivered">✓✓</span>;
+  }
+  if (status === DELIVERY_STATUS.SERVER_ACCEPTED) {
+    return <span className="ml-1" title="Sent">✓</span>;
+  }
+  if (status === DELIVERY_STATUS.FAILED) {
+    return <span className="ml-1 text-[var(--status-danger)]" title="Failed">!</span>;
+  }
+  return <span className="ml-1 opacity-70" title="Saved offline / Pending">⏱</span>;
+}
+
 function WhisperThread({ messages, me, partnerName, showTyping, expanded = false }) {
   return (
     <div className={expanded ? 'flex flex-col gap-3' : 'flex flex-col gap-1.5'}>
@@ -285,7 +311,15 @@ function WhisperThread({ messages, me, partnerName, showTyping, expanded = false
               <p className="m-0 break-words">{msg.text}</p>
             </div>
             <span className={`mt-1 px-1.5 text-[var(--text-muted)] ${expanded ? 'text-[10.5px]' : 'text-[9.5px]'}`}>
-              {isMine ? `${formatRelative(msgTs)} ✓` : `${senderLabel} · ${formatRelative(msgTs)}`}
+              {isMine ? (
+                <>
+                  {formatRelative(msgTs)}
+                  {msg.editedAt ? ' · edited' : ''}
+                  <DeliveryTick status={msg.deliveryStatus} />
+                </>
+              ) : (
+                `${senderLabel} · ${formatRelative(msgTs)}${msg.editedAt ? ' · edited' : ''}`
+              )}
             </span>
           </div>
         );
@@ -466,13 +500,41 @@ export default function CoupleSpaceView({
       setLoveNotes(notes);
       setNotesLoading(false);
     });
+
+    const refreshLocalMessages = () => {
+      MessagingEngine.listMessages('main', { pageSize: 150 })
+        .then((rows) => {
+          setOptimisticWhispers(
+            rows
+              .filter((r) => !r.deletedAt && r.text)
+              .map((r) => ({
+                id: r.messageId,
+                from: r.senderId,
+                text: r.text,
+                at: r.serverCreatedAt || r.clientCreatedAt,
+                createdAt: r.clientCreatedAt,
+                editedAt: r.editedAt,
+                deliveryStatus: r.deliveryStatus
+              }))
+          );
+        })
+        .catch(() => {});
+    };
+
+    refreshLocalMessages();
+    const unsubLocalMsgs = LocalDatabase.subscribe('messages', refreshLocalMessages);
+    const unsubRemoteMsgs = MessagingEngine.subscribeRemoteConversation('main', me, refreshLocalMessages);
+
     return () => {
       unsubBucket?.();
       unsubNotes?.();
+      unsubLocalMsgs?.();
+      unsubRemoteMsgs?.();
     };
-  }, []);
+  }, [me]);
 
-  const myMood = coupleState?.moods?.[me] || 'Happy 😊';
+  const [localMoodOverride, setLocalMoodOverride] = useState(null);
+  const myMood = localMoodOverride || coupleState?.moods?.[me] || 'Happy 😊';
   const partnerMood = coupleState?.moods?.[partnerKey] || 'Happy 😊';
   const lastPing = coupleState?.lastPing;
   const secretWhisper = coupleState?.secretWhisper || null;
@@ -524,6 +586,9 @@ export default function CoupleSpaceView({
         whisperScrollRef.current.scrollTop = whisperScrollRef.current.scrollHeight;
       }
     };
+    if (whisperFullOpen && isOnline) {
+      MessagingEngine.markConversationRead('main', me).catch(() => {});
+    }
     const raf = requestAnimationFrame(scrollToBottom);
     const onBack = (e) => {
       e.preventDefault();
@@ -760,30 +825,31 @@ export default function CoupleSpaceView({
   const submitWhisperText = async (rawText, { fromDraft = false } = {}) => {
     const text = String(rawText || '').trim();
     if (!text || whisperSending) return;
-    if (!ensureOnline('send a whisper message')) return;
     haptic?.(10);
     if (fromDraft) setWhisperDraft('');
     setWhisperSending(true);
-    const optimisticId = `w-local-${Date.now()}`;
-    const localEntry = {
-      id: optimisticId,
-      from: me,
-      text,
-      at: Date.now(),
-      createdAt: Date.now()
-    };
-    setOptimisticWhispers((prev) => [...prev.slice(-24), localEntry]);
     try {
-      const saved = await saveSecretWhisper(me, text, allWhisperMessages);
-      if (saved) {
-        setOptimisticWhispers((prev) => [
-          ...prev.filter((w) => w.id !== optimisticId && w.id !== saved.id).slice(-24),
-          saved
-        ]);
+      const msg = await MessagingEngine.sendMessage({
+        conversationId: 'main',
+        senderId: me,
+        text
+      });
+      const mapped = {
+        id: msg.messageId,
+        from: msg.senderId,
+        text: msg.text,
+        at: msg.clientCreatedAt,
+        createdAt: msg.clientCreatedAt,
+        deliveryStatus: isOnline ? DELIVERY_STATUS.SERVER_ACCEPTED : DELIVERY_STATUS.LOCAL_PENDING
+      };
+      setOptimisticWhispers((prev) => [...prev.slice(-149), mapped]);
+      if (!isOnline) {
+        saveSecretWhisper(me, text, allWhisperMessages).catch(() => {});
+        flashSent('Saved offline ⏱');
+      } else {
+        flashSent('Sent 💌');
       }
-      flashSent('Sent 💌');
     } catch {
-      setOptimisticWhispers((prev) => prev.filter((w) => w.id !== optimisticId));
       if (fromDraft) setWhisperDraft(text);
     } finally {
       setWhisperSending(false);
@@ -798,55 +864,40 @@ export default function CoupleSpaceView({
   const handleAddBucket = async (e) => {
     e.preventDefault();
     if (!newDateText.trim()) return;
-    if (!ensureOnline('update your shared bucket list')) return;
     haptic?.(8);
-    const text = newDateText;
+    const text = newDateText.trim();
     setNewDateText('');
-    await addBucketItem(text, me, { category: newBucketCategory });
+    const created = await BucketRepo.create({ title: text, addedBy: me, category: newBucketCategory });
+    setBucketList((prev) => [created, ...prev.filter((b) => b.id !== created.id)]);
+    if (!isOnline) flashSent('Saved offline ⏱');
   };
 
   const handleSaveBucketEdit = async (e) => {
     e.preventDefault();
     if (!editingBucketId || !editingBucketTitle.trim()) return;
-    if (!ensureOnline('edit your shared bucket list')) return;
     haptic?.(8);
     const targetId = editingBucketId;
-    const nextTitle = editingBucketTitle;
+    const nextTitle = editingBucketTitle.trim();
     const nextCat = editingBucketCat;
     setEditingBucketId(null);
-    await updateBucketItem(targetId, { title: nextTitle, category: nextCat });
+    const updated = await BucketRepo.updateFields(targetId, { title: nextTitle, category: nextCat });
+    setBucketList((prev) => prev.map((b) => (b.id === targetId ? { ...b, ...updated } : b)));
   };
 
   const handleAddNote = async (e) => {
     e.preventDefault();
     if (!newNoteText.trim()) return;
-    if (!ensureOnline('post a love note for your partner')) return;
     haptic?.(8);
     const text = newNoteText.trim();
     const title = newNoteTitle.trim();
-    const tempId = `n-local-${Date.now()}`;
-    const optimistic = {
-      id: tempId,
-      author: me,
-      title,
-      body: text,
-      createdAt: Date.now()
-    };
     setNewNoteText('');
     setNewNoteTitle('');
-    setLoveNotes((prev) => [optimistic, ...prev]);
     try {
-      const saved = await addLoveNote(text, me, { title });
-      if (saved) {
-        setLoveNotes((prev) => [
-          saved,
-          ...prev.filter((n) => n.id !== tempId && n.id !== saved.id)
-        ]);
-      }
-      flashSent('Saved 💌');
-      onTrackActivity?.('added_love_note', 'left a love note 💌');
+      const saved = await LoveNotesRepo.create({ author: me, title, body: text });
+      setLoveNotes((prev) => [saved, ...prev.filter((n) => n.id !== saved.id)]);
+      flashSent(isOnline ? 'Saved 💌' : 'Saved offline ⏱');
+      if (isOnline) onTrackActivity?.('added_love_note', 'left a love note 💌');
     } catch {
-      setLoveNotes((prev) => prev.filter((n) => n.id !== tempId));
       setNewNoteText(text);
       setNewNoteTitle(title);
     }
@@ -855,12 +906,13 @@ export default function CoupleSpaceView({
   const handleSaveNoteEdit = async (e) => {
     e.preventDefault();
     if (!editingNoteId || !editingNoteText.trim()) return;
-    if (!ensureOnline('edit a shared love note')) return;
     haptic?.(8);
     const targetId = editingNoteId;
-    const nextBody = editingNoteText;
+    const nextBody = editingNoteText.trim();
     setEditingNoteId(null);
-    await updateLoveNote(targetId, nextBody);
+    const updated = await LoveNotesRepo.update({ id: targetId, body: nextBody });
+    setLoveNotes((prev) => prev.map((n) => (n.id === targetId ? { ...n, ...updated } : n)));
+    if (!isOnline) flashSent('Saved offline ⏱');
   };
 
   const handleSaveDaily = async (e) => {
@@ -995,19 +1047,22 @@ export default function CoupleSpaceView({
 
   const confirmDeleteAction = async () => {
     if (!pendingDelete) return;
-    if (!ensureOnline('remove this synced item')) {
-      setPendingDelete(null);
-      return;
-    }
     setDeleteBusy(true);
     haptic?.(8);
     try {
       if (pendingDelete.kind === 'bucket') {
-        await deleteBucketItem(pendingDelete.id);
+        await BucketRepo.remove(pendingDelete.id);
+        setBucketList((prev) => prev.filter((b) => b.id !== pendingDelete.id));
       } else if (pendingDelete.kind === 'note') {
-        await deleteLoveNote(pendingDelete.id);
+        await LoveNotesRepo.remove(pendingDelete.id);
+        setLoveNotes((prev) => prev.filter((n) => n.id !== pendingDelete.id));
       } else if (pendingDelete.kind === 'occasion') {
-        await deleteSpecialDate(pendingDelete.id);
+        await SyncEngine.executeLocalFirst({
+          type: OPS.SPECIAL_DATE_DELETE,
+          entityType: 'specialDate',
+          entityId: pendingDelete.id,
+          payload: { id: pendingDelete.id }
+        });
       }
     } finally {
       setDeleteBusy(false);
@@ -1016,6 +1071,7 @@ export default function CoupleSpaceView({
   };
 
   const partnerOnline =
+    Boolean(isOnline) &&
     Boolean(coupleState?.presence?.[partnerKey]?.online) &&
     Date.now() - (coupleState?.presence?.[partnerKey]?.lastSeenAt || 0) < 90_000;
   const partnerDevice = coupleState?.deviceStatus?.[partnerKey] || null;
@@ -1024,8 +1080,8 @@ export default function CoupleSpaceView({
     coupleState?.presence?.[partnerKey]?.lastSeenAt || 0
   );
   const partnerReachable =
-    partnerOnline ||
-    (partnerStatusUpdatedAt > 0 && Date.now() - partnerStatusUpdatedAt < 120_000);
+    Boolean(isOnline) &&
+    (partnerOnline || (partnerStatusUpdatedAt > 0 && Date.now() - partnerStatusUpdatedAt < 120_000));
   const partnerShutDown =
     partnerDevice?.powerState === 'shutdown' && !partnerOnline;
 
@@ -1368,21 +1424,31 @@ export default function CoupleSpaceView({
                       <Pin3D className="h-7 w-7 shrink-0" />
                       <div className="min-w-0">
                         <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
-                          {distanceLabel ||
-                            (locationPermStatus !== 'granted' && !sharingLocation
-                              ? 'Location off'
+                          {!isOnline
+                            ? distanceLabel
+                              ? `${distanceLabel} (cached)`
                               : myLoc?.lat
-                                ? 'GPS active'
-                                : 'Locating…')}
+                                ? 'GPS cached offline'
+                                : 'Offline · Cached'
+                            : distanceLabel ||
+                              (locationPermStatus !== 'granted' && !sharingLocation
+                                ? 'Location off'
+                                : myLoc?.lat
+                                  ? 'GPS active'
+                                  : 'Locating…')}
                         </div>
                         <div className="truncate text-[11px] text-[var(--text-muted)]">
-                          {partnerLoc?.lat && partnerLoc?.updatedAt
-                            ? `${partnerName} · ${formatRelative(partnerLoc.updatedAt)}`
-                            : myLoc?.updatedAt
-                              ? `You · ${formatRelative(myLoc.updatedAt)} · Waiting for ${partnerName}`
-                              : locationPermStatus === 'granted' && sharingLocation
-                                ? 'Getting your GPS pin…'
-                                : `${partnerName} hasn't shared yet`}
+                          {!isOnline
+                            ? partnerLoc?.updatedAt
+                              ? `Last synced · ${formatRelative(partnerLoc.updatedAt)}`
+                              : 'Offline · Will refresh when connected'
+                            : partnerLoc?.lat && partnerLoc?.updatedAt
+                              ? `${partnerName} · ${formatRelative(partnerLoc.updatedAt)}`
+                              : myLoc?.updatedAt
+                                ? `You · ${formatRelative(myLoc.updatedAt)} · Waiting for ${partnerName}`
+                                : locationPermStatus === 'granted' && sharingLocation
+                                  ? 'Getting your GPS pin…'
+                                  : `${partnerName} hasn't shared yet`}
                         </div>
                       </div>
                     </div>
@@ -1873,9 +1939,10 @@ export default function CoupleSpaceView({
                           type="button"
                           onClick={() => {
                             if (editingMoods) return;
-                            if (!ensureOnline('update and sync your live mood')) return;
                             haptic?.(6);
-                            updatePartnerMood(me, mood);
+                            setLocalMoodOverride(mood);
+                            MoodsRepo.updateMood(me, mood).catch(() => {});
+                            if (!isOnline) flashSent('Saved offline ⏱');
                           }}
                           className={`flex h-9 w-full min-w-0 items-center justify-center rounded-full px-3 text-[11.5px] transition-colors cursor-pointer ${
                             editingMoods ? 'pr-7' : ''
@@ -2307,7 +2374,6 @@ export default function CoupleSpaceView({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    if (!ensureOnline('update your shared bucket list')) return;
                                     const nextDone = !item.done;
                                     if (nextDone) {
                                       hapticSuccess();
@@ -2320,7 +2386,10 @@ export default function CoupleSpaceView({
                                     } else {
                                       haptic?.(6);
                                     }
-                                    toggleBucketItem(item.id, nextDone);
+                                    setBucketList((prev) =>
+                                      prev.map((b) => (b.id === item.id ? { ...b, done: nextDone } : b))
+                                    );
+                                    BucketRepo.updateFields(item.id, { done: nextDone }).catch(() => {});
                                   }}
                                   className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
                                 >

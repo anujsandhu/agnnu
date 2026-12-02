@@ -1,10 +1,10 @@
 {
-  "totalDeclared": 22,
-  "runtimeCount": 15,
+  "totalDeclared": 23,
+  "runtimeCount": 16,
   "devCount": 7,
   "unusedRuntimeDependencies": [],
-  "outdatedStatus": "skipped",
-  "outdatedCount": 0,
+  "outdatedStatus": "checked",
+  "outdatedCount": 5,
   "auditStatus": "checked",
   "vulnerabilities": {
     "info": 0,
@@ -68,7 +68,13 @@
       "version": "11.22.0",
       "kind": "runtime",
       "usedInSource": true,
-      "outdated": null,
+      "outdated": {
+        "current": "11.22.0",
+        "wanted": "11.22.0",
+        "latest": "11.23.0",
+        "dependent": "anvesha",
+        "location": "/Users/anujsandhu/Projects/anvesha/node_modules/@sentry/react"
+      },
       "vulnerability": null
     },
     {
@@ -88,6 +94,14 @@
       "vulnerability": null
     },
     {
+      "name": "dexie",
+      "version": "^4.4.7",
+      "kind": "runtime",
+      "usedInSource": true,
+      "outdated": null,
+      "vulnerability": null
+    },
+    {
       "name": "firebase",
       "version": "^13.4.0",
       "kind": "runtime",
@@ -100,7 +114,13 @@
       "version": "^12.38.0",
       "kind": "runtime",
       "usedInSource": true,
-      "outdated": null,
+      "outdated": {
+        "current": "12.43.0",
+        "wanted": "12.43.0",
+        "latest": "14.14.0",
+        "dependent": "anvesha",
+        "location": "/Users/anujsandhu/Projects/anvesha/node_modules/framer-motion"
+      },
       "vulnerability": null
     },
     {
@@ -108,7 +128,13 @@
       "version": "^1.12.0",
       "kind": "runtime",
       "usedInSource": true,
-      "outdated": null,
+      "outdated": {
+        "current": "1.84.0",
+        "wanted": "1.86.0",
+        "latest": "1.86.0",
+        "dependent": "anvesha",
+        "location": "/Users/anujsandhu/Projects/anvesha/node_modules/lucide-react"
+      },
       "vulnerability": null
     },
     {
@@ -164,7 +190,13 @@
       "version": "^6.0.1",
       "kind": "dev",
       "usedInSource": false,
-      "outdated": null,
+      "outdated": {
+        "current": "6.3.0",
+        "wanted": "6.3.1",
+        "latest": "6.3.1",
+        "dependent": "anvesha",
+        "location": "/Users/anujsandhu/Projects/anvesha/node_modules/@vitejs/plugin-react"
+      },
       "vulnerability": null
     },
     {
@@ -188,7 +220,13 @@
       "version": "^8.0.3",
       "kind": "dev",
       "usedInSource": false,
-      "outdated": null,
+      "outdated": {
+        "current": "8.4.0",
+        "wanted": "8.4.1",
+        "latest": "8.4.1",
+        "dependent": "anvesha",
+        "location": "/Users/anujsandhu/Projects/anvesha/node_modules/vite"
+      },
       "vulnerability": null
     }
   ]
