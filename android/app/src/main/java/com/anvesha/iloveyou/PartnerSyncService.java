@@ -44,8 +44,10 @@ public class PartnerSyncService extends Service implements LocationListener {
     public static final String PREFS_NAME = "agnnu_bg_sync_prefs";
     private static final String CHANNEL_BG = "agnnu_bg_live_v1";
     private static final String CHANNEL_ALERTS = "agnnu_partner_alerts_v1";
+    private static final String CHANNEL_TYPING = "agnnu_partner_typing_v1";
     private static final String CHANNEL_ALARM = "agnnu_partner_alarm_v1";
     private static final int FOREGROUND_NOTIF_ID = 7001;
+    private static final int TYPING_NOTIF_ID = 7105;
 
     private static volatile boolean running = false;
 
@@ -58,11 +60,10 @@ public class PartnerSyncService extends Service implements LocationListener {
     private long lastSentLocAt = 0;
 
     private String lastSeenActivityId = null;
-    private String lastSeenPingId = null;
     private String lastSeenWhisperId = null;
     private String lastSeenAlarmId = null;
-    private Boolean lastPartnerOnline = null;
-    private long lastOnlineNotifyAt = 0;
+    private long lastSeenTypingAt = 0;
+    private long lastTypingNotifyAt = 0;
     private boolean baselineLoaded = false;
 
     private String lastStatusFingerprint = "";
@@ -300,12 +301,23 @@ public class PartnerSyncService extends Service implements LocationListener {
 
         NotificationChannel alerts = new NotificationChannel(
             CHANNEL_ALERTS,
-            "Partner Activity & Online Alerts",
+            "Messages & Photos",
             NotificationManager.IMPORTANCE_HIGH
         );
-        alerts.setDescription("Notifies when your partner opens the app, comes online, or views something");
+        alerts.setDescription("Simple alerts when your partner sends a message or photo");
         alerts.enableVibration(true);
         nm.createNotificationChannel(alerts);
+
+        NotificationChannel typing = new NotificationChannel(
+            CHANNEL_TYPING,
+            "Live Typing Status",
+            NotificationManager.IMPORTANCE_LOW
+        );
+        typing.setDescription("Quiet status while your partner is typing");
+        typing.enableVibration(false);
+        typing.setSound(null, null);
+        typing.setShowBadge(false);
+        nm.createNotificationChannel(typing);
 
         NotificationChannel alarm = new NotificationChannel(
             CHANNEL_ALARM,
@@ -542,38 +554,27 @@ public class PartnerSyncService extends Service implements LocationListener {
 
         long now = System.currentTimeMillis();
 
-        // 1. Partner Online Detection
-        JSONObject partnerPres = getMapFields(getMapFields(fields, "presence"), partnerId);
-        boolean pOnline = false;
-        long pLastSeen = 0;
-        if (partnerPres != null) {
-            pOnline = optBool(partnerPres, "online");
-            pLastSeen = optLong(partnerPres, "lastSeenAt");
-        }
-        boolean isNowOnline = pOnline && (now - pLastSeen) < 90_000L;
+        // 1. Partner Typing Detection (simple silent notification while typing)
+        JSONObject partnerTyping = getMapFields(getMapFields(fields, "typing"), partnerId);
+        long typingAt = partnerTyping != null ? optLong(partnerTyping, "at") : 0;
+        boolean typingFresh = typingAt > 0 && (now - typingAt) < 12_000L;
 
-        // 2. Partner Activity Detection (opened app, viewed photo/whisper/tab)
+        // 2. Partner Activity Detection (only notify when a photo is sent)
         JSONObject lastActivity = getMapFields(fields, "lastActivity");
         String actId = lastActivity != null ? optString(lastActivity, "id") : "";
+        String actKind = lastActivity != null ? optString(lastActivity, "kind") : "";
         String actWho = lastActivity != null ? optString(lastActivity, "who") : "";
         String actLabel = lastActivity != null ? optString(lastActivity, "label") : "";
         long actAt = lastActivity != null ? optLong(lastActivity, "at") : 0;
 
-        // 3. Partner Ping Detection
-        JSONObject lastPing = getMapFields(fields, "lastPing");
-        String pingId = lastPing != null ? optString(lastPing, "id") : "";
-        String pingFrom = lastPing != null ? optString(lastPing, "from") : "";
-        String pingKind = lastPing != null ? optString(lastPing, "kind") : "";
-        long pingAt = lastPing != null ? optLong(lastPing, "at") : 0;
-
-        // 4. Partner Alarm Detection
+        // 3. Partner Alarm Detection
         JSONObject activeAlarm = getMapFields(fields, "activeAlarm");
         String alarmId = activeAlarm != null ? optString(activeAlarm, "id") : "";
         String alarmFrom = activeAlarm != null ? optString(activeAlarm, "from") : "";
         String alarmMsg = activeAlarm != null ? optString(activeAlarm, "message") : "";
         long alarmAt = activeAlarm != null ? optLong(activeAlarm, "at") : 0;
 
-        // 5. Partner Whisper Detection
+        // 4. Partner Whisper / Message Detection
         JSONObject secretWhisper = getMapFields(fields, "secretWhisper");
         String whisperId = secretWhisper != null ? optString(secretWhisper, "id") : "";
         String whisperFrom = secretWhisper != null ? optString(secretWhisper, "from") : "";
@@ -584,9 +585,8 @@ public class PartnerSyncService extends Service implements LocationListener {
 
         if (!baselineLoaded) {
             baselineLoaded = true;
-            lastPartnerOnline = isNowOnline;
+            lastSeenTypingAt = typingAt;
             lastSeenActivityId = actId;
-            lastSeenPingId = pingId;
             lastSeenWhisperId = whisperId;
             lastSeenAlarmId = alarmId;
             return;
@@ -596,36 +596,34 @@ public class PartnerSyncService extends Service implements LocationListener {
         boolean uiActive = MainActivity.appInForeground;
 
         if (!uiActive) {
-            if (isNowOnline && !Boolean.TRUE.equals(lastPartnerOnline) && (now - lastOnlineNotifyAt) > 45_000L) {
-                lastOnlineNotifyAt = now;
-                postPartnerNotification(
-                    CHANNEL_ALERTS,
-                    7100,
-                    partnerName + " is online 💚",
-                    partnerName + " just opened Agnnu",
-                    false
-                );
+            if (typingFresh) {
+                if (typingAt != lastSeenTypingAt && (now - lastTypingNotifyAt) > 10_000L) {
+                    lastTypingNotifyAt = now;
+                    postPartnerNotification(
+                        CHANNEL_TYPING,
+                        TYPING_NOTIF_ID,
+                        partnerName + " is typing…",
+                        "Writing a message for you",
+                        false
+                    );
+                }
+            } else {
+                try {
+                    NotificationManagerCompat.from(this).cancel(TYPING_NOTIF_ID);
+                } catch (Exception ignored) {
+                }
             }
 
-            if (!actId.isEmpty() && !actId.equals(lastSeenActivityId) && !me.equals(actWho) && (now - actAt) < 180_000L) {
-                String notifTitle = "opened_app".equals(optString(lastActivity, "kind"))
-                    ? partnerName + " turned on Agnnu 💚"
-                    : partnerName + " is active 👀";
+            if (!actId.isEmpty()
+                && "sent_photo".equals(actKind)
+                && !actId.equals(lastSeenActivityId)
+                && !me.equals(actWho)
+                && (now - actAt) < 180_000L) {
                 postPartnerNotification(
                     CHANNEL_ALERTS,
                     7101,
-                    notifTitle,
-                    partnerName + " " + actLabel,
-                    false
-                );
-            }
-
-            if (!pingId.isEmpty() && !pingId.equals(lastSeenPingId) && !me.equals(pingFrom) && (now - pingAt) < 180_000L) {
-                postPartnerNotification(
-                    CHANNEL_ALERTS,
-                    7102,
-                    partnerName + " sent love ❤️",
-                    pingKind,
+                    partnerName + " sent a photo 📸",
+                    actLabel.isEmpty() ? "Tap to view" : actLabel,
                     false
                 );
             }
@@ -646,19 +644,22 @@ public class PartnerSyncService extends Service implements LocationListener {
                 && !me.equals(whisperFrom)
                 && !whisperText.isEmpty()
                 && (now - whisperAt) < 180_000L) {
+                try {
+                    NotificationManagerCompat.from(this).cancel(TYPING_NOTIF_ID);
+                } catch (Exception ignored) {
+                }
                 postPartnerNotification(
                     CHANNEL_ALERTS,
                     7104,
-                    partnerName + " whispered 💌",
+                    partnerName + " sent a message",
                     whisperText,
                     false
                 );
             }
         }
 
-        lastPartnerOnline = isNowOnline;
+        lastSeenTypingAt = typingAt;
         if (!actId.isEmpty()) lastSeenActivityId = actId;
-        if (!pingId.isEmpty()) lastSeenPingId = pingId;
         if (!whisperId.isEmpty()) lastSeenWhisperId = whisperId;
         if (!alarmId.isEmpty()) lastSeenAlarmId = alarmId;
     }

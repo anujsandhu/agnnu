@@ -1,8 +1,8 @@
 {
-  "version": "2.4.1",
-  "build": 23,
+  "version": "2.4.2",
+  "build": 24,
   "minCompatibleVersion": "1.0.0",
-  "releasedAt": "2026-12-02T19:02:18.008Z",
+  "releasedAt": "2026-12-02T19:12:33.161Z",
   "notes": "Agnnu V4 gesture & motion upgrade, Song of the Day, shared wallpapers, mandatory exact alarms, and camera fixes.",
   "apkUrl": "https://github.com/anujsandhu/anvesha/releases/latest",
   "githubRepo": "anujsandhu/anvesha"

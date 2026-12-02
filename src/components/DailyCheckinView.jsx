@@ -168,6 +168,7 @@ export default function DailyCheckinView({
         origin: { y: 0.35 },
         colors: ['#eab6aa', '#ffffff', '#e47d99']
       });
+      onTrackActivity?.('sent_photo', `${slot === 'morning' ? 'Morning' : 'Evening'} photo 📸`);
       showToast(
         isOnline
           ? `${slot === 'morning' ? 'Morning' : 'Evening'} photo checked in`
@@ -403,7 +404,6 @@ export default function DailyCheckinView({
                             <button
                               type="button"
                               onClick={() => {
-                                onTrackActivity?.('viewed_daily_photo', 'viewed today’s Daily photo 👀');
                                 setLightboxPhoto({
                                   src: safeUrl,
                                   title: `${card.name} · ${slot.title}`,
@@ -486,7 +486,6 @@ export default function DailyCheckinView({
                             key={idx}
                             type="button"
                             onClick={() => {
-                              onTrackActivity?.('viewed_daily_history', 'is viewing past Daily photos 📸');
                               setLightboxPhoto({
                                 src: safe,
                                 title: `${formatDayShort(day.dateKey)} · ${cell.label}`,

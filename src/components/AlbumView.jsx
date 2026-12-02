@@ -598,7 +598,6 @@ export default function AlbumView({
                         onClick={() => {
                           haptic?.(6);
                           setLightboxMetaVisible(true);
-                          onTrackActivity?.('viewed_album_photo', 'viewed an Album photo 🖼️');
                           setLightboxId(photo.id);
                         }}
                       />

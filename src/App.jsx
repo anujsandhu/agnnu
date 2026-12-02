@@ -300,6 +300,7 @@ export default function App() {
   const lastTypingPushAtRef = useRef(0);
   const stopAlarmRef = useRef(null);
   const lastCheckinAtRef = useRef(0);
+  const lastPhotoNotifAtRef = useRef(0);
   const activeTabRef = useRef('couple');
   const meRef = useRef('anuj');
   const lastLocSentRef = useRef({ lat: 0, lng: 0, at: 0 });
@@ -654,7 +655,6 @@ export default function App() {
     };
 
     sendHeartbeat(true);
-    reportActivity('opened_app', 'turned on Agnnu 💚');
     const id = setInterval(() => {
       if (document.visibilityState === 'visible') {
         sendHeartbeat(true);
@@ -664,14 +664,10 @@ export default function App() {
     const onVis = () => {
       const visible = document.visibilityState === 'visible';
       sendHeartbeat(visible);
-      if (visible) {
-        reportActivity('opened_app', 'turned on Agnnu 💚');
-      }
     };
     const onOnline = () => {
       if (document.visibilityState === 'visible') {
         sendHeartbeat(true);
-        reportActivity('opened_app', 'came online 💚');
       }
     };
     document.addEventListener('visibilitychange', onVis);
@@ -764,12 +760,8 @@ export default function App() {
       if (arrivedQuestion) {
         const qToken = `${tKey}:${arrivedQuestion}`;
         try {
-          const prevToken = localStorage.getItem('agnnu_notified_q_v1');
-          if (prevToken !== qToken) {
+          if (localStorage.getItem('agnnu_notified_q_v1') !== qToken) {
             localStorage.setItem('agnnu_notified_q_v1', qToken);
-            if (prevToken !== null) {
-              showInstantNotification('New Daily Question 💭', arrivedQuestion);
-            }
           }
         } catch {
           // Ignore storage error
@@ -783,10 +775,6 @@ export default function App() {
         if (!firstLoad && Date.now() - lp.at < 30000) {
           setPingToast(lp);
           haptic(15);
-          if (lp.from !== currentMe) {
-            const senderName = next?.profiles?.[lp.from]?.displayName || (lp.from === 'anuj' ? 'Anuj' : 'Anvesha');
-            showInstantNotification(`${senderName} sent love`, lp.kind);
-          }
           setTimeout(() => setPingToast(null), 4000);
         }
       }
@@ -799,7 +787,7 @@ export default function App() {
         if (!firstWhisperLoad && sw.id !== 'w-default' && sw.from !== currentMe && Date.now() - swTs < 120_000) {
           const senderName = next?.profiles?.[sw.from]?.displayName || (sw.from === 'anuj' ? 'Anuj' : 'Anvesha');
           haptic(15);
-          showInstantNotification(`${senderName} whispered 💌`, sw.text);
+          showInstantNotification(`${senderName} sent a message`, sw.text);
           setPingToast({ id: sw.id, from: sw.from, kind: `💌 ${sw.text}`, at: swTs });
           setTimeout(() => setPingToast(null), 4500);
         }
@@ -829,39 +817,21 @@ export default function App() {
       const partnerPres = next?.presence?.[partnerKey];
       const partnerOnlineNow =
         Boolean(partnerPres?.online) && Date.now() - (partnerPres?.lastSeenAt || 0) < 90_000;
-
-      if (lastPartnerOnlineRef.current === null) {
-        lastPartnerOnlineRef.current = partnerOnlineNow;
-      } else {
-        if (partnerOnlineNow && !lastPartnerOnlineRef.current && Date.now() - lastOnlineNotifyAtRef.current > 45_000) {
-          lastOnlineNotifyAtRef.current = Date.now();
-          showInstantNotification(`${partnerName} is online 💚`, `${partnerName} just opened Agnnu`);
-          setPingToast({
-            id: `online-${Date.now()}`,
-            from: partnerKey,
-            kind: 'is online 💚',
-            at: Date.now()
-          });
-          setTimeout(() => setPingToast(null), 3500);
-        }
-        lastPartnerOnlineRef.current = partnerOnlineNow;
-      }
+      lastPartnerOnlineRef.current = partnerOnlineNow;
 
       const act = next?.lastActivity;
       if (act?.id && act.id !== lastActivityIdRef.current) {
         const firstActLoad = lastActivityIdRef.current === null;
         lastActivityIdRef.current = act.id;
-        if (!firstActLoad && act.who !== currentMe && Date.now() - (act.at || 0) < 120_000) {
-          if (act.kind === 'opened_app') {
-            lastOnlineNotifyAtRef.current = Date.now();
-            showInstantNotification(`${partnerName} turned on Agnnu 💚`, `${partnerName} ${act.label}`);
-          } else {
-            showInstantNotification(`${partnerName} is active 👀`, `${partnerName} ${act.label}`);
+        if (!firstActLoad && act.who !== currentMe && act.kind === 'sent_photo' && Date.now() - (act.at || 0) < 120_000) {
+          if (Date.now() - lastPhotoNotifAtRef.current > 8_000) {
+            lastPhotoNotifAtRef.current = Date.now();
+            showInstantNotification(`${partnerName} sent a photo 📸`, act.label || 'New photo');
           }
           setPingToast({
             id: act.id,
             from: act.who,
-            kind: act.label,
+            kind: act.label || 'sent a photo 📸',
             at: act.at
           });
           setTimeout(() => setPingToast(null), 3500);
@@ -923,7 +893,10 @@ export default function App() {
           at: latestAt
         });
         haptic(15);
-        showInstantNotification(`${partnerName} checked in`, `Submitted ${slotLabel.toLowerCase()} 📸`);
+        if (Date.now() - lastPhotoNotifAtRef.current > 8_000) {
+          lastPhotoNotifAtRef.current = Date.now();
+          showInstantNotification(`${partnerName} sent a photo 📸`, slotLabel);
+        }
         setTimeout(() => setPingToast(null), 4000);
       }
     });
@@ -1821,6 +1794,7 @@ export default function App() {
 
       if (results.some(Boolean)) {
         setCurrentIndex((prev) => prev);
+        reportActivity('sent_photo', 'Added a new photo 📸');
       }
     } finally {
       setUploading(false);
@@ -1935,14 +1909,7 @@ export default function App() {
       return nextTab;
     });
     if (nextTab === 'checkin') setUnreadCheckin(false);
-    const activityMap = {
-      couple: ['tab_couple', 'opened Us space 💜'],
-      checkin: ['tab_checkin', 'opened Daily check-ins 📸'],
-      portrait: ['tab_album', 'opened Photos & Album 🖼️']
-    };
-    const meta = activityMap[nextTab];
-    if (meta) reportActivity(meta[0], meta[1]);
-  }, [reportActivity]);
+  }, []);
 
   // Android predictive/hardware Back gesture handler
   useEffect(() => {
