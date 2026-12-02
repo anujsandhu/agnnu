@@ -153,3 +153,24 @@ test('getOrCreateDailyHeroLine reuses cached daily line without re-fetching Groq
   assert.equal(reused, 'You remain my calmest thought every single evening.');
   assert.equal(getCachedDailyQuestion('2026-12-02'), '');
 });
+
+test('mergeCoupleState merges partner deviceStatus cleanly by updatedAt', () => {
+  const merged = mergeCoupleState(
+    {
+      deviceStatus: {
+        anuj: { ringerMode: 'normal', airplaneMode: false, batteryPct: 80, updatedAt: 100 },
+        anvesha: { ringerMode: 'normal', airplaneMode: false, batteryPct: 60, updatedAt: 100 }
+      }
+    },
+    {
+      deviceStatus: {
+        anvesha: { ringerMode: 'silent', dndActive: true, airplaneMode: true, batteryPct: 45, updatedAt: 250 }
+      }
+    }
+  );
+  assert.equal(merged.deviceStatus.anuj.ringerMode, 'normal');
+  assert.equal(merged.deviceStatus.anvesha.ringerMode, 'silent');
+  assert.equal(merged.deviceStatus.anvesha.dndActive, true);
+  assert.equal(merged.deviceStatus.anvesha.airplaneMode, true);
+  assert.equal(merged.deviceStatus.anvesha.batteryPct, 45);
+});

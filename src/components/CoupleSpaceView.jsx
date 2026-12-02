@@ -2,26 +2,36 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, Reorder, motion, useDragControls } from 'framer-motion';
 import {
   Alarm,
+  AirplaneTilt,
   ArrowClockwise,
   ArrowsDownUp,
   ArrowSquareOut,
+  BatteryCharging,
+  BatteryMedium,
+  BellRinging,
+  BellSlash,
   Camera,
   CaretDown,
   CaretUp,
+  CellSignalFull,
   Check,
+  DeviceMobile,
   DotsSixVertical,
   Heart,
   Images,
+  Moon,
   MusicNotes,
   PaperPlaneTilt,
   Pause,
   PencilSimple,
   Play,
   Plus,
+  Power,
   Sparkle,
   SpeakerHigh,
   Trash,
   Vibrate,
+  WifiHigh,
   YoutubeLogo
 } from '@phosphor-icons/react';
 import {
@@ -844,6 +854,16 @@ export default function CoupleSpaceView({
   const partnerOnline =
     Boolean(coupleState?.presence?.[partnerKey]?.online) &&
     Date.now() - (coupleState?.presence?.[partnerKey]?.lastSeenAt || 0) < 90_000;
+  const partnerDevice = coupleState?.deviceStatus?.[partnerKey] || null;
+  const partnerStatusUpdatedAt = Math.max(
+    partnerDevice?.updatedAt || 0,
+    coupleState?.presence?.[partnerKey]?.lastSeenAt || 0
+  );
+  const partnerReachable =
+    partnerOnline ||
+    (partnerStatusUpdatedAt > 0 && Date.now() - partnerStatusUpdatedAt < 120_000);
+  const partnerShutDown =
+    partnerDevice?.powerState === 'shutdown' && !partnerOnline;
 
   return (
     <section
@@ -1175,6 +1195,128 @@ export default function CoupleSpaceView({
                       ))}
                     </div>
                   </button>
+
+                  {/* Partner-Only Phone Status (Silent / Vibrate / DND / Flight Mode / Battery / Power) */}
+                  <div className="app-well md:col-span-3 px-3.5 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--accent)]">
+                          <DeviceMobile className="h-4.5 w-4.5" weight="duotone" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                            {partnerName}&apos;s phone
+                          </div>
+                          <div className="truncate text-[11px] text-[var(--text-muted)]">
+                            {partnerStatusUpdatedAt
+                              ? `Updated ${formatRelative(partnerStatusUpdatedAt)}`
+                              : 'Waiting for phone sync'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {partnerShutDown ? (
+                        <StatusBadge tone="offline">
+                          <Power className="h-3 w-3" weight="bold" />
+                          <span>Switched off</span>
+                        </StatusBadge>
+                      ) : partnerDevice?.airplaneMode ? (
+                        <StatusBadge tone="offline">
+                          <AirplaneTilt className="h-3 w-3" weight="fill" />
+                          <span>Flight mode</span>
+                        </StatusBadge>
+                      ) : !partnerReachable && partnerStatusUpdatedAt > 0 ? (
+                        <StatusBadge tone="offline">
+                          <Power className="h-3 w-3" weight="bold" />
+                          <span>Offline / Off</span>
+                        </StatusBadge>
+                      ) : partnerDevice || partnerOnline ? (
+                        <StatusBadge tone="online" pulse>
+                          <span>Phone on</span>
+                        </StatusBadge>
+                      ) : null}
+                    </div>
+
+                    {partnerDevice ? (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        {partnerDevice.dndActive ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)]">
+                            <Moon className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
+                            <span>Do Not Disturb</span>
+                          </span>
+                        ) : partnerDevice.ringerMode === 'silent' ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-medium text-amber-500">
+                            <BellSlash className="h-3.5 w-3.5" weight="fill" />
+                            <span>Silent</span>
+                          </span>
+                        ) : partnerDevice.ringerMode === 'vibrate' ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)]">
+                            <Vibrate className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
+                            <span>Vibrate</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)]">
+                            <BellRinging className="h-3.5 w-3.5 text-emerald-500" weight="fill" />
+                            <span>Sound on</span>
+                          </span>
+                        )}
+
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)]">
+                          {partnerDevice.airplaneMode ? (
+                            <>
+                              <AirplaneTilt className="h-3.5 w-3.5 text-amber-500" weight="fill" />
+                              <span>
+                                Flight mode{partnerDevice.network === 'wifi' ? ' · Wi-Fi' : ''}
+                              </span>
+                            </>
+                          ) : !partnerReachable ? (
+                            <>
+                              <Power className="h-3.5 w-3.5 text-amber-500" weight="bold" />
+                              <span>No network / Switched off</span>
+                            </>
+                          ) : partnerDevice.network === 'wifi' ? (
+                            <>
+                              <WifiHigh className="h-3.5 w-3.5 text-emerald-500" weight="bold" />
+                              <span>Wi-Fi</span>
+                            </>
+                          ) : partnerDevice.network === 'mobile' ? (
+                            <>
+                              <CellSignalFull className="h-3.5 w-3.5 text-emerald-500" weight="fill" />
+                              <span>Mobile data</span>
+                            </>
+                          ) : (
+                            <>
+                              <WifiHigh className="h-3.5 w-3.5 text-[var(--accent)]" weight="bold" />
+                              <span>Connected</span>
+                            </>
+                          )}
+                        </span>
+
+                        {typeof partnerDevice.batteryPct === 'number' && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-medium ${
+                              partnerDevice.batteryPct <= 15 && !partnerDevice.charging
+                                ? 'text-amber-500'
+                                : 'text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {partnerDevice.charging ? (
+                              <BatteryCharging className="h-3.5 w-3.5 text-emerald-500" weight="fill" />
+                            ) : (
+                              <BatteryMedium className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
+                            )}
+                            <span>
+                              {partnerDevice.batteryPct}%{partnerDevice.charging ? ' · Charging' : ''}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="m-0 mt-2 text-[11.5px] text-[var(--text-muted)]">
+                        Shows {partnerName}&apos;s sound profile, flight mode, battery, and reachability once updated on their phone.
+                      </p>
+                    )}
+                  </div>
                 </div>
               </UsCard>
             );

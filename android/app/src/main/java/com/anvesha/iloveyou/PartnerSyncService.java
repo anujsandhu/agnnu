@@ -6,14 +6,18 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.media.AudioManager;
+import android.net.ConnectivityManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
@@ -22,6 +26,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
+import com.getcapacitor.JSObject;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -59,6 +64,10 @@ public class PartnerSyncService extends Service implements LocationListener {
     private long lastOnlineNotifyAt = 0;
     private boolean baselineLoaded = false;
 
+    private String lastStatusFingerprint = "";
+    private long lastStatusSentAt = 0;
+    private BroadcastReceiver deviceStateReceiver = null;
+
     public static boolean isRunning() {
         return running;
     }
@@ -94,6 +103,7 @@ public class PartnerSyncService extends Service implements LocationListener {
         createChannels();
         executor = Executors.newSingleThreadScheduledExecutor();
         executor.scheduleWithFixedDelay(this::pollCoupleSignalsSafely, 3, 12, TimeUnit.SECONDS);
+        registerDeviceStateReceiver();
     }
 
     @Override
@@ -144,12 +154,126 @@ public class PartnerSyncService extends Service implements LocationListener {
     @Override
     public void onDestroy() {
         running = false;
+        unregisterDeviceStateReceiver();
         stopLocationUpdates();
         if (executor != null) {
             executor.shutdownNow();
             executor = null;
         }
         super.onDestroy();
+    }
+
+    private void registerDeviceStateReceiver() {
+        if (deviceStateReceiver != null) return;
+        deviceStateReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (executor == null || executor.isShutdown()) return;
+                String action = intent != null ? intent.getAction() : "";
+                boolean isShutdown = Intent.ACTION_SHUTDOWN.equals(action);
+                executor.execute(() -> pushDeviceStatusIfChanged(true, isShutdown ? "shutdown" : "on"));
+            }
+        };
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(AudioManager.RINGER_MODE_CHANGED_ACTION);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            filter.addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED);
+        }
+        filter.addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED);
+        filter.addAction(Intent.ACTION_POWER_CONNECTED);
+        filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
+        filter.addAction(Intent.ACTION_SHUTDOWN);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(deviceStateReceiver, filter, Context.RECEIVER_EXPORTED);
+            } else {
+                registerReceiver(deviceStateReceiver, filter);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void unregisterDeviceStateReceiver() {
+        if (deviceStateReceiver == null) return;
+        try {
+            unregisterReceiver(deviceStateReceiver);
+        } catch (Exception ignored) {
+        }
+        deviceStateReceiver = null;
+    }
+
+    private void pushDeviceStatusIfChanged(boolean force, String powerState) {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (!prefs.getBoolean("enabled", true)) return;
+        String projectId = prefs.getString("projectId", "");
+        String apiKey = prefs.getString("apiKey", "");
+        String me = prefs.getString("me", "");
+        if (projectId.isEmpty() || apiKey.isEmpty() || me.isEmpty()) return;
+
+        JSObject st = AppPermissionsPlugin.readLocalDeviceStatus(this, powerState);
+        String ringer = st.optString("ringerMode", "normal");
+        boolean dnd = st.optBoolean("dndActive", false);
+        boolean airplane = st.optBoolean("airplaneMode", false);
+        int battery = st.has("batteryPct") ? st.optInt("batteryPct", -1) : -1;
+        boolean charging = st.optBoolean("charging", false);
+        String network = st.optString("network", "offline");
+        String pwr = st.optString("powerState", "on");
+
+        long now = System.currentTimeMillis();
+        String fingerprint = ringer + "|" + dnd + "|" + airplane + "|" + charging + "|" + network + "|" + pwr + "|" + (battery / 3);
+        if (!force && fingerprint.equals(lastStatusFingerprint) && (now - lastStatusSentAt) < 45_000L) {
+            return;
+        }
+
+        try {
+            String endpoint = String.format(
+                Locale.US,
+                "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents/appSettings/coupleSignals?updateMask.fieldPaths=deviceStatus.%s&key=%s",
+                projectId,
+                me,
+                apiKey
+            );
+
+            JSONObject statusFields = new JSONObject();
+            statusFields.put("ringerMode", new JSONObject().put("stringValue", ringer));
+            statusFields.put("dndActive", new JSONObject().put("booleanValue", dnd));
+            statusFields.put("airplaneMode", new JSONObject().put("booleanValue", airplane));
+            statusFields.put("charging", new JSONObject().put("booleanValue", charging));
+            statusFields.put("network", new JSONObject().put("stringValue", network));
+            statusFields.put("powerState", new JSONObject().put("stringValue", pwr));
+            statusFields.put("platform", new JSONObject().put("stringValue", "Android"));
+            statusFields.put("updatedAt", new JSONObject().put("integerValue", String.valueOf(now)));
+            if (battery >= 0) {
+                statusFields.put("batteryPct", new JSONObject().put("integerValue", String.valueOf(battery)));
+            }
+
+            JSONObject partnerMap = new JSONObject();
+            partnerMap.put("mapValue", new JSONObject().put("fields", statusFields));
+
+            JSONObject deviceStatusMap = new JSONObject();
+            deviceStatusMap.put("mapValue", new JSONObject().put("fields", new JSONObject().put(me, partnerMap)));
+
+            JSONObject body = new JSONObject();
+            body.put("fields", new JSONObject().put("deviceStatus", deviceStatusMap));
+
+            HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
+            conn.setConnectTimeout(4500);
+            conn.setReadTimeout(4500);
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("X-HTTP-Method-Override", "PATCH");
+            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            conn.setDoOutput(true);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            int code = conn.getResponseCode();
+            conn.disconnect();
+            if (code >= 200 && code < 300) {
+                lastStatusFingerprint = fingerprint;
+                lastStatusSentAt = now;
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     @Override
@@ -364,6 +488,7 @@ public class PartnerSyncService extends Service implements LocationListener {
 
     private void pollCoupleSignalsSafely() {
         try {
+            pushDeviceStatusIfChanged(false, "on");
             pollCoupleSignals();
         } catch (Exception ignored) {
         }

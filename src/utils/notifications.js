@@ -251,6 +251,15 @@ export async function stopNativeBackgroundService() {
   }
 }
 
+export async function getNativeDeviceStatus() {
+  if (!isCapacitorNative()) return null;
+  try {
+    return await AppPermissions.getDeviceStatus();
+  } catch {
+    return null;
+  }
+}
+
 export async function showInstantNotification(title, body) {
   if (isCapacitorNative()) {
     try {

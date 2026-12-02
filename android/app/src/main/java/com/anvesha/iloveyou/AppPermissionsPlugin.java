@@ -4,13 +4,20 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.KeyguardManager;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
+import android.media.AudioManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.CancellationSignal;
 import android.provider.Settings;
@@ -444,5 +451,96 @@ public class AppPermissionsPlugin extends Plugin {
                 }
             }
         );
+    }
+
+    public static JSObject readLocalDeviceStatus(Context ctx, String powerState) {
+        JSObject ret = new JSObject();
+        if (ctx == null) return ret;
+
+        String ringerMode = "normal";
+        try {
+            AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                int mode = am.getRingerMode();
+                if (mode == AudioManager.RINGER_MODE_SILENT) ringerMode = "silent";
+                else if (mode == AudioManager.RINGER_MODE_VIBRATE) ringerMode = "vibrate";
+            }
+        } catch (Exception ignored) {
+        }
+
+        boolean dndActive = false;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) {
+                    int filter = nm.getCurrentInterruptionFilter();
+                    dndActive = filter != NotificationManager.INTERRUPTION_FILTER_ALL
+                        && filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        boolean airplaneMode = false;
+        try {
+            airplaneMode = Settings.Global.getInt(
+                ctx.getContentResolver(),
+                Settings.Global.AIRPLANE_MODE_ON,
+                0
+            ) != 0;
+        } catch (Exception ignored) {
+        }
+
+        int batteryPct = -1;
+        boolean charging = false;
+        try {
+            Intent batteryIntent = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (batteryIntent != null) {
+                int level = batteryIntent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+                int scale = batteryIntent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+                if (level >= 0 && scale > 0) {
+                    batteryPct = Math.max(0, Math.min(100, Math.round((level * 100f) / scale)));
+                }
+                int status = batteryIntent.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+                charging = status == BatteryManager.BATTERY_STATUS_CHARGING
+                    || status == BatteryManager.BATTERY_STATUS_FULL;
+            }
+        } catch (Exception ignored) {
+        }
+
+        String network = "offline";
+        try {
+            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Network active = cm.getActiveNetwork();
+                NetworkCapabilities caps = active != null ? cm.getNetworkCapabilities(active) : null;
+                if (caps != null) {
+                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                        network = "wifi";
+                    } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+                        network = "mobile";
+                    } else {
+                        network = "online";
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        ret.put("ringerMode", ringerMode);
+        ret.put("dndActive", dndActive);
+        ret.put("airplaneMode", airplaneMode);
+        if (batteryPct >= 0) ret.put("batteryPct", batteryPct);
+        ret.put("charging", charging);
+        ret.put("network", network);
+        ret.put("powerState", powerState != null ? powerState : "on");
+        ret.put("platform", "Android");
+        ret.put("updatedAt", System.currentTimeMillis());
+        return ret;
+    }
+
+    @PluginMethod
+    public void getDeviceStatus(PluginCall call) {
+        call.resolve(readLocalDeviceStatus(getContext(), "on"));
     }
 }

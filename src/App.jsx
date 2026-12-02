@@ -89,6 +89,7 @@ import {
   subscribeSpecialDates,
   toggleFirestorePortraitLike,
   updatePartnerActivity,
+  updatePartnerDeviceStatus,
   updatePartnerLocation,
   updatePartnerPresence,
   updateSharedWallpaper,
@@ -106,6 +107,7 @@ import {
 import {
   checkMandatoryPermissions,
   clearTypingNotification,
+  getNativeDeviceStatus,
   getNotificationsPref,
   requestNotificationAccess,
   setNotificationsPref,
@@ -995,6 +997,46 @@ export default function App() {
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
+
+  // Push local Android phone status (sound/vibrate/silent, DND, flight mode, battery, network) to Firestore
+  useEffect(() => {
+    if (lockState.locked || !identityChosen || !isNativeAppPlatform()) return undefined;
+    let alive = true;
+    const syncLocalStatus = async () => {
+      try {
+        const st = await getNativeDeviceStatus();
+        if (!alive || !st) return;
+        await updatePartnerDeviceStatus(me, {
+          ringerMode: st.ringerMode || 'normal',
+          dndActive: Boolean(st.dndActive),
+          airplaneMode: Boolean(st.airplaneMode),
+          batteryPct: typeof st.batteryPct === 'number' ? st.batteryPct : null,
+          charging: Boolean(st.charging),
+          network: st.network || 'online',
+          powerState: 'on',
+          platform: 'Android',
+          updatedAt: Date.now()
+        });
+      } catch {
+        // Ignore transient status sync error
+      }
+    };
+    syncLocalStatus();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') syncLocalStatus();
+    }, 30_000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') syncLocalStatus();
+    };
+    window.addEventListener('focus', syncLocalStatus);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', syncLocalStatus);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [lockState.locked, identityChosen, me]);
 
   const requireInternetFor = useCallback((featureText = 'use this online feature') => {
     setOfflinePromptMsg(`You have to turn on your internet to ${featureText}.`);

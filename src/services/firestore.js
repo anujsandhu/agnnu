@@ -346,6 +346,10 @@ const DEFAULT_COUPLE_STATE = {
     anuj: null,
     anvesha: null
   },
+  deviceStatus: {
+    anuj: null,
+    anvesha: null
+  },
   profiles: {
     anuj: {
       displayName: 'Anuj',
@@ -433,6 +437,7 @@ export function mergeCoupleState(liveData, signalData) {
     moods: { ...DEFAULT_COUPLE_STATE.moods, ...(safeLive.moods || {}), ...(safeSig.moods || {}) },
     locations: pickNewerPartnerMap(safeSig.locations, safeLive.locations, 'updatedAt'),
     presence: pickNewerPartnerMap(safeSig.presence, safeLive.presence, 'lastSeenAt'),
+    deviceStatus: pickNewerPartnerMap(safeSig.deviceStatus, safeLive.deviceStatus, 'updatedAt'),
     typing: pickNewerPartnerMap(safeSig.typing, safeLive.typing, 'at'),
     lastPing: pickNewerEntry(safeSig.lastPing, safeLive.lastPing, 'at'),
     lastActivity: pickNewerEntry(safeSig.lastActivity, safeLive.lastActivity, 'at'),
@@ -589,6 +594,22 @@ export async function updatePartnerPresence(who, presencePayload) {
     return;
   }
   const patch = { presence: { [who]: presencePayload } };
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+  mirrorSignalToLegacy(db, patch);
+}
+
+export async function updatePartnerDeviceStatus(who, statusPayload) {
+  if (!who || !statusPayload) return;
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    writeLocal(LOCAL_KEYS.couple, {
+      ...cur,
+      deviceStatus: { ...(cur.deviceStatus || {}), [who]: statusPayload }
+    });
+    return;
+  }
+  const patch = { deviceStatus: { [who]: statusPayload } };
   await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
   mirrorSignalToLegacy(db, patch);
 }
