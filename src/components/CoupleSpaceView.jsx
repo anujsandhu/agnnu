@@ -60,6 +60,7 @@ import { Button } from './ui/Button.jsx';
 import { CardArtwork } from './ui/CardArtwork.jsx';
 import { ConfirmDialog } from './ui/Dialog.jsx';
 import { EmptyState } from './ui/EmptyState.jsx';
+import { InAppSelect } from './ui/InAppSelect.jsx';
 import { StatusBadge } from './ui/StatusBadge.jsx';
 import {
   addBucketItem,
@@ -132,6 +133,8 @@ const BUCKET_CATEGORIES = [
   { id: 'cozy', label: 'Cozy' },
   { id: 'milestone', label: 'Milestone' }
 ];
+
+const BUCKET_PICKER_OPTIONS = BUCKET_CATEGORIES.filter((c) => c.id !== 'all');
 
 const BUCKET_BADGE_MAP = {
   dream: 'Date',
@@ -2111,18 +2114,15 @@ export default function CoupleSpaceView({
                                   autoFocus
                                 />
                                 <div className="flex items-center justify-between gap-2">
-                                  <select
+                                  <InAppSelect
                                     value={editingBucketCat}
-                                    onChange={(e) => setEditingBucketCat(e.target.value)}
-                                    aria-label="Bucket category"
-                                    className="app-input h-8 px-2.5 text-[11.5px]"
-                                  >
-                                    {BUCKET_CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
-                                      <option key={c.id} value={c.id}>
-                                        {c.label}
-                                      </option>
-                                    ))}
-                                  </select>
+                                    options={BUCKET_PICKER_OPTIONS}
+                                    onChange={setEditingBucketCat}
+                                    title="Bucket category"
+                                    ariaLabel="Bucket category"
+                                    className="h-8 px-3 text-[11.5px]"
+                                    onHaptic={haptic}
+                                  />
                                   <div className="flex items-center gap-1.5">
                                     <Button
                                       variant="ghost"
@@ -2230,18 +2230,15 @@ export default function CoupleSpaceView({
                       placeholder="Add a shared plan…"
                       className="app-input h-10 min-w-0 flex-1 px-3.5 text-[13px] focus:outline-none select-text"
                     />
-                    <select
+                    <InAppSelect
                       value={newBucketCategory}
-                      onChange={(e) => setNewBucketCategory(e.target.value)}
-                      aria-label="Category for new bucket item"
-                      className="app-input h-10 px-2.5 text-[11.5px]"
-                    >
-                      {BUCKET_CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
+                      options={BUCKET_PICKER_OPTIONS}
+                      onChange={setNewBucketCategory}
+                      title="Bucket category"
+                      ariaLabel="Category for new bucket item"
+                      className="h-10 shrink-0 px-3 text-[12px]"
+                      onHaptic={haptic}
+                    />
                     <Button
                       type="submit"
                       size="sm"
