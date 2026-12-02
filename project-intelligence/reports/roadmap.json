@@ -1,0 +1,143 @@
+[
+  {
+    "id": "RM-A1",
+    "phase": "Phase A — Critical Fixes",
+    "title": "Enable Firebase Auth & Scope Firestore Rules",
+    "priority": "P0",
+    "complexity": "High",
+    "dependencies": [],
+    "relatedFindings": [
+      "SEC-CRIT-01"
+    ],
+    "acceptanceCriteria": "firestore.rules rejects unauthenticated requests (`request.auth != null`) and scopes reads/writes to couple membership.",
+    "status": "PLANNED"
+  },
+  {
+    "id": "RM-A2",
+    "phase": "Phase A — Critical Fixes",
+    "title": "Add Authenticated Serverless API for Signed Cloudinary Operations",
+    "priority": "P0",
+    "complexity": "Medium",
+    "dependencies": [
+      "RM-A1"
+    ],
+    "relatedFindings": [
+      "SEC-HIGH-02"
+    ],
+    "acceptanceCriteria": "Photo uploads use signed short-lived tokens and portrait deletes invoke Cloudinary destroy API.",
+    "status": "PLANNED"
+  },
+  {
+    "id": "RM-A3",
+    "phase": "Phase A — Critical Fixes",
+    "title": "Harden App Lock PIN Derivation & Remove Hardcoded Default PIN",
+    "priority": "P0",
+    "complexity": "Medium",
+    "dependencies": [
+      "RM-A1"
+    ],
+    "relatedFindings": [
+      "SEC-CRIT-02",
+      "SEC-MED-01"
+    ],
+    "acceptanceCriteria": "No hardcoded DEFAULT_PIN or static LOCK_SALT; per-user PBKDF2 hashing and EncryptedSharedPreferences natively.",
+    "status": "PLANNED"
+  },
+  {
+    "id": "RM-A4",
+    "phase": "Phase A — Critical Fixes",
+    "title": "Fix Android ExampleInstrumentedTest Package ID Mismatch",
+    "priority": "P1",
+    "complexity": "Low",
+    "dependencies": [],
+    "relatedFindings": [
+      "SEC-LOW-01"
+    ],
+    "acceptanceCriteria": "ExampleInstrumentedTest.java asserts 'agunnu.vercel.app'.",
+    "status": "PLANNED"
+  },
+  {
+    "id": "RM-B1",
+    "phase": "Phase B — Core Completion",
+    "title": "Multi-Tenant /couples/{coupleId} Schema Migration",
+    "priority": "P1",
+    "complexity": "High",
+    "dependencies": [
+      "RM-A1"
+    ],
+    "relatedFindings": [
+      "SEC-HIGH-03"
+    ],
+    "acceptanceCriteria": "All Firestore documents isolate per coupleId with crypto-random expiring pairing codes.",
+    "status": "PLANNED"
+  },
+  {
+    "id": "RM-B2",
+    "phase": "Phase B — Core Completion",
+    "title": "Offline Album Viewing & Accurate >30-Day Streaks",
+    "priority": "P2",
+    "complexity": "Medium",
+    "dependencies": [],
+    "relatedFindings": [],
+    "acceptanceCriteria": "Cached IndexedDB album photos remain browsable offline; streaks do not truncate at limit(30).",
+    "status": "PLANNED"
+  },
+  {
+    "id": "RM-C1",
+    "phase": "Phase C — Optimization",
+    "title": "Decompose Monolithic App.jsx & Remove Dead Dependencies",
+    "priority": "P1",
+    "complexity": "Medium",
+    "dependencies": [
+      "RM-B1"
+    ],
+    "relatedFindings": [],
+    "acceptanceCriteria": "Extract feature hooks, drop unused lucide-react & dead exports, lazy-load Firebase SDK chunk after App Lock.",
+    "status": "PLANNED"
+  },
+  {
+    "id": "RM-D1",
+    "phase": "Phase D — Production Readiness",
+    "title": "Replace 12s Android REST Polling with Event-Driven FCM Push",
+    "priority": "P0",
+    "complexity": "High",
+    "dependencies": [
+      "RM-A1",
+      "RM-A2"
+    ],
+    "relatedFindings": [
+      "SEC-HIGH-01"
+    ],
+    "acceptanceCriteria": "Partner online, alarm, activity, and ping alerts deliver via FCM without continuous REST polling.",
+    "status": "PLANNED"
+  },
+  {
+    "id": "RM-D2",
+    "phase": "Phase D — Production Readiness",
+    "title": "Automated Vitest + ESLint + Playwright + Crashlytics Setup",
+    "priority": "P1",
+    "complexity": "Medium",
+    "dependencies": [
+      "RM-C1"
+    ],
+    "relatedFindings": [
+      "SEC-MED-03",
+      "SEC-HIGH-04"
+    ],
+    "acceptanceCriteria": "Zero high npm CVEs, strict CSP header in vercel.json, unit/E2E coverage enforced in CI.",
+    "status": "PLANNED"
+  },
+  {
+    "id": "RM-E1",
+    "phase": "Phase E — Future Development",
+    "title": "Client-Side E2E Encryption for Secret Whispers & Android Glance Widget",
+    "priority": "P3",
+    "complexity": "High",
+    "dependencies": [
+      "RM-B1"
+    ],
+    "relatedFindings": [],
+    "acceptanceCriteria": "Whispers encrypted via ECDH couple keypair and live widget displays partner mood + distance.",
+    "status": "PLANNED"
+  }
+]

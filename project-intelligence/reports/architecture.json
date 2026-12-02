@@ -1,0 +1,45 @@
+{
+  "pattern": "Serverless Client-First Hybrid (React 19 + Vite 8 + Capacitor 9 Android + Cloud Firestore + Cloudinary)",
+  "customBackendPresent": false,
+  "layers": {
+    "frontend": {
+      "components": 16,
+      "services": 2,
+      "utils": 12,
+      "entryLines": 2399
+    },
+    "androidNative": {
+      "javaModules": 3,
+      "applicationId": "agunnu.vercel.app",
+      "sdk": "26-36"
+    },
+    "database": {
+      "provider": "Google Cloud Firestore",
+      "singleTenantSingletonDocs": true
+    },
+    "hosting": {
+      "web": "Vercel Static",
+      "pwaCache": "iloveyou-app-v5"
+    }
+  },
+  "architecturalRisks": [
+    {
+      "id": "ARCH-MONO-APP",
+      "severity": "MEDIUM",
+      "file": "src/App.jsx",
+      "detail": "Root component has 2399 LOC combining lock, sync, GPS, updater, permissions, and tab routing."
+    },
+    {
+      "id": "ARCH-SINGLE-TENANT",
+      "severity": "HIGH",
+      "file": "src/services/firestore.js",
+      "detail": "Couple state relies on fixed singleton documents (appSettings/coupleSignals & coupleLive) and hardcoded partner keys."
+    },
+    {
+      "id": "ARCH-DUAL-WRITE",
+      "severity": "MEDIUM",
+      "file": "src/services/firestore.js",
+      "detail": "mirrorSignalToLegacy writes twice on every ephemeral ping/location/alarm update."
+    }
+  ]
+}

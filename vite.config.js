@@ -2,6 +2,23 @@ import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { handleDashboardRequest } from './project-intelligence/scripts/serve-dashboard.mjs';
+
+function projectIntelligenceDevPlugin() {
+  return {
+    name: 'agnnu-project-intelligence-dev-only',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        try {
+          const handled = await handleDashboardRequest(req, res);
+          if (!handled) next();
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
+  };
+}
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const gradleBuild = readFileSync(new URL('./android/app/build.gradle', import.meta.url), 'utf8');
@@ -12,7 +29,7 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(pkg.version || '2.1.0'),
     __APP_BUILD__: JSON.stringify(buildCode)
   },
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), projectIntelligenceDevPlugin()],
   build: {
     target: 'es2020',
     sourcemap: false,

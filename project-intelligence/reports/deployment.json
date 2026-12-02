@@ -1,0 +1,67 @@
+{
+  "vercel": {
+    "configured": true,
+    "framework": "vite",
+    "outputDirectory": "dist",
+    "configuredHeaders": [
+      "X-Content-Type-Options",
+      "X-Frame-Options",
+      "Referrer-Policy",
+      "Permissions-Policy",
+      "Cache-Control"
+    ]
+  },
+  "pwa": {
+    "manifestPresent": true,
+    "name": "Agnnu",
+    "serviceWorkerCacheName": "iloveyou-app-v5"
+  },
+  "ciCd": {
+    "hasWorkflows": true,
+    "workflowFiles": [
+      "ci-release.yml",
+      "project-intelligence.yml"
+    ]
+  },
+  "android": {
+    "packageId": "agunnu.vercel.app",
+    "versionName": "2.1.0",
+    "versionCode": 8,
+    "targetSdk": 36,
+    "releaseArtifactsCount": 5,
+    "artifacts": [
+      {
+        "name": "agnnu-v2.1.0-debug.apk",
+        "bytes": 6086989,
+        "mb": 5.81,
+        "mtimeIso": "2026-12-02T07:11:07.047Z"
+      },
+      {
+        "name": "agnnu-v2.1.0-play.aab",
+        "bytes": 2772086,
+        "mb": 2.64,
+        "mtimeIso": "2026-12-02T07:11:07.026Z"
+      },
+      {
+        "name": "agnnu-v2.1.0-release.apk",
+        "bytes": 2340018,
+        "mb": 2.23,
+        "mtimeIso": "2026-12-02T07:11:07.019Z"
+      },
+      {
+        "name": "testers.csv",
+        "bytes": 43,
+        "mb": 0,
+        "mtimeIso": "2026-12-01T20:28:56.186Z"
+      },
+      {
+        "name": "version.json",
+        "bytes": 351,
+        "mb": 0,
+        "mtimeIso": "2026-12-02T07:11:07.050Z"
+      }
+    ]
+  },
+  "externalVerified": false,
+  "note": "Live Vercel deployment logs and Google Play Console track statuses are external to the local workspace."
+}

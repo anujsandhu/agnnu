@@ -1,0 +1,17 @@
+{
+  "hasPrevious": true,
+  "previousSnapshotId": "2026-12-02T072216Z",
+  "previousCommit": "2217b48",
+  "codeDeltaLines": 0,
+  "codeDeltaFiles": 0,
+  "readinessScoreDelta": 0,
+  "buildDurationDeltaMs": 70,
+  "bundleSizeDeltaKb": 0,
+  "newIssues": [],
+  "resolvedIssues": [],
+  "reopenedIssues": [],
+  "newFeatures": [],
+  "removedFeatures": [],
+  "changedDependencies": [],
+  "featureStatusChanges": []
+}

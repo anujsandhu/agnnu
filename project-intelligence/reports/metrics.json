@@ -1,0 +1,132 @@
+{
+  "package": {
+    "name": "anvesha-living-ascii-portrait",
+    "version": "2.1.0"
+  },
+  "code": {
+    "totalSourceFiles": 43,
+    "totalLinesOfCode": 14528,
+    "jsModules": 35,
+    "javaModules": 3,
+    "buildScripts": 3,
+    "largestFiles": [
+      {
+        "path": "src/App.jsx",
+        "ext": ".jsx",
+        "lines": 2399,
+        "bytes": 90765,
+        "mtimeMs": 1796195328264,
+        "mtimeIso": "2026-12-02T07:08:48.263Z"
+      },
+      {
+        "path": "src/components/CoupleSpaceView.jsx",
+        "ext": ".jsx",
+        "lines": 1306,
+        "bytes": 52671,
+        "mtimeMs": 1796195434792,
+        "mtimeIso": "2026-12-02T07:10:34.791Z"
+      },
+      {
+        "path": "src/services/firestore.js",
+        "ext": ".js",
+        "lines": 986,
+        "bytes": 28526,
+        "mtimeMs": 1796187290198,
+        "mtimeIso": "2026-12-02T04:54:50.197Z"
+      },
+      {
+        "path": "src/components/PortraitCanvas.jsx",
+        "ext": ".jsx",
+        "lines": 854,
+        "bytes": 31838,
+        "mtimeMs": 1796139706489,
+        "mtimeIso": "2026-12-01T15:41:46.488Z"
+      },
+      {
+        "path": "src/components/ProfileSettingsView.jsx",
+        "ext": ".jsx",
+        "lines": 847,
+        "bytes": 37089,
+        "mtimeMs": 1796195441200,
+        "mtimeIso": "2026-12-02T07:10:41.199Z"
+      },
+      {
+        "path": "src/components/Icons3D.jsx",
+        "ext": ".jsx",
+        "lines": 667,
+        "bytes": 22922,
+        "mtimeMs": 1796195377453,
+        "mtimeIso": "2026-12-02T07:09:37.452Z"
+      },
+      {
+        "path": "src/components/AlbumView.jsx",
+        "ext": ".jsx",
+        "lines": 608,
+        "bytes": 24825,
+        "mtimeMs": 1796195331729,
+        "mtimeIso": "2026-12-02T07:08:51.729Z"
+      },
+      {
+        "path": "android/app/src/main/java/com/anvesha/iloveyou/PartnerSyncService.java",
+        "ext": ".java",
+        "lines": 575,
+        "bytes": 22377,
+        "mtimeMs": 1796187243643,
+        "mtimeIso": "2026-12-02T04:54:03.642Z"
+      },
+      {
+        "path": "src/components/DailyCheckinView.jsx",
+        "ext": ".jsx",
+        "lines": 559,
+        "bytes": 23214,
+        "mtimeMs": 1796194824696,
+        "mtimeIso": "2026-12-02T07:00:24.696Z"
+      },
+      {
+        "path": "src/components/IdentityPickerModal.jsx",
+        "ext": ".jsx",
+        "lines": 557,
+        "bytes": 23974,
+        "mtimeMs": 1796186591777,
+        "mtimeIso": "2026-12-02T04:43:11.777Z"
+      }
+    ],
+    "todoCount": 0
+  },
+  "build": {
+    "status": "success",
+    "durationMs": 1728,
+    "bundleSizeKb": 1392.72,
+    "assetCount": 23,
+    "warningsCount": 1,
+    "errorsCount": 0
+  },
+  "testing": {
+    "totalTests": 6,
+    "passedTests": 6,
+    "failedTests": 1,
+    "skippedTests": 0,
+    "functionalCoveragePct": 0
+  },
+  "security": {
+    "totalFindings": 9,
+    "openCritical": 2,
+    "openHigh": 4,
+    "openMedium": 3,
+    "npmAuditHigh": 5
+  },
+  "environmentVarNames": [
+    "VITE_ANDROID_APK_URL",
+    "VITE_CLOUDINARY_CLOUD_NAME",
+    "VITE_CLOUDINARY_FOLDER",
+    "VITE_CLOUDINARY_UPLOAD_PRESET",
+    "VITE_FIREBASE_API_KEY",
+    "VITE_FIREBASE_APP_ID",
+    "VITE_FIREBASE_AUTH_DOMAIN",
+    "VITE_FIREBASE_MESSAGING_SENDER_ID",
+    "VITE_FIREBASE_PROJECT_ID",
+    "VITE_FIREBASE_STORAGE_BUCKET",
+    "VITE_GITHUB_REPO"
+  ],
+  "personalPublicMediaCount": 5
+}

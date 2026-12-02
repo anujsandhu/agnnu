@@ -1,0 +1,639 @@
+[
+  {
+    "id": "F-01",
+    "name": "Living ASCII / Emoji Portrait Engine",
+    "description": "Canvas 2D renderer transforming couple portraits into interactive 'i love you' typography or tinted heart-emoji mosaics with particle repulsion, touch ripples, and gyroscope parallax.",
+    "frontendPaths": [
+      "src/components/PortraitCanvas.jsx",
+      "src/data/portraits.js"
+    ],
+    "backendPaths": [],
+    "databaseDependencies": [
+      "portraits (optional custom portraits)"
+    ],
+    "apiDependencies": [
+      "Browser Canvas 2D",
+      "DeviceOrientationEvent"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-01T15:41:46.488Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Production build compiled cleanly + static inspection",
+    "completionStatus": "Implemented",
+    "knownIssues": [
+      "Continuous requestAnimationFrame loop in active living mode drains mobile battery if left open"
+    ]
+  },
+  {
+    "id": "F-02",
+    "name": "Shared Cloud Album & Lightbox",
+    "description": "Gallery grid, Picture-of-the-Day spotlight, owner filters, lightbox carousel, PNG download, and upload/delete lifecycle.",
+    "frontendPaths": [
+      "src/components/AlbumView.jsx",
+      "src/App.jsx"
+    ],
+    "backendPaths": [
+      "src/services/cloudinary.js",
+      "src/services/firestore.js"
+    ],
+    "databaseDependencies": [
+      "portraits"
+    ],
+    "apiDependencies": [
+      "Cloudinary Upload API"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T07:08:51.729Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static code inspection + build compilation (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Partially implemented",
+    "knownIssues": [
+      "Deleting photo leaves Cloudinary image orphaned CDN-side",
+      "Offline wall hides already cached IndexedDB album photos"
+    ]
+  },
+  {
+    "id": "F-03",
+    "name": "Mandatory Daily Morning & Evening Photo Check-Ins",
+    "description": "IST-windowed Morning (5 AM-4 PM) and Evening (4 PM-Midnight) photo check-ins, shared streak counter, floating reminder pill, and album auto-save.",
+    "frontendPaths": [
+      "src/components/DailyCheckinView.jsx",
+      "src/utils/istTime.js"
+    ],
+    "backendPaths": [
+      "src/services/firestore.js",
+      "src/services/cloudinary.js"
+    ],
+    "databaseDependencies": [
+      "dailyCheckins",
+      "portraits"
+    ],
+    "apiDependencies": [
+      "Cloudinary Upload API",
+      "Firestore SDK"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T07:00:24.696Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static code inspection + build verification (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Partially implemented",
+    "knownIssues": [
+      "Streak calculation capped at 30 days due to query limit(30)",
+      "Client clock manipulation can shift IST slots"
+    ]
+  },
+  {
+    "id": "F-04",
+    "name": "Secret Sealed Whisper",
+    "description": "Blurred tap-to-unseal private love note with partner viewing activity notification.",
+    "frontendPaths": [
+      "src/components/CoupleSpaceView.jsx"
+    ],
+    "backendPaths": [
+      "src/services/firestore.js"
+    ],
+    "databaseDependencies": [
+      "appSettings/coupleLive"
+    ],
+    "apiDependencies": [
+      "Firestore SDK"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T07:10:34.791Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static code inspection + build check (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Implemented but unverified",
+    "knownIssues": [
+      "Stores plaintext whisper in unauthenticated world-readable Firestore document"
+    ]
+  },
+  {
+    "id": "F-05",
+    "name": "One-Click Couple Alarm / Buzzer",
+    "description": "Urgent buzzer (`both` | `vibrate` | `ring`) displaying full-screen modal, dual-tone Web Audio oscillator chime, vibration burst, and Android alarm notification.",
+    "frontendPaths": [
+      "src/components/CoupleSpaceView.jsx",
+      "src/components/QuickTraySheet.jsx",
+      "src/components/AlarmOverlayModal.jsx",
+      "src/utils/alarmAudio.js"
+    ],
+    "backendPaths": [
+      "src/services/firestore.js",
+      "android/app/src/main/java/com/anvesha/iloveyou/PartnerSyncService.java"
+    ],
+    "databaseDependencies": [
+      "appSettings/coupleSignals",
+      "appSettings/coupleLive"
+    ],
+    "apiDependencies": [
+      "Web Audio API",
+      "Navigator.vibrate",
+      "Firestore SDK + REST"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T07:10:38.610Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static code inspection + Android compilation (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Implemented but unverified",
+    "knownIssues": [
+      "Autoplay blocks ringtone in fresh desktop browser tabs prior to user gesture"
+    ]
+  },
+  {
+    "id": "F-06",
+    "name": "Moods & Live Touch Pings",
+    "description": "Real-time partner mood selector and instant emotional ping buttons with Velvet/Dark Romance extras.",
+    "frontendPaths": [
+      "src/components/CoupleSpaceView.jsx",
+      "src/components/QuickTraySheet.jsx",
+      "src/data/quickActions.js"
+    ],
+    "backendPaths": [
+      "src/services/firestore.js"
+    ],
+    "databaseDependencies": [
+      "appSettings/coupleSignals",
+      "appSettings/coupleLive"
+    ],
+    "apiDependencies": [
+      "Firestore SDK"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T07:10:38.610Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static code inspection + build check (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Implemented but unverified",
+    "knownIssues": [
+      "No rate limiting or schema checks on Firestore writes"
+    ]
+  },
+  {
+    "id": "F-07",
+    "name": "Live Typing Indicator & Push Alerts",
+    "description": "Context-aware throttled partner typing indicator (`1.2s` emit, `2.8s` auto-clear) and silent notification bar alert.",
+    "frontendPaths": [
+      "src/utils/typingIndicator.js",
+      "src/App.jsx"
+    ],
+    "backendPaths": [
+      "src/services/firestore.js",
+      "src/utils/notifications.js"
+    ],
+    "databaseDependencies": [
+      "appSettings/coupleSignals"
+    ],
+    "apiDependencies": [
+      "Firestore SDK",
+      "Notification API / Capacitor LocalNotifications"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T07:08:48.263Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static code inspection (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Implemented but unverified",
+    "knownIssues": []
+  },
+  {
+    "id": "F-08",
+    "name": "Live GPS Distance & Maps Link",
+    "description": "Foreground + Android background GPS sync calculating Haversine partner distance and deep-linking to Google Maps.",
+    "frontendPaths": [
+      "src/App.jsx",
+      "src/components/CoupleSpaceView.jsx",
+      "src/utils/istTime.js"
+    ],
+    "backendPaths": [
+      "android/app/src/main/java/com/anvesha/iloveyou/PartnerSyncService.java",
+      "src/services/firestore.js"
+    ],
+    "databaseDependencies": [
+      "appSettings/coupleSignals"
+    ],
+    "apiDependencies": [
+      "Geolocation API",
+      "Android LocationManager",
+      "Firestore REST v1"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T07:10:34.791Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static inspection + Android Gradle compilation (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Partially implemented",
+    "knownIssues": [
+      "Closed PWA browsers receive no background GPS updates",
+      "Android manifest omits ACCESS_BACKGROUND_LOCATION"
+    ]
+  },
+  {
+    "id": "F-09",
+    "name": "Real-Time Online Presence & Activity Notifications",
+    "description": "Detects partner active status (`90s` heartbeat window), app-open events, and viewed photo/whisper alerts both in-app and in Android background service.",
+    "frontendPaths": [
+      "src/App.jsx",
+      "src/utils/notifications.js"
+    ],
+    "backendPaths": [
+      "android/app/src/main/java/com/anvesha/iloveyou/PartnerSyncService.java",
+      "src/services/firestore.js"
+    ],
+    "databaseDependencies": [
+      "appSettings/coupleSignals"
+    ],
+    "apiDependencies": [
+      "Firestore REST v1 polling (12s)",
+      "Android NotificationManagerCompat"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T07:08:48.263Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static inspection + Android Gradle compilation (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Partially implemented",
+    "knownIssues": [
+      "12s HTTP GET polling drains battery (~14.4k reads/day/couple) vs FCM push",
+      "Does not fire when web PWA tab is closed"
+    ]
+  },
+  {
+    "id": "F-10",
+    "name": "Customizable Drag-and-Drop Us Tiles",
+    "description": "Settings-triggered Framer Motion drag-and-drop card reordering persisted per device owner.",
+    "frontendPaths": [
+      "src/components/CoupleSpaceView.jsx",
+      "src/utils/tileOrder.js",
+      "src/components/ProfileSettingsView.jsx"
+    ],
+    "backendPaths": [],
+    "databaseDependencies": [
+      "localStorage (anvesha_us_tile_order_v1_*)"
+    ],
+    "apiDependencies": [
+      "Framer Motion Reorder"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T07:10:41.199Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Implemented but unverified",
+    "knownIssues": [
+      "Unused moveTileBy & swapTiles helpers remain in tileOrder.js"
+    ]
+  },
+  {
+    "id": "F-11",
+    "name": "Quick Notes & Daily IST Prompt",
+    "description": "One-tap sweet preset messages and shared daily Q&A rotating deterministically by IST day.",
+    "frontendPaths": [
+      "src/components/CoupleSpaceView.jsx",
+      "src/data/quickActions.js",
+      "src/utils/istTime.js"
+    ],
+    "backendPaths": [
+      "src/services/firestore.js"
+    ],
+    "databaseDependencies": [
+      "appSettings/coupleSignals",
+      "appSettings/coupleLive"
+    ],
+    "apiDependencies": [
+      "Firestore SDK"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T07:10:34.791Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Partially implemented",
+    "knownIssues": [
+      "dailyAnswers map grows unbounded inside single coupleLive document"
+    ]
+  },
+  {
+    "id": "F-12",
+    "name": "Shared Bucket List & Love Notes",
+    "description": "Synced date idea checklist and pinned love letters with animated list transitions.",
+    "frontendPaths": [
+      "src/components/CoupleSpaceView.jsx"
+    ],
+    "backendPaths": [
+      "src/services/firestore.js"
+    ],
+    "databaseDependencies": [
+      "bucketList",
+      "loveNotes"
+    ],
+    "apiDependencies": [
+      "Firestore SDK"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T07:10:34.791Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Partially implemented",
+    "knownIssues": [
+      "Deleting all items resets list back to sample defaults",
+      "No delete confirmation modal"
+    ]
+  },
+  {
+    "id": "F-13",
+    "name": "Special Occasions & Milestone Celebrations",
+    "description": "Live IST relationship counter, monthly/anniversary confetti triggers, built-in festive calendar, and custom milestone CRUD.",
+    "frontendPaths": [
+      "src/components/CoupleSpaceView.jsx",
+      "src/utils/istTime.js",
+      "src/utils/confetti.js"
+    ],
+    "backendPaths": [
+      "src/services/firestore.js"
+    ],
+    "databaseDependencies": [
+      "specialDates"
+    ],
+    "apiDependencies": [
+      "canvas-confetti",
+      "Firestore SDK"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T07:10:34.791Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Implemented but unverified",
+    "knownIssues": [
+      "Origin date 2026-11-18 IST is hardcoded"
+    ]
+  },
+  {
+    "id": "F-14",
+    "name": "In-App Camera & Gallery Capture Modal",
+    "description": "WebRTC live viewfinder with front/rear flip, mirrored selfie capture, native camera fallback, and direct multi-file gallery picker.",
+    "frontendPaths": [
+      "src/components/CameraCaptureModal.jsx",
+      "src/utils/imageCache.js"
+    ],
+    "backendPaths": [],
+    "databaseDependencies": [],
+    "apiDependencies": [
+      "MediaDevices.getUserMedia",
+      "Canvas toBlob"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T05:00:37.694Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Implemented but unverified",
+    "knownIssues": []
+  },
+  {
+    "id": "F-15",
+    "name": "One-Time Secret Code Device Pairing",
+    "description": "Six-character partner pairing flow stored cleanly once per device.",
+    "frontendPaths": [
+      "src/components/IdentityPickerModal.jsx"
+    ],
+    "backendPaths": [
+      "src/services/firestore.js"
+    ],
+    "databaseDependencies": [
+      "appSettings/coupleSignals"
+    ],
+    "apiDependencies": [
+      "Firestore getDocFromServer + setDoc"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T04:54:50.197Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static inspection (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Partially implemented",
+    "knownIssues": [
+      "Uses Math.random() instead of Web Crypto",
+      "No expiration TTL or rate limit",
+      "Switch profile picker allows role switch without server auth"
+    ]
+  },
+  {
+    "id": "F-16",
+    "name": "App Lock (PIN + Native BiometricPrompt / WebAuthn)",
+    "description": "Cold-start and auto-lock timeout enforcement with 4-digit PIN, native Android BiometricPrompt, and browser WebAuthn.",
+    "frontendPaths": [
+      "src/components/AppLock.jsx",
+      "src/utils/appLock.js",
+      "src/components/ProfileSettingsView.jsx"
+    ],
+    "backendPaths": [
+      "android/app/src/main/java/com/anvesha/iloveyou/AppPermissionsPlugin.java",
+      "src/services/firestore.js"
+    ],
+    "databaseDependencies": [
+      "appSettings/lock",
+      "localStorage",
+      "sessionStorage"
+    ],
+    "apiDependencies": [
+      "Android BiometricPrompt",
+      "WebAuthn PublicKeyCredential"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T07:10:41.199Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static inspection + Android APK R8 bytecode verification (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Partially implemented",
+    "knownIssues": [
+      "Static salt & hardcoded fallback PIN 1225",
+      "Cooldown modifiable via localStorage",
+      "Native BiometricPrompt untested on hardware here"
+    ]
+  },
+  {
+    "id": "F-17",
+    "name": "Mandatory Permissions Gate",
+    "description": "Blocking onboarding modal requiring Camera, GPS Location, and Notifications with Android Settings fallback.",
+    "frontendPaths": [
+      "src/components/PermissionGateModal.jsx",
+      "src/utils/notifications.js"
+    ],
+    "backendPaths": [
+      "android/app/src/main/java/com/anvesha/iloveyou/AppPermissionsPlugin.java"
+    ],
+    "databaseDependencies": [
+      "SharedPreferences agnnu_perm_prefs"
+    ],
+    "apiDependencies": [
+      "Android ActivityCompat / Capacitor @Permission"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T06:50:03.182Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static inspection + Android APK build (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Implemented but unverified",
+    "knownIssues": []
+  },
+  {
+    "id": "F-18",
+    "name": "Theme & Non-Personal App Wallpapers",
+    "description": "4 themes (Auto, Dark, Light, Velvet), blur toggle, and 8 curated non-personal gradients/abstract wallpapers.",
+    "frontendPaths": [
+      "src/components/ProfileSettingsView.jsx",
+      "src/data/themesAndWallpapers.js",
+      "src/index.css"
+    ],
+    "backendPaths": [],
+    "databaseDependencies": [
+      "localStorage"
+    ],
+    "apiDependencies": [],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T07:10:41.199Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static inspection + Vite build (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Implemented but unverified",
+    "knownIssues": [
+      "Personal built-in portraits still reside under public/*.jpeg for Living Portrait tab"
+    ]
+  },
+  {
+    "id": "F-19",
+    "name": "Offline Mode & IndexedDB Media Cache",
+    "description": "IndexedDB image/blob store (max 60 blobs), Service Worker asset caching (`iloveyou-app-v5`), and explicit Offline prompt modal.",
+    "frontendPaths": [
+      "src/utils/imageCache.js",
+      "src/components/OfflineModal.jsx",
+      "src/utils/network.js",
+      "public/sw.js"
+    ],
+    "backendPaths": [],
+    "databaseDependencies": [
+      "IndexedDB living_portrait_cache_v1",
+      "CacheStorage iloveyou-app-v5"
+    ],
+    "apiDependencies": [
+      "IndexedDB",
+      "ServiceWorker"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T04:42:41.975Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Partially implemented",
+    "knownIssues": [
+      "blobUrlCache never revokes evicted ObjectURLs",
+      "Skeletons.jsx retains stale outer section padding"
+    ]
+  },
+  {
+    "id": "F-20",
+    "name": "Play Store Native Update Modal",
+    "description": "Checks Play Store updates strictly on Capacitor Android via Firestore `appSettings/appRelease` or `VITE_VERSION_CHECK_URL` while web updates silently via SW.",
+    "frontendPaths": [
+      "src/components/UpdateModal.jsx",
+      "src/utils/appUpdater.js",
+      "src/App.jsx"
+    ],
+    "backendPaths": [
+      "src/services/firestore.js"
+    ],
+    "databaseDependencies": [
+      "appSettings/appRelease"
+    ],
+    "apiDependencies": [
+      "Firestore SDK",
+      "Play Store URL"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T07:08:48.263Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static inspection + APK build (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Partially implemented",
+    "knownIssues": [
+      "No host validation on dynamic playUrl before window.open"
+    ]
+  },
+  {
+    "id": "F-21",
+    "name": "Floating Bottom Dock, Quick Tray & Android M3 Motion",
+    "description": "Concentric frosted glass bottom pill navigation, swipe-up QuickTray bottom sheet, and Android Edge-to-Edge predictive back gestures.",
+    "frontendPaths": [
+      "src/App.jsx",
+      "src/components/QuickTraySheet.jsx",
+      "src/components/Icons3D.jsx",
+      "src/utils/androidMotion.js"
+    ],
+    "backendPaths": [
+      "android/app/src/main/java/com/anvesha/iloveyou/MainActivity.java"
+    ],
+    "databaseDependencies": [],
+    "apiDependencies": [
+      "Framer Motion",
+      "Android OnBackPressedDispatcher"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T07:10:38.610Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static inspection + APK/Vite build (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Implemented but unverified",
+    "knownIssues": []
+  },
+  {
+    "id": "F-22",
+    "name": "GitHub Release APK Auto-Updater Helpers",
+    "description": "Legacy GitHub release parsing & multi-candidate selection utilities present in appUpdater.js.",
+    "frontendPaths": [
+      "src/utils/appUpdater.js"
+    ],
+    "backendPaths": [],
+    "databaseDependencies": [],
+    "apiDependencies": [
+      "GitHub Releases API (dormant)"
+    ],
+    "testCoverage": "none",
+    "lastModified": "2026-12-02T04:37:45.393Z",
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Static grep check (build succeeded, runtime/E2E unexecuted)",
+    "completionStatus": "Deprecated",
+    "knownIssues": [
+      "parseGitHubRelease and pickNewestCandidate are orphaned dead code"
+    ]
+  },
+  {
+    "id": "F-23",
+    "name": "Android Instrumented App Context Test",
+    "description": "Default Capacitor Android instrumented test verifying package name matches applicationId.",
+    "frontendPaths": [],
+    "backendPaths": [
+      "android/app/src/androidTest/java/com/getcapacitor/myapp/ExampleInstrumentedTest.java"
+    ],
+    "databaseDependencies": [],
+    "apiDependencies": [
+      "AndroidJUnit4"
+    ],
+    "testCoverage": "broken_stub",
+    "lastModified": null,
+    "changedSincePrevious": false,
+    "missingPaths": [],
+    "verificationStatus": "Gradle applicationId cross-check",
+    "completionStatus": "Broken",
+    "knownIssues": [
+      "Asserts 'com.getcapacitor.app' instead of 'agunnu.vercel.app'"
+    ]
+  }
+]

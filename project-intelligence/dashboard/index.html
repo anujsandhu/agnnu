@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agnnu — Live Project Intelligence</title>
+  <style>
+    :root {
+      --bg: #09090d;
+      --surface: #12121a;
+      --surface-2: #191924;
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #f4f4f8;
+      --muted: #9898a8;
+      --accent: #eab6aa;
+      --accent-ink: #1b090e;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --info: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top right, rgba(234, 182, 170, 0.09), transparent 40%), var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 20px; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 14px; padding: 16px 20px; margin-bottom: 18px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+    }
+    .title h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; font-family: ui-monospace, Menlo, monospace; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    button, select {
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      padding: 8px 13px; border-radius: 10px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+    .tab { padding: 8px 14px; border-radius: 999px; font-size: 12.5px; background: var(--surface); }
+    .tab.active { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 16px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      font-family: ui-monospace, Menlo, monospace;
+    }
+    .b-pass, .b-fixed { background: rgba(34,197,94,0.16); color: #4ade80; }
+    .b-fail, .b-critical, .b-open, .b-broken { background: rgba(239,68,68,0.16); color: #f87171; }
+    .b-partial, .b-high, .b-warn { background: rgba(245,158,11,0.16); color: #fbbf24; }
+    .b-medium, .b-info, .b-unknown { background: rgba(56,189,248,0.16); color: #7dd3fc; }
+    .b-neutral { background: rgba(255,255,255,0.08); color: var(--muted); }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; }
+    code { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; background: rgba(255,255,255,0.06); padding: 1px 5px; border-radius: 5px; }
+    .arch-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .error-banner { background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.35); padding: 10px 14px; border-radius: 12px; margin-bottom: 14px; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="title">
+        <h1>Agnnu · Project Intelligence Control Room</h1>
+        <div id="hdr-meta" class="sub">Loading audit snapshot…</div>
+      </div>
+      <div class="actions">
+        <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;">
+          <input id="auto-refresh" type="checkbox" checked />
+          Auto-refresh (15s)
+        </label>
+        <button id="btn-scan">Quick Scan</button>
+        <button id="btn-audit" class="primary">Run Live Audit</button>
+      </div>
+    </header>
+
+    <div id="status-banner" style="display:none;" class="error-banner"></div>
+    <nav id="tabs" class="tabs"></nav>
+    <main id="view"></main>
+  </div>
+  <script type="module" src="/project-intelligence/app.js"></script>
+</body>
+</html>
