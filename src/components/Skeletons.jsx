@@ -8,7 +8,7 @@ export function AlbumTabSkeleton() {
     <section
       aria-busy="true"
       aria-label="Loading album"
-      className="relative z-10 flex h-full w-full flex-col pb-[calc(env(safe-area-inset-bottom,0px)+88px)] md:pb-[96px]"
+      className="relative z-10 flex h-full w-full flex-col"
     >
       <header
         className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
@@ -24,7 +24,7 @@ export function AlbumTabSkeleton() {
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-3.5 py-4 md:px-6 md:py-5">
+      <div className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+104px)] md:px-6 md:pt-5 md:pb-[108px]">
         <div className="mx-auto mb-5 w-full max-w-2xl">
           <SkeletonBlock className="aspect-[4/4.35] max-h-[430px] w-full rounded-[26px] md:aspect-[4/3.6]" />
         </div>
@@ -50,7 +50,7 @@ export function DailyTabSkeleton() {
     <section
       aria-busy="true"
       aria-label="Loading daily check-in"
-      className="relative z-10 flex h-full w-full flex-col pb-[calc(env(safe-area-inset-bottom,0px)+88px)] md:pb-[96px]"
+      className="relative z-10 flex h-full w-full flex-col"
     >
       <header
         className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
@@ -62,7 +62,7 @@ export function DailyTabSkeleton() {
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-3.5 py-4 md:px-6 md:py-5">
+      <div className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+104px)] md:px-6 md:pt-5 md:pb-[108px]">
         <div className="mx-auto w-full max-w-5xl space-y-4">
           <div className="app-card-strong p-4.5 md:p-5">
             <SkeletonBlock className="mb-2 h-5 w-44 rounded-lg" />
@@ -94,7 +94,7 @@ export function CoupleTabSkeleton() {
     <section
       aria-busy="true"
       aria-label="Loading us space"
-      className="relative z-10 flex h-full w-full flex-col pb-[calc(env(safe-area-inset-bottom,0px)+88px)] md:pb-[96px]"
+      className="relative z-10 flex h-full w-full flex-col"
     >
       <header
         className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
@@ -106,7 +106,7 @@ export function CoupleTabSkeleton() {
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-3.5 py-4 md:px-6 md:py-5">
+      <div className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+104px)] md:px-6 md:pt-5 md:pb-[108px]">
         <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {[0, 1, 2, 3, 4, 5].map((idx) => (
             <div

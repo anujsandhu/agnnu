@@ -2,9 +2,7 @@
   "totalDeclared": 15,
   "runtimeCount": 9,
   "devCount": 6,
-  "unusedRuntimeDependencies": [
-    "lucide-react"
-  ],
+  "unusedRuntimeDependencies": [],
   "outdatedStatus": "checked",
   "outdatedCount": 3,
   "auditStatus": "checked",
@@ -75,7 +73,7 @@
       "name": "lucide-react",
       "version": "^1.12.0",
       "kind": "runtime",
-      "usedInSource": false,
+      "usedInSource": true,
       "outdated": {
         "current": "1.84.0",
         "wanted": "1.86.0",

@@ -4,35 +4,35 @@
     "version": "2.1.0"
   },
   "code": {
-    "totalSourceFiles": 43,
-    "totalLinesOfCode": 14528,
-    "jsModules": 35,
+    "totalSourceFiles": 48,
+    "totalLinesOfCode": 15537,
+    "jsModules": 40,
     "javaModules": 3,
     "buildScripts": 3,
     "largestFiles": [
       {
         "path": "src/App.jsx",
         "ext": ".jsx",
-        "lines": 2399,
-        "bytes": 90765,
-        "mtimeMs": 1796195328264,
-        "mtimeIso": "2026-12-02T07:08:48.263Z"
+        "lines": 2452,
+        "bytes": 93155,
+        "mtimeMs": 1796196797472,
+        "mtimeIso": "2026-12-02T07:33:17.471Z"
       },
       {
         "path": "src/components/CoupleSpaceView.jsx",
         "ext": ".jsx",
-        "lines": 1306,
-        "bytes": 52671,
-        "mtimeMs": 1796195434792,
-        "mtimeIso": "2026-12-02T07:10:34.791Z"
+        "lines": 1619,
+        "bytes": 68940,
+        "mtimeMs": 1796196713890,
+        "mtimeIso": "2026-12-02T07:31:53.890Z"
       },
       {
         "path": "src/services/firestore.js",
         "ext": ".js",
-        "lines": 986,
-        "bytes": 28526,
-        "mtimeMs": 1796187290198,
-        "mtimeIso": "2026-12-02T04:54:50.197Z"
+        "lines": 1028,
+        "bytes": 29980,
+        "mtimeMs": 1796196553564,
+        "mtimeIso": "2026-12-02T07:29:13.563Z"
       },
       {
         "path": "src/components/PortraitCanvas.jsx",
@@ -45,10 +45,18 @@
       {
         "path": "src/components/ProfileSettingsView.jsx",
         "ext": ".jsx",
-        "lines": 847,
-        "bytes": 37089,
-        "mtimeMs": 1796195441200,
-        "mtimeIso": "2026-12-02T07:10:41.199Z"
+        "lines": 853,
+        "bytes": 37269,
+        "mtimeMs": 1796196906086,
+        "mtimeIso": "2026-12-02T07:35:06.086Z"
+      },
+      {
+        "path": "src/components/AlbumView.jsx",
+        "ext": ".jsx",
+        "lines": 700,
+        "bytes": 27815,
+        "mtimeMs": 1796196836383,
+        "mtimeIso": "2026-12-02T07:33:56.382Z"
       },
       {
         "path": "src/components/Icons3D.jsx",
@@ -57,14 +65,6 @@
         "bytes": 22922,
         "mtimeMs": 1796195377453,
         "mtimeIso": "2026-12-02T07:09:37.452Z"
-      },
-      {
-        "path": "src/components/AlbumView.jsx",
-        "ext": ".jsx",
-        "lines": 608,
-        "bytes": 24825,
-        "mtimeMs": 1796195331729,
-        "mtimeIso": "2026-12-02T07:08:51.729Z"
       },
       {
         "path": "android/app/src/main/java/com/anvesha/iloveyou/PartnerSyncService.java",
@@ -77,10 +77,10 @@
       {
         "path": "src/components/DailyCheckinView.jsx",
         "ext": ".jsx",
-        "lines": 559,
-        "bytes": 23214,
-        "mtimeMs": 1796194824696,
-        "mtimeIso": "2026-12-02T07:00:24.696Z"
+        "lines": 562,
+        "bytes": 23333,
+        "mtimeMs": 1796196840529,
+        "mtimeIso": "2026-12-02T07:34:00.529Z"
       },
       {
         "path": "src/components/IdentityPickerModal.jsx",
@@ -95,9 +95,9 @@
   },
   "build": {
     "status": "success",
-    "durationMs": 1728,
-    "bundleSizeKb": 1392.72,
-    "assetCount": 23,
+    "durationMs": 2045,
+    "bundleSizeKb": 1415.6,
+    "assetCount": 24,
     "warningsCount": 1,
     "errorsCount": 0
   },

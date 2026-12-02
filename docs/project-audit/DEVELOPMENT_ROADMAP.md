@@ -1,6 +1,6 @@
 # Engineering Development Roadmap (Live Snapshot)
 
-> **Generated:** 2026-12-02T07:22:37.262Z | Linked dynamically to open security findings.
+> **Generated:** 2026-12-02T07:36:30.743Z | Linked dynamically to open security findings.
 
 ### RM-A1: Enable Firebase Auth & Scope Firestore Rules
 - **Phase:** Phase A — Critical Fixes | **Priority:** P0 | **Complexity:** High | **Status:** `PLANNED`

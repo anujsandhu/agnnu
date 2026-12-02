@@ -148,7 +148,7 @@ export default function QuickTraySheet({
                     isPartner={partnerKey === 'anvesha'}
                   />
                   {partnerOnline && (
-                    <span className="absolute right-0 bottom-0 h-3 w-3 rounded-full bg-emerald-500 ring-2 ring-[var(--surface-card-strong)]" />
+                    <span className="absolute right-0 bottom-0 h-3 w-3 rounded-full bg-[var(--status-success)] ring-2 ring-[var(--surface-card-strong)]" />
                   )}
                 </div>
                 <div className="min-w-0">

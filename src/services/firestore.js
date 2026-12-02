@@ -711,12 +711,14 @@ export function subscribeBucketList(cb) {
   );
 }
 
-export async function addBucketItem(title, addedBy) {
+export async function addBucketItem(title, addedBy, extras = {}) {
   const item = {
     id: `b-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     title: title.trim(),
     addedBy,
     done: false,
+    category: extras.category || 'dream',
+    targetDate: extras.targetDate || '',
     createdAt: Date.now()
   };
   const db = getDb();
@@ -727,6 +729,26 @@ export async function addBucketItem(title, addedBy) {
   }
   await setDoc(doc(db, BUCKET_COL, item.id), item);
   return item;
+}
+
+export async function updateBucketItem(id, patch) {
+  const cleanPatch = {};
+  if (typeof patch?.title === 'string') cleanPatch.title = patch.title.trim();
+  if (typeof patch?.category === 'string') cleanPatch.category = patch.category;
+  if (typeof patch?.targetDate === 'string') cleanPatch.targetDate = patch.targetDate;
+  if (typeof patch?.done === 'boolean') cleanPatch.done = patch.done;
+  if (Object.keys(cleanPatch).length === 0) return;
+  cleanPatch.updatedAt = Date.now();
+
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.bucket, DEFAULT_BUCKET_LIST).map((x) =>
+      x.id === id ? { ...x, ...cleanPatch } : x
+    );
+    writeLocal(LOCAL_KEYS.bucket, cur);
+    return;
+  }
+  await updateDoc(doc(db, BUCKET_COL, id), cleanPatch);
 }
 
 export async function toggleBucketItem(id, done) {
@@ -782,10 +804,11 @@ export function subscribeLoveNotes(cb) {
   );
 }
 
-export async function addLoveNote(body, author) {
+export async function addLoveNote(body, author, extras = {}) {
   const note = {
     id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     author,
+    title: typeof extras.title === 'string' ? extras.title.trim() : '',
     body: body.trim(),
     createdAt: Date.now()
   };
@@ -797,6 +820,25 @@ export async function addLoveNote(body, author) {
   }
   await setDoc(doc(db, NOTES_COL, note.id), note);
   return note;
+}
+
+export async function updateLoveNote(id, body, extras = {}) {
+  const cleanPatch = {
+    body: body.trim(),
+    updatedAt: Date.now()
+  };
+  if (typeof extras.title === 'string') {
+    cleanPatch.title = extras.title.trim();
+  }
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.notes, DEFAULT_LOVE_NOTES).map((x) =>
+      x.id === id ? { ...x, ...cleanPatch } : x
+    );
+    writeLocal(LOCAL_KEYS.notes, cur);
+    return;
+  }
+  await updateDoc(doc(db, NOTES_COL, id), cleanPatch);
 }
 
 export async function deleteLoveNote(id) {

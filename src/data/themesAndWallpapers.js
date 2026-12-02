@@ -1,7 +1,7 @@
 export const THEME_OPTIONS = [
   { id: 'system', label: 'Auto' },
-  { id: 'dark', label: 'Dark' },
-  { id: 'light', label: 'Light' },
+  { id: 'dark', label: 'Charcoal' },
+  { id: 'light', label: 'Ivory' },
   { id: 'romance', label: 'Velvet' }
 ];
 
@@ -12,35 +12,35 @@ export const BUILT_IN_WALLPAPERS = [
     category: 'Minimal',
     isDark: true,
     background:
-      'radial-gradient(circle at 22% 18%, rgba(168, 28, 62, 0.52) 0%, transparent 52%), radial-gradient(circle at 80% 78%, rgba(110, 14, 42, 0.58) 0%, transparent 56%), linear-gradient(160deg, #120408 0%, #050203 55%, #19060d 100%)',
-    preview: 'linear-gradient(135deg, #6e102a, #120408)'
+      'radial-gradient(circle at 22% 18%, rgba(168, 56, 84, 0.34) 0%, transparent 52%), radial-gradient(circle at 80% 78%, rgba(110, 24, 48, 0.42) 0%, transparent 56%), linear-gradient(160deg, #160B0F 0%, #0E070A 55%, #1A0C12 100%)',
+    preview: 'linear-gradient(135deg, #6e2036, #160B0F)'
   },
   {
     id: 'midnight-rose',
-    name: 'Midnight',
+    name: 'Charcoal',
     category: 'Minimal',
     isDark: true,
     background:
-      'radial-gradient(circle at 50% 28%, rgba(214, 58, 96, 0.34) 0%, transparent 55%), radial-gradient(circle at 18% 82%, rgba(88, 12, 38, 0.55) 0%, transparent 52%), linear-gradient(180deg, #0b0306 0%, #030102 100%)',
-    preview: 'linear-gradient(135deg, #9f2042, #070204)'
+      'radial-gradient(circle at 50% 24%, rgba(217, 138, 153, 0.14) 0%, transparent 55%), radial-gradient(circle at 18% 82%, rgba(92, 46, 58, 0.24) 0%, transparent 52%), linear-gradient(180deg, #141215 0%, #0E0D0F 100%)',
+    preview: 'linear-gradient(135deg, #2B2428, #121113)'
   },
   {
     id: 'obsidian-slate',
-    name: 'Obsidian',
+    name: 'Noir',
     category: 'Minimal',
     isDark: true,
     background:
-      'radial-gradient(circle at 20% 15%, rgba(82, 92, 145, 0.28) 0%, transparent 50%), radial-gradient(circle at 85% 85%, rgba(44, 48, 78, 0.36) 0%, transparent 55%), linear-gradient(165deg, #0c0d13 0%, #060609 100%)',
-    preview: 'linear-gradient(135deg, #323752, #07080d)'
+      'radial-gradient(circle at 20% 15%, rgba(102, 108, 138, 0.16) 0%, transparent 50%), radial-gradient(circle at 85% 85%, rgba(56, 58, 76, 0.22) 0%, transparent 55%), linear-gradient(165deg, #131316 0%, #0D0D0F 100%)',
+    preview: 'linear-gradient(135deg, #2E303D, #111114)'
   },
   {
     id: 'soft-blush',
-    name: 'Blush',
+    name: 'Ivory',
     category: 'Light',
     isDark: false,
     background:
-      'radial-gradient(circle at 20% 20%, rgba(247, 198, 208, 0.85) 0%, transparent 55%), radial-gradient(circle at 82% 78%, rgba(255, 224, 214, 0.9) 0%, transparent 55%), linear-gradient(160deg, #fff5f6 0%, #fce8ec 100%)',
-    preview: 'linear-gradient(135deg, #f7c6d0, #fff5f6)'
+      'radial-gradient(circle at 20% 16%, rgba(217, 161, 170, 0.22) 0%, transparent 55%), radial-gradient(circle at 84% 78%, rgba(238, 224, 214, 0.6) 0%, transparent 55%), linear-gradient(165deg, #FAF6F2 0%, #F4ECE7 100%)',
+    preview: 'linear-gradient(135deg, #F6E9E6, #FAF6F2)'
   },
   {
     id: 'art-twilight',

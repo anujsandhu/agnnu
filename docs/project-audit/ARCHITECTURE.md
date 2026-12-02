@@ -1,10 +1,10 @@
 # System & Technical Architecture (Live Snapshot)
 
-> **Generated:** 2026-12-02T07:22:37.262Z | **Git:** `main@2217b48`
+> **Generated:** 2026-12-02T07:36:30.743Z | **Git:** `main@a39289b`
 
 - **Pattern:** Serverless Client-First Hybrid (React 19 + Vite 8 + Capacitor 9 Android + Cloud Firestore + Cloudinary)
 - **Custom Backend Server:** No (Direct BaaS)
-- **Frontend Modules:** 16 components · 2 services · 12 utilities · `src/App.jsx` (2399 LOC)
+- **Frontend Modules:** 21 components · 2 services · 12 utilities · `src/App.jsx` (2452 LOC)
 - **Android Native:** 3 Java classes · `agunnu.vercel.app` (SDK 26-36)
 - **Database:** Google Cloud Firestore
 
@@ -19,6 +19,6 @@ flowchart LR
 
 ## Observed Architectural Risks
 
-- **[MEDIUM] ARCH-MONO-APP** (`src/App.jsx`): Root component has 2399 LOC combining lock, sync, GPS, updater, permissions, and tab routing.
+- **[MEDIUM] ARCH-MONO-APP** (`src/App.jsx`): Root component has 2452 LOC combining lock, sync, GPS, updater, permissions, and tab routing.
 - **[HIGH] ARCH-SINGLE-TENANT** (`src/services/firestore.js`): Couple state relies on fixed singleton documents (appSettings/coupleSignals & coupleLive) and hardcoded partner keys.
 - **[MEDIUM] ARCH-DUAL-WRITE** (`src/services/firestore.js`): mirrorSignalToLegacy writes twice on every ephemeral ping/location/alarm update.

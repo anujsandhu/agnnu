@@ -40,7 +40,7 @@ export default function OfflineModal({
               onDismiss();
             }
           }}
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0D0B0D]/80 p-4 backdrop-blur-sm"
         >
           <motion.section
             initial={{ scale: 0.94, opacity: 0, y: 8 }}
@@ -61,13 +61,16 @@ export default function OfflineModal({
                   onDismiss();
                 }}
                 aria-label="Stay offline"
-                className="absolute top-3.5 right-3.5 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-muted)] active:scale-95"
+                className="absolute top-3.5 right-3.5 inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-muted)] active:scale-95 cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             )}
 
-            <div className="mx-auto mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent)]/15 text-[var(--accent)]">
+            <div
+              className="mx-auto mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl text-[var(--accent)]"
+              style={{ background: 'var(--accent-tint)' }}
+            >
               <WifiSlash className="h-7 w-7" weight="duotone" />
             </div>
 
@@ -79,11 +82,18 @@ export default function OfflineModal({
             </h2>
             <p className="m-0 mt-1.5 text-[13px] leading-relaxed text-[var(--text-muted)]">
               {featureMessage ||
-                'You have to turn on your internet (Wi-Fi or mobile data) for albums, cloud settings, and live partner sync.'}
+                'Connect Wi-Fi or mobile data to sync partner updates and cloud albums.'}
             </p>
 
             {statusMsg && (
-              <div className="mt-3 rounded-xl border border-rose-500/25 bg-rose-500/12 px-3 py-2 text-[12px] font-medium text-rose-400">
+              <div
+                className="mt-3 rounded-xl px-3 py-2 text-[12px] font-medium"
+                style={{
+                  border: '1px solid rgba(224, 112, 124, 0.25)',
+                  background: 'rgba(224, 112, 124, 0.12)',
+                  color: 'var(--status-danger)'
+                }}
+              >
                 {statusMsg}
               </div>
             )}

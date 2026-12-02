@@ -10,8 +10,11 @@ import {
   Eye,
   EyeSlash,
   Heart,
+  Images,
   PaperPlaneTilt,
+  PencilSimple,
   Plus,
+  Sparkle,
   SpeakerHigh,
   Trash,
   Vibrate
@@ -36,6 +39,10 @@ import {
 } from '../utils/tileOrder.js';
 import AvatarChip from './AvatarChip.jsx';
 import { SkeletonBlock } from './Skeletons.jsx';
+import { Button } from './ui/Button.jsx';
+import { ConfirmDialog } from './ui/Dialog.jsx';
+import { EmptyState } from './ui/EmptyState.jsx';
+import { StatusBadge } from './ui/StatusBadge.jsx';
 import {
   addBucketItem,
   addLoveNote,
@@ -53,6 +60,8 @@ import {
   subscribeBucketList,
   subscribeLoveNotes,
   toggleBucketItem,
+  updateBucketItem,
+  updateLoveNote,
   updatePartnerMood
 } from '../services/firestore.js';
 import { primeAlarmAudio, startAlarmFeedback } from '../utils/alarmAudio.js';
@@ -85,81 +94,58 @@ const ALARM_MODES = ALARM_MODE_META.map((item) => ({
   Icon: ALARM_MODE_ICONS[item.id]
 }));
 
-const US_CARD_ART = {
-  hero: '/us-cards/hero.webp',
-  whisper: '/us-cards/whisper.webp',
-  alarm: '/us-cards/alarm.webp',
-  mood: '/us-cards/mood.webp',
-  question: '/us-cards/question.webp',
-  quickNotes: '/us-cards/quicknotes.webp',
-  specialDays: '/us-cards/specialdays.webp',
-  bucket: '/us-cards/bucket.webp',
-  loveNotes: '/us-cards/lovenotes.webp'
+const BUCKET_CATEGORIES = [
+  { id: 'all', label: 'All' },
+  { id: 'dream', label: 'Date' },
+  { id: 'travel', label: 'Travel' },
+  { id: 'cozy', label: 'Cozy' },
+  { id: 'milestone', label: 'Milestone' }
+];
+
+const BUCKET_BADGE_MAP = {
+  dream: 'Date',
+  travel: 'Travel',
+  cozy: 'Cozy',
+  milestone: 'Milestone'
 };
 
-function UsCard({ tileId, resolvedTheme, children }) {
-  const artSrc = US_CARD_ART[tileId];
+function UsCard({ tileId, children }) {
   const isHero = tileId === 'hero';
   const isWhisper = tileId === 'whisper';
-  const isLight = resolvedTheme === 'light';
 
-  const scrimStyle = isWhisper
-    ? isLight
-      ? 'linear-gradient(135deg, rgba(255, 244, 248, 0.90) 0%, rgba(250, 228, 236, 0.80) 58%, rgba(246, 214, 226, 0.68) 100%)'
-      : 'linear-gradient(135deg, rgba(24, 7, 14, 0.86) 0%, rgba(34, 9, 19, 0.72) 58%, rgba(18, 5, 10, 0.58) 100%)'
-    : isLight
-      ? 'linear-gradient(135deg, rgba(255, 255, 255, 0.91) 0%, rgba(255, 250, 252, 0.80) 58%, rgba(255, 244, 248, 0.64) 100%)'
-      : resolvedTheme === 'romance'
-        ? 'linear-gradient(135deg, rgba(27, 8, 16, 0.88) 0%, rgba(27, 8, 16, 0.74) 58%, rgba(40, 11, 22, 0.58) 100%)'
-        : 'linear-gradient(135deg, rgba(18, 18, 24, 0.88) 0%, rgba(18, 18, 24, 0.74) 58%, rgba(24, 24, 33, 0.58) 100%)';
-
-  const frameClass = isWhisper
-    ? 'relative overflow-hidden rounded-[24px] border border-[var(--border-strong)] p-5 shadow-[var(--shadow-card)]'
-    : isHero
-      ? 'app-card-strong relative overflow-hidden p-5'
-      : 'app-card relative overflow-hidden p-5';
+  if (isWhisper) {
+    return (
+      <div
+        className="relative overflow-hidden rounded-[var(--radius-card-strong)] border border-[var(--border-strong)] p-5 shadow-[var(--shadow-card)]"
+        style={{ background: 'var(--surface-whisper)', color: 'var(--text-whisper)' }}
+      >
+        {children}
+      </div>
+    );
+  }
 
   return (
-    <div
-      className={frameClass}
-      style={isWhisper ? { color: 'var(--text-whisper)' } : undefined}
-    >
-      {artSrc && (
-        <img
-          src={artSrc}
-          alt=""
-          aria-hidden="true"
-          loading={isHero || isWhisper ? 'eager' : 'lazy'}
-          decoding="async"
-          className={`pointer-events-none absolute inset-0 h-full w-full object-cover select-none transition-opacity duration-300 ${
-            isLight ? 'opacity-55' : 'opacity-70'
-          }`}
-        />
-      )}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{ background: scrimStyle }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-white/10"
-      />
-      <div className="relative z-10">{children}</div>
+    <div className={isHero ? 'app-card-strong p-5 md:p-6' : 'app-card p-5'}>
+      {children}
     </div>
   );
 }
 
-function CardHeader({ Icon, title, right }) {
+function CardHeader({ Icon, eyebrow = '', title, right }) {
   return (
-    <div className="mb-3.5 flex items-center justify-between gap-2.5">
+    <div className="mb-4 flex items-center justify-between gap-2.5">
       <div className="flex min-w-0 items-center gap-2.5">
-        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[var(--surface-well)] shadow-sm backdrop-blur-sm">
-          <Icon className="h-6 w-6" />
+        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl app-well">
+          <Icon className="h-5 w-5" />
         </span>
-        <h2 className="m-0 truncate text-[15px] font-semibold tracking-tight text-[var(--text-primary)]">
-          {title}
-        </h2>
+        <div className="min-w-0">
+          {eyebrow && (
+            <div className="type-label text-[var(--accent)] opacity-85 truncate">{eyebrow}</div>
+          )}
+          <h2 className="m-0 truncate text-[15px] font-semibold tracking-tight text-[var(--text-primary)]">
+            {title}
+          </h2>
+        </div>
       </div>
       {right ? <div className="shrink-0">{right}</div> : null}
     </div>
@@ -186,7 +172,7 @@ function DraggableUsTile({ tileId, tileMeta, index, haptic, children }) {
       whileDrag={{ scale: 1.015, zIndex: 30, boxShadow: '0 18px 40px rgba(0,0,0,0.38)' }}
       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
       data-no-tab-swipe
-      className="list-none rounded-[26px] border border-[var(--accent)]/40 bg-[var(--surface-card)]/90 p-2 select-none"
+      className="list-none rounded-[26px] border border-[var(--accent)]/40 bg-[var(--surface-card)]/95 p-2 select-none"
     >
       <div
         onPointerDown={(e) => {
@@ -198,7 +184,7 @@ function DraggableUsTile({ tileId, tileMeta, index, haptic, children }) {
       >
         <div className="flex items-center gap-2">
           <DotsSixVertical className="h-4.5 w-4.5 text-[var(--accent)]" weight="bold" />
-          <span className="font-mono-num inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent)]/18 px-1.5 text-[10.5px] font-bold text-[var(--accent)]">
+          <span className="font-mono-num inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent-tint)] px-1.5 text-[10.5px] font-bold text-[var(--accent)]">
             #{index + 1}
           </span>
           <span className="text-[12px] font-semibold text-[var(--text-primary)]">
@@ -221,7 +207,10 @@ export default function CoupleSpaceView({
   sharingLocation,
   myCurrentSlotMissing,
   currentSlot,
+  portraits = [],
   onOpenDaily,
+  onOpenAlbum,
+  onOpenLiving,
   resolvedTheme,
   isOnline = true,
   onRequireInternet,
@@ -232,10 +221,20 @@ export default function CoupleSpaceView({
 }) {
   const [bucketList, setBucketList] = useState(getCachedBucketList);
   const [bucketLoading, setBucketLoading] = useState(false);
+  const [bucketFilter, setBucketFilter] = useState('all');
+  const [newBucketCategory, setNewBucketCategory] = useState('dream');
+  const [newDateText, setNewDateText] = useState('');
+  const [editingBucketId, setEditingBucketId] = useState(null);
+  const [editingBucketTitle, setEditingBucketTitle] = useState('');
+  const [editingBucketCat, setEditingBucketCat] = useState('dream');
+
   const [loveNotes, setLoveNotes] = useState(getCachedLoveNotes);
   const [notesLoading, setNotesLoading] = useState(false);
-  const [newDateText, setNewDateText] = useState('');
+  const [newNoteTitle, setNewNoteTitle] = useState('');
   const [newNoteText, setNewNoteText] = useState('');
+  const [editingNoteId, setEditingNoteId] = useState(null);
+  const [editingNoteText, setEditingNoteText] = useState('');
+
   const [dailyDraft, setDailyDraft] = useState('');
   const [occTitle, setOccTitle] = useState('');
   const [occDate, setOccDate] = useState('');
@@ -246,7 +245,8 @@ export default function CoupleSpaceView({
   const [alarmStatus, setAlarmStatus] = useState('');
   const [sentBadge, setSentBadge] = useState('');
   const [tileOrder, setTileOrder] = useState(() => loadTileOrder(me));
-  const isCloudLive = isFirebaseConfigured();
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   useEffect(() => {
     setTileOrder(loadTileOrder(me));
@@ -316,9 +316,24 @@ export default function CoupleSpaceView({
     [specialDates, istStatus.days]
   );
 
+  const recentMemories = useMemo(
+    () => (Array.isArray(portraits) ? portraits.filter((p) => p?.src).slice(0, 3) : []),
+    [portraits]
+  );
+
   const dailyPrompt = useMemo(() => getTodaysQuestion(), [istStatus.days]);
   const myAnswer = coupleState?.dailyAnswers?.[dailyPrompt.dayKey]?.[me] || '';
   const partnerAnswer = coupleState?.dailyAnswers?.[dailyPrompt.dayKey]?.[partnerKey] || '';
+
+  const filteredBucketList = useMemo(() => {
+    if (bucketFilter === 'all') return bucketList;
+    return bucketList.filter((item) => (item.category || 'dream') === bucketFilter);
+  }, [bucketList, bucketFilter]);
+
+  const bucketDoneCount = bucketList.filter((b) => b.done).length;
+  const bucketProgressPct = bucketList.length
+    ? Math.round((bucketDoneCount / bucketList.length) * 100)
+    : 0;
 
   const flashSent = (label) => {
     setSentBadge(label);
@@ -340,8 +355,8 @@ export default function CoupleSpaceView({
       spread: 55,
       origin: { y: 0.35 },
       colors: resolvedTheme === 'romance'
-        ? ['#e88d9c', '#9d174d', '#ffffff']
-        : ['#eab6aa', '#ffffff', '#f48fb1']
+        ? ['#e0869b', '#9d174d', '#ffffff']
+        : ['#b85c6e', '#ffffff', '#d9a1aa']
     });
     await sendCouplePing(me, `${ping.label} ${ping.emoji}`);
   };
@@ -365,7 +380,7 @@ export default function CoupleSpaceView({
       particleCount: 24,
       spread: 50,
       origin: { y: 0.4 },
-      colors: ['#e88d9c', '#881337', '#ffffff']
+      colors: ['#d98a99', '#881337', '#ffffff']
     });
     await saveSecretWhisper(me, text);
     flashSent('Sealed');
@@ -378,7 +393,19 @@ export default function CoupleSpaceView({
     haptic?.(8);
     const text = newDateText;
     setNewDateText('');
-    await addBucketItem(text, me);
+    await addBucketItem(text, me, { category: newBucketCategory });
+  };
+
+  const handleSaveBucketEdit = async (e) => {
+    e.preventDefault();
+    if (!editingBucketId || !editingBucketTitle.trim()) return;
+    if (!ensureOnline('edit your shared bucket list')) return;
+    haptic?.(8);
+    const targetId = editingBucketId;
+    const nextTitle = editingBucketTitle;
+    const nextCat = editingBucketCat;
+    setEditingBucketId(null);
+    await updateBucketItem(targetId, { title: nextTitle, category: nextCat });
   };
 
   const handleAddNote = async (e) => {
@@ -387,8 +414,21 @@ export default function CoupleSpaceView({
     if (!ensureOnline('post a love note for your partner')) return;
     haptic?.(8);
     const text = newNoteText;
+    const title = newNoteTitle;
     setNewNoteText('');
-    await addLoveNote(text, me);
+    setNewNoteTitle('');
+    await addLoveNote(text, me, { title });
+  };
+
+  const handleSaveNoteEdit = async (e) => {
+    e.preventDefault();
+    if (!editingNoteId || !editingNoteText.trim()) return;
+    if (!ensureOnline('edit a shared love note')) return;
+    haptic?.(8);
+    const targetId = editingNoteId;
+    const nextBody = editingNoteText;
+    setEditingNoteId(null);
+    await updateLoveNote(targetId, nextBody);
   };
 
   const handleSaveDaily = async (e) => {
@@ -447,6 +487,28 @@ export default function CoupleSpaceView({
     setOccDate('');
   };
 
+  const confirmDeleteAction = async () => {
+    if (!pendingDelete) return;
+    if (!ensureOnline('remove this synced item')) {
+      setPendingDelete(null);
+      return;
+    }
+    setDeleteBusy(true);
+    haptic?.(8);
+    try {
+      if (pendingDelete.kind === 'bucket') {
+        await deleteBucketItem(pendingDelete.id);
+      } else if (pendingDelete.kind === 'note') {
+        await deleteLoveNote(pendingDelete.id);
+      } else if (pendingDelete.kind === 'occasion') {
+        await deleteSpecialDate(pendingDelete.id);
+      }
+    } finally {
+      setDeleteBusy(false);
+      setPendingDelete(null);
+    }
+  };
+
   const partnerOnline =
     Boolean(coupleState?.presence?.[partnerKey]?.online) &&
     Date.now() - (coupleState?.presence?.[partnerKey]?.lastSeenAt || 0) < 90_000;
@@ -455,7 +517,7 @@ export default function CoupleSpaceView({
     <section
       className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)]"
     >
-      {/* Solid Flagship Top Bar (Clean — no Live pill or Arrange button) */}
+      {/* Editorial Header */}
       <header
         className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 10px)' }}
@@ -465,9 +527,15 @@ export default function CoupleSpaceView({
             <h1 className="font-editorial m-0 truncate text-[22px] font-medium italic tracking-tight text-[var(--text-primary)]">
               Anuj &amp; Anvesha
             </h1>
+            {!isOnline && (
+              <StatusBadge tone="offline">Offline</StatusBadge>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {sentBadge && (
+              <StatusBadge tone="accent">{sentBadge}</StatusBadge>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -475,12 +543,12 @@ export default function CoupleSpaceView({
                 onOpenSettings?.();
               }}
               aria-label="Open profile and settings"
-              className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] py-1 pr-3 pl-1.5 text-[12px] font-semibold text-[var(--text-primary)] shadow-sm active:scale-95"
+              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] py-1 pr-3 pl-1.5 text-[12px] font-semibold text-[var(--text-primary)] shadow-sm active:scale-95 cursor-pointer"
             >
               <AvatarChip
                 src={myProfile.avatarUrl}
                 name={myDisplayName}
-                size="h-6 w-6"
+                size="h-7 w-7"
                 textSize="text-[10px]"
                 isPartner={me === 'anvesha'}
               />
@@ -490,36 +558,32 @@ export default function CoupleSpaceView({
         </div>
       </header>
 
-      {/* Scrollable Couple Moments */}
+      {/* Scrollable Couple Home Space */}
       <div
-        className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+104px)] md:px-6 md:pt-5 md:pb-[112px]"
+        className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+106px)] md:px-6 md:pt-6 md:pb-[112px]"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
         {editingLayout && (
           <div className="app-card-strong mx-auto mb-4 flex w-full max-w-2xl items-center justify-between gap-2 px-4 py-2.5">
             <span className="text-[12px] font-medium text-[var(--text-primary)]">
-              Hold &amp; drag tiles to move them
+              Hold &amp; drag cards to customize layout
             </span>
             <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleResetTileOrder}
-                className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 text-[11.5px] font-semibold text-[var(--text-muted)] active:scale-95"
-              >
+              <Button variant="secondary" size="sm" onClick={handleResetTileOrder}>
                 <ArrowClockwise className="h-3.5 w-3.5" weight="bold" />
                 <span>Reset</span>
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={() => {
                   haptic?.(8);
                   onChangeEditingLayout?.(false);
                 }}
-                className="inline-flex h-8 items-center gap-1 rounded-full bg-[var(--accent)] px-3 text-[11.5px] font-semibold text-[var(--accent-ink)] active:scale-95"
               >
                 <Check className="h-3.5 w-3.5" weight="bold" />
                 <span>Done</span>
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -527,7 +591,7 @@ export default function CoupleSpaceView({
         {(() => {
           const tileItems = tileOrder.map((tileId, tileIndex) => {
             const tileMeta = {
-              hero: { spanClass: 'md:col-span-2 lg:col-span-3', label: 'Couple hub' },
+              hero: { spanClass: 'md:col-span-2 lg:col-span-3', label: 'Couple sanctuary' },
               whisper: { spanClass: '', label: 'Secret whisper' },
               alarm: { spanClass: '', label: 'One-click alarm' },
               mood: { spanClass: '', label: 'Mood & pings' },
@@ -557,729 +621,962 @@ export default function CoupleSpaceView({
               );
 
             if (tileId === 'hero') return wrapTile(
-              // Flagship Hero Card: Duo Presence, Moods & Live Distance
-              <UsCard tileId="hero" resolvedTheme={resolvedTheme}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3.5">
-                {/* Interlocked Couple Avatars */}
-                <div className="relative flex shrink-0 items-center">
-                  <AvatarChip
-                    src={myProfile.avatarUrl}
-                    name={myDisplayName}
-                    size="h-12 w-12"
-                    textSize="text-[15px]"
-                    isPartner={me === 'anvesha'}
-                  />
-                  <div className="relative -ml-3.5">
-                    <AvatarChip
-                      src={partnerProfile.avatarUrl}
-                      name={partnerName}
-                      size="h-12 w-12"
-                      textSize="text-[15px]"
-                      isPartner={partnerKey === 'anvesha'}
-                    />
-                    {partnerOnline && (
-                      <span className="absolute right-0 bottom-0 h-3.5 w-3.5 rounded-full bg-emerald-500 ring-2 ring-[var(--surface-card-strong)]" />
-                    )}
-                  </div>
-                </div>
-
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-editorial m-0 text-[20px] font-medium italic text-[var(--text-primary)]">
-                      {istStatus.greeting.title}, {myDisplayName}
-                    </h2>
-                    {istStatus?.dayLabel && (
-                      <span className="font-mono-num rounded-full border border-[var(--accent)]/30 bg-[var(--accent)]/14 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
-                        {istStatus.dayLabel}
-                      </span>
-                    )}
-                  </div>
-                  <p className="m-0 mt-0.5 text-[12.5px] text-[var(--text-muted)]">
-                    {partnerTyping ? (
-                      <span className="font-semibold text-emerald-500">
-                        {partnerName} · {getTypingContextLabel(partnerTypingEntry?.target)}
-                      </span>
-                    ) : partnerOnline ? (
-                      `${partnerName} is online now · ${coupleState.presence[partnerKey].platform || 'Device'}`
-                    ) : (
-                      istStatus.greeting.subtitle
-                    )}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2">
-                {myCurrentSlotMissing && onOpenDaily && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      haptic?.(8);
-                      onOpenDaily();
-                    }}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[12px] font-semibold text-[var(--accent-ink)] shadow-sm active:scale-95"
-                  >
-                    <Camera className="h-3.5 w-3.5" weight="fill" />
-                    <span>{currentSlot === 'morning' ? 'Morning snap' : 'Evening snap'}</span>
-                  </button>
-                )}
-                {sentBadge && (
-                  <span className="shrink-0 rounded-full bg-[var(--accent)] px-3 py-1 text-[11.5px] font-semibold text-[var(--accent-ink)]">
-                    {sentBadge}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-[1.15fr_1fr_auto] md:items-center">
-              {/* Distance & Location Well */}
-              <div className="app-well flex items-center justify-between gap-3 px-3.5 py-2.5">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[var(--surface-card)]/65 shadow-sm">
-                    <Pin3D className="h-6 w-6" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
-                      {distanceLabel || (sharingLocation ? 'Waiting for location…' : 'Distance off')}
+              <UsCard tileId="hero">
+                {/* Personalized Editorial Greeting + Identity Pair */}
+                <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <div className="relative flex shrink-0 items-center">
+                      <AvatarChip
+                        src={myProfile.avatarUrl}
+                        name={myDisplayName}
+                        size="h-13 w-13"
+                        textSize="text-[15px]"
+                        isPartner={me === 'anvesha'}
+                      />
+                      <div className="relative -ml-3.5">
+                        <AvatarChip
+                          src={partnerProfile.avatarUrl}
+                          name={partnerName}
+                          size="h-13 w-13"
+                          textSize="text-[15px]"
+                          isPartner={partnerKey === 'anvesha'}
+                        />
+                        {partnerOnline && (
+                          <span className="absolute right-0 bottom-0 h-3.5 w-3.5 rounded-full bg-[var(--status-success)] ring-2 ring-[var(--surface-card-strong)]" />
+                        )}
+                      </div>
                     </div>
-                    <div className="truncate text-[11px] text-[var(--text-muted)]">
-                      {partnerLoc?.updatedAt
-                        ? `${partnerName} · ${formatRelative(partnerLoc.updatedAt)}`
-                        : `${partnerName} hasn't shared yet`}
-                    </div>
-                  </div>
-                </div>
 
-                {partnerLoc?.lat && partnerLoc?.lng ? (
-                  <a
-                    href={`https://maps.google.com/?q=${partnerLoc.lat},${partnerLoc.lng}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[11.5px] font-semibold text-[var(--accent)]"
-                  >
-                    <span>Maps</span>
-                    <ArrowSquareOut className="h-3.5 w-3.5" />
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      haptic?.(6);
-                      onOpenSettings?.();
-                    }}
-                    className="inline-flex h-8 shrink-0 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[11.5px] font-semibold text-[var(--accent)]"
-                  >
-                    Enable
-                  </button>
-                )}
-              </div>
-
-              {/* Dual Mood Status Pill */}
-              <div className="app-well flex items-center justify-between gap-2 px-3.5 py-2.5">
-                <div className="min-w-0">
-                  <div className="text-[10.5px] font-medium text-[var(--text-muted)]">{partnerName}&apos;s mood</div>
-                  <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">{partnerMood}</div>
-                </div>
-                <div className="h-6 w-px bg-[var(--border-subtle)]" />
-                <div className="min-w-0 text-right">
-                  <div className="text-[10.5px] font-medium text-[var(--text-muted)]">Your mood</div>
-                  <div className="truncate text-[13px] font-semibold text-[var(--accent)]">{myMood}</div>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleQuickMessage(istStatus.greeting.title, istStatus.greeting.quickMsg)}
-                className="flex h-11 items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] px-5 text-[13px] font-semibold text-[var(--accent-ink)] shadow-md active:scale-[0.985]"
-              >
-                <PaperPlaneTilt className="h-4.5 w-4.5" weight="fill" />
-                <span>{istStatus.greeting.buttonLabel || istStatus.greeting.title}</span>
-              </button>
-            </div>
-          </UsCard>
-
-            );
-
-            if (tileId === 'whisper') return wrapTile(
-              // Secret Sealed Whisper
-              <UsCard tileId="whisper" resolvedTheme={resolvedTheme}>
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-black/15 shadow-sm">
-                  <LockHeart3D className="h-6 w-6" />
-                </span>
-                <h2 className="m-0 text-[15px] font-semibold tracking-tight">Secret whisper</h2>
-              </div>
-              {secretWhisper?.text && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptic?.(6);
-                    setWhisperRevealed((v) => {
-                      if (!v) onTrackActivity?.('viewed_whisper', 'unsealed your Secret Whisper 💌');
-                      return !v;
-                    });
-                  }}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-black/15 px-3 text-[11.5px] font-semibold"
-                >
-                  {whisperRevealed ? <EyeSlash className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                  <span>{whisperRevealed ? 'Hide' : 'Unseal'}</span>
-                </button>
-              )}
-            </div>
-
-            {secretWhisper?.text ? (
-              <button
-                type="button"
-                onClick={() => {
-                  haptic?.(8);
-                  setWhisperRevealed((v) => {
-                    if (!v) onTrackActivity?.('viewed_whisper', 'unsealed your Secret Whisper 💌');
-                    return !v;
-                  });
-                }}
-                className="mb-3 block w-full rounded-2xl border border-[var(--border-subtle)] bg-black/15 p-3.5 text-left"
-              >
-                <p
-                  className={`font-editorial m-0 text-[15px] italic leading-relaxed transition-all duration-300 ${
-                    whisperRevealed ? 'blur-none select-text' : 'blur-[5px] select-none'
-                  }`}
-                >
-                  “{secretWhisper.text}”
-                </p>
-                <div className="mt-2 flex items-center justify-between text-[11px] opacity-75">
-                  <span>
-                    {whisperRevealed
-                      ? `— ${secretWhisper.from === 'anuj' ? 'Anuj' : 'Anvesha'}`
-                      : `From ${secretWhisper.from === 'anuj' ? 'Anuj' : 'Anvesha'} · Tap to unseal`}
-                  </span>
-                  <span>{formatRelative(secretWhisper.at || secretWhisper.createdAt)}</span>
-                </div>
-              </button>
-            ) : (
-              <p className="m-0 mb-3 text-[12.5px] italic opacity-75">
-                Write a private midnight whisper only you two can open.
-              </p>
-            )}
-
-            <form
-              onSubmit={(e) => {
-                whisperTyping.stopTyping();
-                handleSaveWhisper(e);
-              }}
-              className="flex items-center gap-2"
-            >
-              <input
-                type="text"
-                value={whisperDraft}
-                onChange={(e) => {
-                  setWhisperDraft(e.target.value);
-                  if (e.target.value.trim()) whisperTyping.notifyTyping();
-                  else whisperTyping.stopTyping();
-                }}
-                onBlur={whisperTyping.stopTyping}
-                placeholder="Write a secret whisper…"
-                className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-black/15 px-3.5 text-[13px] placeholder:opacity-55 focus:outline-none select-text"
-              />
-              <button
-                type="submit"
-                disabled={!whisperDraft.trim()}
-                className="h-10 shrink-0 rounded-xl bg-[var(--accent)] px-4 text-[12.5px] font-semibold text-[var(--accent-ink)] disabled:opacity-40"
-              >
-                Seal
-              </button>
-            </form>
-          </UsCard>
-
-            );
-
-            if (tileId === 'alarm') return wrapTile(
-              // One-Click Couple Alarm / Buzzer
-              <UsCard tileId="alarm" resolvedTheme={resolvedTheme}>
-            <CardHeader
-              Icon={Bell3D}
-              title="One-click alarm"
-              right={
-                <button
-                  type="button"
-                  onClick={handleTestAlarm}
-                  className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 py-1 text-[11.5px] font-semibold text-[var(--accent)]"
-                >
-                  {alarmStatus || 'Test sound'}
-                </button>
-              }
-            />
-
-            {/* Mode Picker: Vibrate + Ring, Vibrate only, Ring only */}
-            <div
-              className="app-well grid grid-cols-3 p-1"
-              role="group"
-              aria-label="Alarm mode"
-            >
-              {ALARM_MODES.map((opt) => {
-                const active = alarmMode === opt.id;
-                const ModeIcon = opt.Icon;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => handleSelectAlarmMode(opt.id)}
-                    className={`inline-flex h-8.5 items-center justify-center gap-1 rounded-xl px-2 text-[11.5px] whitespace-nowrap transition-all ${
-                      active
-                        ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)] shadow-sm'
-                        : 'font-medium text-[var(--text-muted)]'
-                    }`}
-                  >
-                    <ModeIcon className="h-3.5 w-3.5 shrink-0" weight={active ? 'fill' : 'regular'} />
-                    <span>{opt.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* 1-Click Quick Alarm Messages */}
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {ALARM_QUICK_MSGS.map((msg) => (
-                <motion.button
-                  key={msg}
-                  whileTap={{ scale: 0.96 }}
-                  type="button"
-                  onClick={() => handleSendAlarm(msg)}
-                  className="app-well flex h-10 items-center justify-center px-2.5 text-[12px] font-medium text-[var(--text-primary)] active:opacity-80"
-                >
-                  {msg}
-                </motion.button>
-              ))}
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                alarmTyping.stopTyping();
-                handleSendAlarm();
-              }}
-              className="mt-3 flex items-center gap-2"
-            >
-              <input
-                type="text"
-                value={alarmDraft}
-                onChange={(e) => {
-                  setAlarmDraft(e.target.value);
-                  if (e.target.value.trim()) alarmTyping.notifyTyping();
-                  else alarmTyping.stopTyping();
-                }}
-                onBlur={alarmTyping.stopTyping}
-                placeholder={`Alarm message for ${partnerName}…`}
-                className="app-input h-10 min-w-0 flex-1 rounded-xl px-3.5 text-[13px] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
-              />
-              <button
-                type="submit"
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 text-[12.5px] font-semibold text-[var(--accent-ink)] active:scale-95"
-              >
-                <Alarm className="h-4 w-4" weight="fill" />
-                <span>Buzz</span>
-              </button>
-            </form>
-          </UsCard>
-
-            );
-
-            if (tileId === 'mood') return wrapTile(
-              // Moods & Pings
-              <UsCard tileId="mood" resolvedTheme={resolvedTheme}>
-            <CardHeader
-              Icon={HeartSpark3D}
-              title="Mood & pings"
-              right={
-                <span className="rounded-full bg-[var(--surface-well)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)]">
-                  {partnerName} · <strong className="text-[var(--accent)]">{partnerMood}</strong>
-                </span>
-              }
-            />
-
-            <div className="grid grid-cols-4 gap-2">
-              {PINGS.map((ping) => (
-                <motion.button
-                  key={ping.id}
-                  whileTap={{ scale: 0.93 }}
-                  type="button"
-                  onClick={() => handleSendPing(ping)}
-                  className="app-well flex flex-col items-center justify-center gap-1 py-2.5 text-[var(--text-primary)]"
-                >
-                  <span className="text-[19px] leading-none">{ping.emoji}</span>
-                  <span className="text-[10.5px] font-semibold">{ping.label}</span>
-                </motion.button>
-              ))}
-            </div>
-
-            {resolvedTheme === 'romance' && (
-              <div className="mt-2 grid grid-cols-4 gap-2">
-                {DARK_ROMANCE_PINGS.map((ping) => (
-                  <motion.button
-                    key={ping.id}
-                    whileTap={{ scale: 0.93 }}
-                    type="button"
-                    onClick={() => handleSendPing(ping)}
-                    className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-[#e47d99]/30 bg-[#3a0f1d] py-2.5 text-[#fde8ed]"
-                  >
-                    <span className="text-[19px] leading-none">{ping.emoji}</span>
-                    <span className="text-[10.5px] font-semibold">{ping.label}</span>
-                  </motion.button>
-                ))}
-              </div>
-            )}
-
-            {lastPing && (
-              <div className="mt-3 flex items-center justify-between rounded-xl bg-[var(--accent)]/12 px-3 py-2 text-[11.5px] text-[var(--accent)]">
-                <span>
-                  <strong>{lastPing.from === 'anuj' ? 'Anuj' : 'Anvesha'}</strong> sent {lastPing.kind}
-                </span>
-                <span className="opacity-75">{formatRelative(lastPing.at)}</span>
-              </div>
-            )}
-
-            <div className="mt-3.5 flex flex-wrap gap-1.5">
-              {MOODS.map((mood) => {
-                const active = myMood === mood;
-                return (
-                  <button
-                    key={mood}
-                    type="button"
-                    onClick={() => {
-                      if (!ensureOnline('update and sync your live mood')) return;
-                      haptic?.(6);
-                      updatePartnerMood(me, mood);
-                    }}
-                    className={`rounded-full px-3 py-1.5 text-[11.5px] transition-colors ${
-                      active
-                        ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)]'
-                        : 'border border-[var(--border-subtle)] bg-[var(--surface-well)] font-medium text-[var(--text-muted)]'
-                    }`}
-                  >
-                    {mood}
-                  </button>
-                );
-              })}
-            </div>
-          </UsCard>
-
-            );
-
-            if (tileId === 'question') return wrapTile(
-              // Daily Question
-              <UsCard tileId="question" resolvedTheme={resolvedTheme}>
-            <CardHeader Icon={ChatBubble3D} title="Daily question" />
-
-            <p className="font-editorial m-0 mb-3.5 text-[16px] italic leading-snug text-[var(--text-primary)]">
-              {dailyPrompt.question}
-            </p>
-
-            <div className="mb-3 grid grid-cols-2 gap-2.5">
-              <div className="app-well p-3">
-                <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                  {me === 'anuj' ? 'Anuj' : 'Anvesha'}
-                </div>
-                <div className="text-[12.5px] leading-snug text-[var(--text-primary)]">{myAnswer || 'Waiting…'}</div>
-              </div>
-              <div className="app-well p-3">
-                <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                  {partnerName}
-                </div>
-                <div className="text-[12.5px] leading-snug text-[var(--text-primary)]">{partnerAnswer || 'Waiting…'}</div>
-              </div>
-            </div>
-
-            <form onSubmit={handleSaveDaily} className="flex items-center gap-2">
-              <input
-                type="text"
-                value={dailyDraft}
-                onChange={(e) => setDailyDraft(e.target.value)}
-                placeholder="Write your answer…"
-                className="app-input h-10 min-w-0 flex-1 rounded-xl px-3.5 text-[13px] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
-              />
-              <button
-                type="submit"
-                disabled={!dailyDraft.trim()}
-                className="h-10 rounded-xl bg-[var(--accent)] px-4 text-[12.5px] font-semibold text-[var(--accent-ink)] disabled:opacity-40"
-              >
-                Save
-              </button>
-            </form>
-          </UsCard>
-
-            );
-
-            if (tileId === 'quickNotes') return wrapTile(
-              // Quick Notes
-              <UsCard tileId="quickNotes" resolvedTheme={resolvedTheme}>
-            <CardHeader Icon={SparkStar3D} title="Quick notes" />
-            <div className="grid grid-cols-2 gap-2">
-              {QUICK_NOTES.map((item) => (
-                <motion.button
-                  key={item.label}
-                  whileTap={{ scale: 0.96 }}
-                  type="button"
-                  onClick={() => handleQuickMessage(item.label, item.text)}
-                  className="app-well flex h-10 items-center justify-center px-3 text-[12.5px] font-medium text-[var(--text-primary)] active:opacity-80"
-                >
-                  {item.label}
-                </motion.button>
-              ))}
-            </div>
-          </UsCard>
-
-            );
-
-            if (tileId === 'specialDays') return wrapTile(
-              // Special Days
-              <UsCard tileId="specialDays" resolvedTheme={resolvedTheme}>
-            <CardHeader Icon={Calendar3D} title="Special days" />
-
-            <div className="space-y-2">
-              {upcomingOccasions.map((occ) => (
-                <div
-                  key={occ.id}
-                  className={`flex items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2.5 ${
-                    occ.isToday
-                      ? 'border-[var(--accent)] bg-[var(--accent)]/12'
-                      : 'border-[var(--border-subtle)] bg-[var(--surface-well)]'
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-card)] text-[16px] leading-none">
-                      {occ.emoji}
-                    </span>
                     <div className="min-w-0">
-                      <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">{occ.title}</div>
-                      <div className="text-[11px] text-[var(--text-muted)]">
-                        {String(occ.day).padStart(2, '0')}/{String(occ.month).padStart(2, '0')}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="font-editorial m-0 text-[24px] leading-tight font-medium italic text-[var(--text-primary)]">
+                          {istStatus.greeting.title}, {myDisplayName}
+                        </h2>
+                        {istStatus?.dayLabel && (
+                          <span className="font-mono-num rounded-full border border-[var(--accent)]/25 bg-[var(--accent-tint)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
+                            {istStatus.dayLabel}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        {partnerTyping ? (
+                          <StatusBadge tone="online" pulse>
+                            {partnerName} · {getTypingContextLabel(partnerTypingEntry?.target)}
+                          </StatusBadge>
+                        ) : partnerOnline ? (
+                          <StatusBadge tone="online" pulse>
+                            {partnerName} active · {coupleState.presence[partnerKey].platform || 'Device'}
+                          </StatusBadge>
+                        ) : (
+                          <span className="type-caption text-[var(--text-muted)]">
+                            {istStatus.greeting.subtitle}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span
-                      className={`font-mono-num rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                        occ.isToday
-                          ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                          : 'bg-[var(--surface-card)] text-[var(--accent)]'
-                      }`}
+                  {/* Quick-Access Actions Row */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant={myCurrentSlotMissing ? 'primary' : 'secondary'}
+                      size="sm"
+                      onClick={() => {
+                        haptic?.(8);
+                        onOpenDaily?.();
+                      }}
                     >
-                      {occ.countdown}
-                    </span>
-                    {occ.isCustom && (
+                      <Camera className="h-3.5 w-3.5" weight="fill" />
+                      <span>
+                        {myCurrentSlotMissing
+                          ? `${currentSlot === 'morning' ? 'Morning' : 'Evening'} check-in`
+                          : 'Daily check-in'}
+                      </span>
+                    </Button>
+                    {onOpenLiving && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          haptic?.(8);
+                          onOpenLiving();
+                        }}
+                      >
+                        <Sparkle className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
+                        <span>Living portrait</span>
+                      </Button>
+                    )}
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => handleQuickMessage(istStatus.greeting.title, istStatus.greeting.quickMsg)}
+                    >
+                      <PaperPlaneTilt className="h-3.5 w-3.5" weight="fill" />
+                      <span>{istStatus.greeting.buttonLabel || istStatus.greeting.title}</span>
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Live Connection Strip + Mood + Recent Memories */}
+                <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-3">
+                  {/* Location & Distance */}
+                  <div className="app-well flex items-center justify-between gap-3 px-3.5 py-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-card)] border border-[var(--border-subtle)]">
+                        <Pin3D className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                          {distanceLabel || (sharingLocation ? 'Locating…' : 'Distance off')}
+                        </div>
+                        <div className="truncate text-[11px] text-[var(--text-muted)]">
+                          {partnerLoc?.updatedAt
+                            ? `${partnerName} · ${formatRelative(partnerLoc.updatedAt)}`
+                            : `${partnerName} hasn't shared`}
+                        </div>
+                      </div>
+                    </div>
+
+                    {partnerLoc?.lat && partnerLoc?.lng ? (
+                      <a
+                        href={`https://maps.google.com/?q=${partnerLoc.lat},${partnerLoc.lng}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[11px] font-semibold text-[var(--accent)]"
+                      >
+                        <span>Maps</span>
+                        <ArrowSquareOut className="h-3 w-3" />
+                      </a>
+                    ) : (
                       <button
                         type="button"
                         onClick={() => {
-                          if (!ensureOnline('remove a synced special date')) return;
                           haptic?.(6);
-                          deleteSpecialDate(occ.id);
+                          onOpenSettings?.();
                         }}
-                        aria-label="Delete special date"
-                        className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                        className="inline-flex h-8 shrink-0 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[11px] font-semibold text-[var(--accent)] cursor-pointer"
                       >
-                        <Trash className="h-3.5 w-3.5" />
+                        Enable
                       </button>
                     )}
                   </div>
+
+                  {/* Dual Mood Balance */}
+                  <div className="app-well flex items-center justify-between gap-2 px-3.5 py-3">
+                    <div className="min-w-0">
+                      <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
+                        {partnerName}&apos;s mood
+                      </div>
+                      <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                        {partnerMood}
+                      </div>
+                    </div>
+                    <div className="h-7 w-px bg-[var(--border-subtle)]" />
+                    <div className="min-w-0 text-right">
+                      <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
+                        Your mood
+                      </div>
+                      <div className="truncate text-[13px] font-semibold text-[var(--accent)]">
+                        {myMood}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Recent Memories Strip */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptic?.(6);
+                      onOpenAlbum?.();
+                    }}
+                    className="app-well flex items-center justify-between gap-3 px-3.5 py-2.5 text-left cursor-pointer hover:border-[var(--border-strong)]"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-[10.5px] font-medium text-[var(--text-muted)]">
+                        <Images className="h-3.5 w-3.5 text-[var(--accent)]" />
+                        <span>Recent memories</span>
+                      </div>
+                      <div className="truncate text-[12.5px] font-semibold text-[var(--text-primary)] mt-0.5">
+                        {recentMemories.length > 0
+                          ? `${portraits.length} saved portrait${portraits.length === 1 ? '' : 's'}`
+                          : 'Open shared album'}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center -space-x-2">
+                      {recentMemories.map((p) => (
+                        <img
+                          key={p.id}
+                          src={p.src}
+                          alt={p.caption || 'Recent memory'}
+                          loading="lazy"
+                          className="h-9 w-9 rounded-xl object-cover ring-2 ring-[var(--surface-well)]"
+                        />
+                      ))}
+                    </div>
+                  </button>
                 </div>
-              ))}
-            </div>
+              </UsCard>
+            );
 
-            <form onSubmit={handleAddOccasion} className="mt-3 grid grid-cols-[1fr_auto_auto] gap-2">
-              <input
-                type="text"
-                value={occTitle}
-                onChange={(e) => setOccTitle(e.target.value)}
-                placeholder="Add milestone…"
-                className="app-input h-10 min-w-0 rounded-xl px-3 text-[12.5px] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
-              />
-              <input
-                type="date"
-                value={occDate}
-                onChange={(e) => setOccDate(e.target.value)}
-                aria-label="Special occasion date"
-                className="app-input h-10 rounded-xl px-2.5 text-[12px] focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={!occTitle.trim() || !occDate}
-                aria-label="Add special occasion"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] disabled:opacity-40"
-              >
-                <Plus className="h-4.5 w-4.5" weight="bold" />
-              </button>
-            </form>
-          </UsCard>
+            if (tileId === 'whisper') return wrapTile(
+              <UsCard tileId="whisper">
+                <div className="mb-3.5 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-black/15">
+                      <LockHeart3D className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <div className="type-label text-[var(--accent)]">Private seal</div>
+                      <h2 className="m-0 text-[15px] font-semibold tracking-tight">Secret whisper</h2>
+                    </div>
+                  </div>
+                  {secretWhisper?.text && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        haptic?.(6);
+                        setWhisperRevealed((v) => {
+                          if (!v) onTrackActivity?.('viewed_whisper', 'unsealed your Secret Whisper 💌');
+                          return !v;
+                        });
+                      }}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-black/15 px-3 text-[11.5px] font-semibold cursor-pointer"
+                    >
+                      {whisperRevealed ? <EyeSlash className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      <span>{whisperRevealed ? 'Hide' : 'Unseal'}</span>
+                    </button>
+                  )}
+                </div>
 
+                {secretWhisper?.text ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptic?.(8);
+                      setWhisperRevealed((v) => {
+                        if (!v) onTrackActivity?.('viewed_whisper', 'unsealed your Secret Whisper 💌');
+                        return !v;
+                      });
+                    }}
+                    className="mb-3 block w-full rounded-2xl border border-[var(--border-subtle)] bg-black/15 p-3.5 text-left cursor-pointer"
+                  >
+                    <p
+                      className={`font-editorial m-0 text-[15.5px] italic leading-relaxed transition-all duration-300 ${
+                        whisperRevealed ? 'blur-none select-text' : 'blur-[5px] select-none'
+                      }`}
+                    >
+                      “{secretWhisper.text}”
+                    </p>
+                    <div className="mt-2.5 flex items-center justify-between text-[11px] opacity-75">
+                      <span>
+                        {whisperRevealed
+                          ? `— ${secretWhisper.from === 'anuj' ? 'Anuj' : 'Anvesha'}`
+                          : `From ${secretWhisper.from === 'anuj' ? 'Anuj' : 'Anvesha'} · Tap to unseal`}
+                      </span>
+                      <span>{formatRelative(secretWhisper.at || secretWhisper.createdAt)}</span>
+                    </div>
+                  </button>
+                ) : (
+                  <p className="m-0 mb-3 text-[12.5px] italic opacity-75">
+                    Seal a quiet thought only you two can open.
+                  </p>
+                )}
+
+                <form
+                  onSubmit={(e) => {
+                    whisperTyping.stopTyping();
+                    handleSaveWhisper(e);
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={whisperDraft}
+                    onChange={(e) => {
+                      setWhisperDraft(e.target.value);
+                      if (e.target.value.trim()) whisperTyping.notifyTyping();
+                      else whisperTyping.stopTyping();
+                    }}
+                    onBlur={whisperTyping.stopTyping}
+                    placeholder="Write a secret whisper…"
+                    className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-black/15 px-3.5 text-[13px] placeholder:opacity-55 focus:outline-none select-text"
+                  />
+                  <Button type="submit" size="sm" disabled={!whisperDraft.trim()} className="h-10 px-4">
+                    Seal
+                  </Button>
+                </form>
+              </UsCard>
+            );
+
+            if (tileId === 'alarm') return wrapTile(
+              <UsCard tileId="alarm">
+                <CardHeader
+                  Icon={Bell3D}
+                  eyebrow="Direct signal"
+                  title="One-click alarm"
+                  right={
+                    <button
+                      type="button"
+                      onClick={handleTestAlarm}
+                      className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 py-1 text-[11px] font-semibold text-[var(--accent)] cursor-pointer"
+                    >
+                      {alarmStatus || 'Test sound'}
+                    </button>
+                  }
+                />
+
+                <div
+                  className="app-well grid grid-cols-3 p-1"
+                  role="group"
+                  aria-label="Alarm mode"
+                >
+                  {ALARM_MODES.map((opt) => {
+                    const active = alarmMode === opt.id;
+                    const ModeIcon = opt.Icon;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleSelectAlarmMode(opt.id)}
+                        className={`inline-flex h-8.5 items-center justify-center gap-1 rounded-xl px-2 text-[11.5px] whitespace-nowrap transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)] shadow-sm'
+                            : 'font-medium text-[var(--text-muted)]'
+                        }`}
+                      >
+                        <ModeIcon className="h-3.5 w-3.5 shrink-0" weight={active ? 'fill' : 'regular'} />
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  {ALARM_QUICK_MSGS.map((msg) => (
+                    <motion.button
+                      key={msg}
+                      whileTap={{ scale: 0.96 }}
+                      type="button"
+                      onClick={() => handleSendAlarm(msg)}
+                      className="app-well flex h-10 items-center justify-center px-2.5 text-[12px] font-medium text-[var(--text-primary)] cursor-pointer hover:border-[var(--border-strong)]"
+                    >
+                      {msg}
+                    </motion.button>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    alarmTyping.stopTyping();
+                    handleSendAlarm();
+                  }}
+                  className="mt-3 flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={alarmDraft}
+                    onChange={(e) => {
+                      setAlarmDraft(e.target.value);
+                      if (e.target.value.trim()) alarmTyping.notifyTyping();
+                      else alarmTyping.stopTyping();
+                    }}
+                    onBlur={alarmTyping.stopTyping}
+                    placeholder={`Alarm message for ${partnerName}…`}
+                    className="app-input h-10 min-w-0 flex-1 px-3.5 text-[13px] focus:outline-none select-text"
+                  />
+                  <Button type="submit" size="sm" className="h-10 px-4">
+                    <Alarm className="h-4 w-4" weight="fill" />
+                    <span>Buzz</span>
+                  </Button>
+                </form>
+              </UsCard>
+            );
+
+            if (tileId === 'mood') return wrapTile(
+              <UsCard tileId="mood">
+                <CardHeader
+                  Icon={HeartSpark3D}
+                  eyebrow="Touch & state"
+                  title="Mood & pings"
+                  right={
+                    <StatusBadge tone="accent">
+                      {partnerName} · {partnerMood}
+                    </StatusBadge>
+                  }
+                />
+
+                <div className="grid grid-cols-4 gap-2">
+                  {PINGS.map((ping) => (
+                    <motion.button
+                      key={ping.id}
+                      whileTap={{ scale: 0.93 }}
+                      type="button"
+                      onClick={() => handleSendPing(ping)}
+                      className="app-well flex flex-col items-center justify-center gap-1 py-2.5 text-[var(--text-primary)] cursor-pointer hover:border-[var(--border-strong)]"
+                    >
+                      <span className="text-[18px] leading-none">{ping.emoji}</span>
+                      <span className="text-[10.5px] font-semibold">{ping.label}</span>
+                    </motion.button>
+                  ))}
+                </div>
+
+                {resolvedTheme === 'romance' && (
+                  <div className="mt-2 grid grid-cols-4 gap-2">
+                    {DARK_ROMANCE_PINGS.map((ping) => (
+                      <motion.button
+                        key={ping.id}
+                        whileTap={{ scale: 0.93 }}
+                        type="button"
+                        onClick={() => handleSendPing(ping)}
+                        className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-[var(--border-strong)] bg-[var(--accent-tint)] py-2.5 text-[var(--text-primary)] cursor-pointer"
+                      >
+                        <span className="text-[18px] leading-none">{ping.emoji}</span>
+                        <span className="text-[10.5px] font-semibold">{ping.label}</span>
+                      </motion.button>
+                    ))}
+                  </div>
+                )}
+
+                {lastPing && (
+                  <div className="mt-3 flex items-center justify-between rounded-xl bg-[var(--accent-tint)] px-3 py-2 text-[11.5px] text-[var(--accent)]">
+                    <span>
+                      <strong>{lastPing.from === 'anuj' ? 'Anuj' : 'Anvesha'}</strong> sent {lastPing.kind}
+                    </span>
+                    <span className="opacity-75">{formatRelative(lastPing.at)}</span>
+                  </div>
+                )}
+
+                <div className="mt-3.5 flex flex-wrap gap-1.5">
+                  {MOODS.map((mood) => {
+                    const active = myMood === mood;
+                    return (
+                      <button
+                        key={mood}
+                        type="button"
+                        onClick={() => {
+                          if (!ensureOnline('update and sync your live mood')) return;
+                          haptic?.(6);
+                          updatePartnerMood(me, mood);
+                        }}
+                        className={`rounded-full px-3 py-1.5 text-[11.5px] transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)]'
+                            : 'border border-[var(--border-subtle)] bg-[var(--surface-well)] font-medium text-[var(--text-muted)]'
+                        }`}
+                      >
+                        {mood}
+                      </button>
+                    );
+                  })}
+                </div>
+              </UsCard>
+            );
+
+            if (tileId === 'question') return wrapTile(
+              <UsCard tileId="question">
+                <CardHeader Icon={ChatBubble3D} eyebrow="Daily reflection" title="Today’s question" />
+
+                <p className="font-editorial m-0 mb-3.5 text-[17px] italic leading-snug text-[var(--text-primary)]">
+                  {dailyPrompt.question}
+                </p>
+
+                <div className="mb-3 grid grid-cols-2 gap-2.5">
+                  <div className="app-well p-3">
+                    <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                      {me === 'anuj' ? 'Anuj' : 'Anvesha'}
+                    </div>
+                    <div className="text-[12.5px] leading-snug text-[var(--text-primary)]">
+                      {myAnswer || 'Waiting…'}
+                    </div>
+                  </div>
+                  <div className="app-well p-3">
+                    <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                      {partnerName}
+                    </div>
+                    <div className="text-[12.5px] leading-snug text-[var(--text-primary)]">
+                      {partnerAnswer || 'Waiting…'}
+                    </div>
+                  </div>
+                </div>
+
+                <form onSubmit={handleSaveDaily} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={dailyDraft}
+                    onChange={(e) => setDailyDraft(e.target.value)}
+                    placeholder="Write your answer…"
+                    className="app-input h-10 min-w-0 flex-1 px-3.5 text-[13px] focus:outline-none select-text"
+                  />
+                  <Button type="submit" size="sm" disabled={!dailyDraft.trim()} className="h-10 px-4">
+                    Save
+                  </Button>
+                </form>
+              </UsCard>
+            );
+
+            if (tileId === 'quickNotes') return wrapTile(
+              <UsCard tileId="quickNotes">
+                <CardHeader Icon={SparkStar3D} eyebrow="Instant touch" title="Quick notes" />
+                <div className="grid grid-cols-2 gap-2">
+                  {QUICK_NOTES.map((item) => (
+                    <motion.button
+                      key={item.label}
+                      whileTap={{ scale: 0.96 }}
+                      type="button"
+                      onClick={() => handleQuickMessage(item.label, item.text)}
+                      className="app-well flex h-11 items-center justify-center px-3 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer hover:border-[var(--border-strong)]"
+                    >
+                      {item.label}
+                    </motion.button>
+                  ))}
+                </div>
+              </UsCard>
+            );
+
+            if (tileId === 'specialDays') return wrapTile(
+              <UsCard tileId="specialDays">
+                <CardHeader Icon={Calendar3D} eyebrow="Upcoming dates" title="Special days" />
+
+                <div className="space-y-2">
+                  {upcomingOccasions.map((occ) => (
+                    <div
+                      key={occ.id}
+                      className={`flex items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2.5 ${
+                        occ.isToday
+                          ? 'border-[var(--accent)] bg-[var(--accent-tint)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--surface-well)]'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-card)] text-[15px] leading-none">
+                          {occ.emoji}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                            {occ.title}
+                          </div>
+                          <div className="text-[11px] text-[var(--text-muted)]">
+                            {String(occ.day).padStart(2, '0')}/{String(occ.month).padStart(2, '0')}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span
+                          className={`font-mono-num rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            occ.isToday
+                              ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                              : 'bg-[var(--surface-card)] text-[var(--accent)]'
+                          }`}
+                        >
+                          {occ.countdown}
+                        </span>
+                        {occ.isCustom && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPendingDelete({
+                                kind: 'occasion',
+                                id: occ.id,
+                                label: occ.title
+                              })
+                            }
+                            aria-label="Delete special date"
+                            className="p-1.5 text-[var(--text-muted)] hover:text-[var(--status-danger)] cursor-pointer"
+                          >
+                            <Trash className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <form onSubmit={handleAddOccasion} className="mt-3 grid grid-cols-[1fr_auto_auto] gap-2">
+                  <input
+                    type="text"
+                    value={occTitle}
+                    onChange={(e) => setOccTitle(e.target.value)}
+                    placeholder="Add milestone…"
+                    className="app-input h-10 min-w-0 px-3 text-[12.5px] focus:outline-none select-text"
+                  />
+                  <input
+                    type="date"
+                    value={occDate}
+                    onChange={(e) => setOccDate(e.target.value)}
+                    aria-label="Special occasion date"
+                    className="app-input h-10 px-2.5 text-[12px] focus:outline-none"
+                  />
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={!occTitle.trim() || !occDate}
+                    aria-label="Add special occasion"
+                    className="h-10 w-10 px-0"
+                  >
+                    <Plus className="h-4.5 w-4.5" weight="bold" />
+                  </Button>
+                </form>
+              </UsCard>
             );
 
             if (tileId === 'bucket') return wrapTile(
-              // Bucket List
-              <UsCard tileId="bucket" resolvedTheme={resolvedTheme}>
-            <CardHeader
-              Icon={BucketStar3D}
-              title="Bucket list"
-              right={
-                <span className="rounded-full bg-[var(--surface-well)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
-                  {bucketList.filter((b) => b.done).length}/{bucketList.length}
-                </span>
-              }
-            />
+              <UsCard tileId="bucket">
+                <CardHeader
+                  Icon={BucketStar3D}
+                  eyebrow="Shared dreams"
+                  title="Bucket list"
+                  right={
+                    <span className="font-mono-num rounded-full bg-[var(--accent-tint)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)]">
+                      {bucketDoneCount}/{bucketList.length} · {bucketProgressPct}%
+                    </span>
+                  }
+                />
 
-            <div className="space-y-2">
-              {bucketLoading ? (
-                <>
-                  <SkeletonBlock className="h-10 w-full rounded-2xl" />
-                  <SkeletonBlock className="h-10 w-4/5 rounded-2xl" />
-                </>
-              ) : (
-                <AnimatePresence initial={false}>
-                {bucketList.map((item) => (
-                  <motion.div
-                    key={item.id}
-                    layout
-                    {...M3_ITEM_MOTION}
-                    className="app-well flex items-center justify-between gap-2.5 px-3.5 py-2.5"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!ensureOnline('update your shared bucket list')) return;
-                        haptic?.(6);
-                        toggleBucketItem(item.id, !item.done);
-                      }}
-                      className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-                    >
-                      <span
-                        className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
-                          item.done
-                            ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
-                            : 'border-[var(--border-strong)] text-transparent'
+                {/* Completion progress bar */}
+                <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-well)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+                    style={{ width: `${bucketProgressPct}%` }}
+                  />
+                </div>
+
+                {/* Category filter chips */}
+                <div className="no-scrollbar mb-3 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  {BUCKET_CATEGORIES.map((cat) => {
+                    const active = bucketFilter === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          haptic?.(4);
+                          setBucketFilter(cat.id);
+                        }}
+                        className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                            : 'bg-[var(--surface-well)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        <Check className="h-3 w-3" weight="bold" />
-                      </span>
-                      <span
-                        className={`text-[13.5px] leading-snug ${
-                          item.done ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {item.title}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!ensureOnline('delete a shared bucket list item')) return;
-                        haptic?.(6);
-                        deleteBucketItem(item.id);
-                      }}
-                      aria-label="Delete bucket item"
-                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                        {cat.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-2">
+                  {bucketLoading ? (
+                    <>
+                      <SkeletonBlock className="h-10 w-full rounded-2xl" />
+                      <SkeletonBlock className="h-10 w-4/5 rounded-2xl" />
+                    </>
+                  ) : filteredBucketList.length === 0 ? (
+                    <EmptyState
+                      icon={<Sparkle className="h-5 w-5" weight="fill" />}
+                      title="Nothing in this list yet"
+                      description="Add a date, cozy night, or trip you want to share together."
+                    />
+                  ) : (
+                    <AnimatePresence initial={false}>
+                      {filteredBucketList.map((item) => {
+                        const isEditing = editingBucketId === item.id;
+                        const catLabel = BUCKET_BADGE_MAP[item.category || 'dream'] || 'Date';
+
+                        return (
+                          <motion.div
+                            key={item.id}
+                            layout
+                            {...M3_ITEM_MOTION}
+                            className="app-well px-3.5 py-2.5"
+                          >
+                            {isEditing ? (
+                              <form onSubmit={handleSaveBucketEdit} className="space-y-2">
+                                <input
+                                  type="text"
+                                  value={editingBucketTitle}
+                                  onChange={(e) => setEditingBucketTitle(e.target.value)}
+                                  className="app-input h-9 w-full px-3 text-[13px] focus:outline-none select-text"
+                                  autoFocus
+                                />
+                                <div className="flex items-center justify-between gap-2">
+                                  <select
+                                    value={editingBucketCat}
+                                    onChange={(e) => setEditingBucketCat(e.target.value)}
+                                    aria-label="Bucket category"
+                                    className="app-input h-8 px-2.5 text-[11.5px]"
+                                  >
+                                    {BUCKET_CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
+                                      <option key={c.id} value={c.id}>
+                                        {c.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <div className="flex items-center gap-1.5">
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => setEditingBucketId(null)}
+                                    >
+                                      Cancel
+                                    </Button>
+                                    <Button type="submit" size="sm">
+                                      Save
+                                    </Button>
+                                  </div>
+                                </div>
+                              </form>
+                            ) : (
+                              <div className="flex items-center justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (!ensureOnline('update your shared bucket list')) return;
+                                    haptic?.(6);
+                                    toggleBucketItem(item.id, !item.done);
+                                  }}
+                                  className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
+                                >
+                                  <span
+                                    className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                                      item.done
+                                        ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                                        : 'border-[var(--border-strong)] text-transparent'
+                                    }`}
+                                  >
+                                    <Check className="h-3 w-3" weight="bold" />
+                                  </span>
+                                  <div className="min-w-0">
+                                    <span
+                                      className={`block truncate text-[13.5px] leading-snug ${
+                                        item.done
+                                          ? 'text-[var(--text-muted)] line-through'
+                                          : 'text-[var(--text-primary)]'
+                                      }`}
+                                    >
+                                      {item.title}
+                                    </span>
+                                    <span className="text-[10px] font-medium text-[var(--text-muted)]">
+                                      {catLabel} · added by {item.addedBy === 'anuj' ? 'Anuj' : 'Anvesha'}
+                                    </span>
+                                  </div>
+                                </button>
+
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingBucketId(item.id);
+                                      setEditingBucketTitle(item.title);
+                                      setEditingBucketCat(item.category || 'dream');
+                                    }}
+                                    aria-label="Edit bucket item"
+                                    className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                                  >
+                                    <PencilSimple className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPendingDelete({
+                                        kind: 'bucket',
+                                        id: item.id,
+                                        label: item.title
+                                      })
+                                    }
+                                    aria-label="Delete bucket item"
+                                    className="p-1.5 text-[var(--text-muted)] hover:text-[var(--status-danger)] cursor-pointer"
+                                  >
+                                    <Trash className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </motion.div>
+                        );
+                      })}
+                    </AnimatePresence>
+                  )}
+                </div>
+
+                <form onSubmit={handleAddBucket} className="mt-3 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={newDateText}
+                      onChange={(e) => setNewDateText(e.target.value)}
+                      placeholder="Add a shared plan…"
+                      className="app-input h-10 min-w-0 flex-1 px-3.5 text-[13px] focus:outline-none select-text"
+                    />
+                    <select
+                      value={newBucketCategory}
+                      onChange={(e) => setNewBucketCategory(e.target.value)}
+                      aria-label="Category for new bucket item"
+                      className="app-input h-10 px-2.5 text-[11.5px]"
                     >
-                      <Trash className="h-3.5 w-3.5" />
-                    </button>
-                  </motion.div>
-                ))}
-                </AnimatePresence>
-              )}
-            </div>
-
-            <form onSubmit={handleAddBucket} className="mt-3 flex items-center gap-2">
-              <input
-                type="text"
-                value={newDateText}
-                onChange={(e) => setNewDateText(e.target.value)}
-                placeholder="Add a date idea…"
-                className="app-input h-10 min-w-0 flex-1 rounded-xl px-3.5 text-[13px] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
-              />
-              <button
-                type="submit"
-                disabled={!newDateText.trim()}
-                aria-label="Add date idea"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] disabled:opacity-40"
-              >
-                <Plus className="h-4.5 w-4.5" weight="bold" />
-              </button>
-            </form>
-          </UsCard>
-
+                      {BUCKET_CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={!newDateText.trim()}
+                      aria-label="Add date idea"
+                      className="h-10 w-10 px-0 shrink-0"
+                    >
+                      <Plus className="h-4.5 w-4.5" weight="bold" />
+                    </Button>
+                  </div>
+                </form>
+              </UsCard>
             );
 
             if (tileId === 'loveNotes') return wrapTile(
-              // Love Notes
-              <UsCard tileId="loveNotes" resolvedTheme={resolvedTheme}>
-            <CardHeader Icon={EnvelopeLove3D} title="Love notes" />
+              <UsCard tileId="loveNotes">
+                <CardHeader
+                  Icon={EnvelopeLove3D}
+                  eyebrow="Private letters"
+                  title="Love notes"
+                  right={
+                    <span className="font-mono-num rounded-full bg-[var(--surface-well)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
+                      {loveNotes.length}
+                    </span>
+                  }
+                />
 
-            <form
-              onSubmit={(e) => {
-                noteTyping.stopTyping();
-                handleAddNote(e);
-              }}
-              className="mb-3.5 flex flex-col gap-2"
-            >
-              <textarea
-                rows={2}
-                value={newNoteText}
-                onChange={(e) => {
-                  setNewNoteText(e.target.value);
-                  if (e.target.value.trim()) noteTyping.notifyTyping();
-                  else noteTyping.stopTyping();
-                }}
-                onBlur={noteTyping.stopTyping}
-                placeholder={`Leave a note from ${me === 'anuj' ? 'Anuj' : 'Anvesha'}…`}
-                className="app-input w-full resize-none rounded-2xl p-3 text-[13px] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
-              />
-              <button
-                type="submit"
-                disabled={!newNoteText.trim()}
-                className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] text-[13px] font-semibold text-[var(--accent-ink)] disabled:opacity-40"
-              >
-                <Heart className="h-4 w-4" weight="fill" />
-                <span>Pin note</span>
-              </button>
-            </form>
+                <form
+                  onSubmit={(e) => {
+                    noteTyping.stopTyping();
+                    handleAddNote(e);
+                  }}
+                  className="mb-4 flex flex-col gap-2"
+                >
+                  <input
+                    type="text"
+                    value={newNoteTitle}
+                    onChange={(e) => setNewNoteTitle(e.target.value)}
+                    placeholder="Optional letter heading…"
+                    className="app-input h-9 w-full px-3 text-[12.5px] focus:outline-none select-text"
+                  />
+                  <textarea
+                    rows={2}
+                    value={newNoteText}
+                    onChange={(e) => {
+                      setNewNoteText(e.target.value);
+                      if (e.target.value.trim()) noteTyping.notifyTyping();
+                      else noteTyping.stopTyping();
+                    }}
+                    onBlur={noteTyping.stopTyping}
+                    placeholder={`Write a quiet note from ${me === 'anuj' ? 'Anuj' : 'Anvesha'}…`}
+                    className="app-input w-full resize-none p-3 text-[13px] focus:outline-none select-text"
+                  />
+                  <Button type="submit" size="md" disabled={!newNoteText.trim()} className="w-full">
+                    <Heart className="h-4 w-4" weight="fill" />
+                    <span>Save love note</span>
+                  </Button>
+                </form>
 
-            <div className="space-y-2.5">
-              {notesLoading ? (
-                <>
-                  <SkeletonBlock className="h-16 w-full rounded-2xl" />
-                  <SkeletonBlock className="h-14 w-5/6 rounded-2xl" />
-                </>
-              ) : (
-                <AnimatePresence initial={false}>
-                {loveNotes.map((note) => (
-                  <motion.div
-                    key={note.id}
-                    layout
-                    {...M3_ITEM_MOTION}
-                    className="app-well p-3.5"
-                  >
-                    <p className="font-editorial m-0 text-[14px] italic leading-relaxed text-[var(--text-primary)] select-text">
-                      “{note.body}”
-                    </p>
-                    <div className="mt-2 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-                      <span>— {note.author === 'anuj' ? 'Anuj' : 'Anvesha'}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!ensureOnline('delete a shared love note')) return;
-                          haptic?.(6);
-                          deleteLoveNote(note.id);
-                        }}
-                        aria-label="Delete note"
-                        className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                      >
-                        <Trash className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </motion.div>
-                ))}
-                </AnimatePresence>
-              )}
-            </div>
-          </UsCard>
+                <div className="space-y-2.5">
+                  {notesLoading ? (
+                    <>
+                      <SkeletonBlock className="h-16 w-full rounded-2xl" />
+                      <SkeletonBlock className="h-14 w-5/6 rounded-2xl" />
+                    </>
+                  ) : loveNotes.length === 0 ? (
+                    <EmptyState
+                      icon={<Heart className="h-5 w-5" weight="fill" />}
+                      title="No saved letters yet"
+                      description="Leave the first note to start your shared letterbook."
+                    />
+                  ) : (
+                    <AnimatePresence initial={false}>
+                      {loveNotes.map((note) => {
+                        const isEditing = editingNoteId === note.id;
+                        return (
+                          <motion.div
+                            key={note.id}
+                            layout
+                            {...M3_ITEM_MOTION}
+                            className="app-well p-3.5"
+                          >
+                            {isEditing ? (
+                              <form onSubmit={handleSaveNoteEdit} className="space-y-2">
+                                <textarea
+                                  rows={3}
+                                  value={editingNoteText}
+                                  onChange={(e) => setEditingNoteText(e.target.value)}
+                                  className="app-input w-full resize-none p-2.5 text-[13px] focus:outline-none select-text"
+                                  autoFocus
+                                />
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setEditingNoteId(null)}
+                                  >
+                                    Cancel
+                                  </Button>
+                                  <Button type="submit" size="sm">
+                                    Save
+                                  </Button>
+                                </div>
+                              </form>
+                            ) : (
+                              <>
+                                {note.title && (
+                                  <div className="mb-1 text-[12px] font-semibold text-[var(--accent)]">
+                                    {note.title}
+                                  </div>
+                                )}
+                                <p className="font-editorial m-0 text-[14.5px] italic leading-relaxed text-[var(--text-primary)] select-text">
+                                  “{note.body}”
+                                </p>
+                                <div className="mt-2.5 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                                  <span>
+                                    — {note.author === 'anuj' ? 'Anuj' : 'Anvesha'}
+                                    {note.createdAt ? ` · ${formatRelative(note.createdAt)}` : ''}
+                                  </span>
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingNoteId(note.id);
+                                        setEditingNoteText(note.body || '');
+                                      }}
+                                      aria-label="Edit love note"
+                                      className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                                    >
+                                      <PencilSimple className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPendingDelete({
+                                          kind: 'note',
+                                          id: note.id,
+                                          label: 'this love note'
+                                        })
+                                      }
+                                      aria-label="Delete note"
+                                      className="p-1.5 text-[var(--text-muted)] hover:text-[var(--status-danger)] cursor-pointer"
+                                    >
+                                      <Trash className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                              </>
+                            )}
+                          </motion.div>
+                        );
+                      })}
+                    </AnimatePresence>
+                  )}
+                </div>
+              </UsCard>
             );
             return null;
           });
@@ -1300,6 +1597,22 @@ export default function CoupleSpaceView({
           );
         })()}
       </div>
+
+      {/* Confirmation dialog for deleting bucket items, love notes, or special days */}
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Remove item?"
+        description={
+          pendingDelete
+            ? `This will remove "${pendingDelete.label}" for both partners.`
+            : ''
+        }
+        confirmLabel="Remove"
+        cancelLabel="Keep"
+        busy={deleteBusy}
+        onConfirm={confirmDeleteAction}
+        onCancel={() => setPendingDelete(null)}
+      />
     </section>
   );
 }

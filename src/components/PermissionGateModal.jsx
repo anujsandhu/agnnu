@@ -87,7 +87,10 @@ export default function PermissionGateModal({ status, onRefreshStatus, haptic })
         className="w-full max-w-md rounded-3xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-5 shadow-2xl"
       >
         <div className="mb-4 flex items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent)]/16 text-[var(--accent)]">
+          <div
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-[var(--accent)]"
+            style={{ background: 'var(--accent-tint)' }}
+          >
             <ShieldCheck className="h-6 w-6" weight="duotone" />
           </div>
           <div>
@@ -109,13 +112,19 @@ export default function PermissionGateModal({ status, onRefreshStatus, haptic })
             return (
               <div
                 key={item.id}
-                className={`flex items-center justify-between gap-3 rounded-2xl border p-3 ${
-                  granted
-                    ? 'border-emerald-500/30 bg-emerald-500/8'
+                className="flex items-center justify-between gap-3 rounded-2xl p-3"
+                style={{
+                  border: granted
+                    ? '1px solid rgba(90, 192, 142, 0.35)'
                     : denied
-                      ? 'border-red-400/35 bg-red-500/8'
-                      : 'border-[var(--border-subtle)] bg-[var(--input-bg)]'
-                }`}
+                      ? '1px solid rgba(224, 112, 124, 0.35)'
+                      : '1px solid var(--border-subtle)',
+                  background: granted
+                    ? 'rgba(90, 192, 142, 0.08)'
+                    : denied
+                      ? 'rgba(224, 112, 124, 0.08)'
+                      : 'var(--surface-well)'
+                }}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span

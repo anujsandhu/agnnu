@@ -32,21 +32,21 @@
     "artifacts": [
       {
         "name": "agnnu-v2.1.0-debug.apk",
-        "bytes": 6086989,
+        "bytes": 6090254,
         "mb": 5.81,
-        "mtimeIso": "2026-12-02T07:11:07.047Z"
+        "mtimeIso": "2026-12-02T07:36:08.834Z"
       },
       {
         "name": "agnnu-v2.1.0-play.aab",
-        "bytes": 2772086,
-        "mb": 2.64,
-        "mtimeIso": "2026-12-02T07:11:07.026Z"
+        "bytes": 2780302,
+        "mb": 2.65,
+        "mtimeIso": "2026-12-02T07:36:08.821Z"
       },
       {
         "name": "agnnu-v2.1.0-release.apk",
-        "bytes": 2340018,
-        "mb": 2.23,
-        "mtimeIso": "2026-12-02T07:11:07.019Z"
+        "bytes": 2348180,
+        "mb": 2.24,
+        "mtimeIso": "2026-12-02T07:36:08.818Z"
       },
       {
         "name": "testers.csv",
@@ -58,7 +58,7 @@
         "name": "version.json",
         "bytes": 351,
         "mb": 0,
-        "mtimeIso": "2026-12-02T07:11:07.050Z"
+        "mtimeIso": "2026-12-02T07:36:08.835Z"
       }
     ]
   },

@@ -276,7 +276,7 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-black px-6 text-white md:justify-center md:gap-8"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-[#121113] px-6 text-[#F6F1EE] md:justify-center md:gap-8"
       style={{
         paddingTop: 'calc(env(safe-area-inset-top, 16px) + 42px)',
         paddingBottom: 'calc(env(safe-area-inset-bottom, 16px) + 28px)'
@@ -284,7 +284,7 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
     >
       {/* Header */}
       <div className="flex flex-col items-center text-center">
-        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-white/8 text-[#eab6aa]">
+        <div className="mb-4 flex h-13 w-13 items-center justify-center rounded-2xl border border-[#D98A99]/25 bg-[#1A181B] text-[#D98A99] shadow-md">
           {stage === 'bio-offer' ? (
             <Fingerprint className="h-6 w-6" weight="duotone" />
           ) : stage === 'setup' || stage === 'confirm' ? (
@@ -294,10 +294,10 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
           )}
         </div>
 
-        <h1 className="font-editorial text-[22px] font-medium italic tracking-tight text-white">
+        <h1 className="font-editorial text-[24px] font-medium italic tracking-tight text-[#F6F1EE]">
           {titleText}
         </h1>
-        <p className="mt-1.5 max-w-[260px] text-[12.5px] leading-relaxed text-white/55">
+        <p className="mt-1.5 max-w-[260px] text-[12.5px] leading-relaxed text-[#A69CA0]">
           {subtitleText}
         </p>
 
@@ -320,8 +320,8 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
                   transition={{ type: 'spring', stiffness: 600, damping: 24 }}
                   className={`h-3.5 w-3.5 rounded-full border transition-colors duration-150 ${
                     filled
-                      ? 'border-[#eab6aa] bg-[#eab6aa] shadow-[0_0_14px_rgba(234,182,170,0.65)]'
-                      : 'border-white/30 bg-transparent'
+                      ? 'border-[#D98A99] bg-[#D98A99] shadow-[0_0_12px_rgba(217,138,153,0.55)]'
+                      : 'border-white/25 bg-transparent'
                   }`}
                 />
               );
@@ -329,7 +329,7 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
           </motion.div>
         )}
 
-        <div className="mt-4 min-h-[18px] text-[12px] font-medium text-[#f4978e]">
+        <div className="mt-4 min-h-[18px] text-[12px] font-medium text-[#E0707C]">
           {cooldownSec > 0 ? `Too many wrong PIN attempts · wait ${cooldownSec}s` : errorMsg}
         </div>
       </div>
@@ -341,7 +341,7 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
             type="button"
             disabled={busy}
             onClick={handleEnableBio}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white text-[14px] font-semibold text-[#0b0b0e] active:scale-[0.98]"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#D98A99] text-[14px] font-semibold text-[#180D11] active:scale-[0.98] cursor-pointer"
           >
             <Fingerprint className="h-5 w-5" />
             <span>Use Fingerprint</span>
@@ -349,7 +349,7 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
           <button
             type="button"
             onClick={() => onUnlock?.()}
-            className="h-11 w-full rounded-2xl border border-white/15 bg-white/5 text-[13px] font-medium text-white/80 active:scale-[0.98]"
+            className="h-11 w-full rounded-2xl border border-white/15 bg-[#1A181B] text-[13px] font-medium text-[#A69CA0] active:scale-[0.98] cursor-pointer"
           >
             Skip for Now
           </button>
@@ -368,7 +368,7 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
                         type="button"
                         onClick={tryBiometricUnlock}
                         aria-label="Unlock with fingerprint"
-                        className="flex h-[68px] w-[68px] items-center justify-center rounded-full border border-white/15 bg-white/8 text-[#eab6aa]"
+                        className="flex h-[68px] w-[68px] items-center justify-center rounded-full border border-[#D98A99]/30 bg-[#1A181B] text-[#D98A99] cursor-pointer"
                       >
                         <Fingerprint className="h-6 w-6" />
                       </motion.button>
@@ -385,7 +385,7 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
                       type="button"
                       onClick={handleBackspace}
                       aria-label="Delete digit"
-                      className="flex h-[68px] w-[68px] items-center justify-center rounded-full text-white/70 active:bg-white/10"
+                      className="flex h-[68px] w-[68px] items-center justify-center rounded-full text-[#A69CA0] active:bg-white/10 cursor-pointer"
                     >
                       <Backspace className="h-5 w-5" />
                     </motion.button>
@@ -396,10 +396,10 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
               return (
                 <div key={key} className="flex items-center justify-center">
                   <motion.button
-                    whileTap={{ scale: 0.92, backgroundColor: 'rgba(255,255,255,0.22)' }}
+                    whileTap={{ scale: 0.92, backgroundColor: 'rgba(217,138,153,0.18)' }}
                     type="button"
                     onClick={() => pressDigit(key)}
-                    className="flex h-[68px] w-[68px] items-center justify-center rounded-full border border-white/12 bg-white/[0.07] text-[24px] font-medium text-white"
+                    className="flex h-[68px] w-[68px] items-center justify-center rounded-full border border-white/10 bg-[#1A181B] text-[24px] font-medium text-[#F6F1EE] cursor-pointer"
                   >
                     {key}
                   </motion.button>

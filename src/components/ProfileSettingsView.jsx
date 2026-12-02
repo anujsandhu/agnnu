@@ -317,8 +317,14 @@ export default function ProfileSettingsView({
             {/* Clean Uncluttered Settings Body */}
             <div className="flex-1 space-y-4 overflow-y-auto px-4.5 py-4 pb-[calc(env(safe-area-inset-bottom,12px)+22px)]">
               {!isOnline && (
-                <div className="flex items-center gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-3.5 py-2.5 text-[11.5px] text-[var(--text-primary)]">
-                  <WifiSlash className="h-4 w-4 shrink-0 text-amber-400" weight="bold" />
+                <div
+                  className="flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-[11.5px] text-[var(--text-primary)]"
+                  style={{
+                    border: '1px solid rgba(224, 168, 101, 0.32)',
+                    background: 'rgba(224, 168, 101, 0.1)'
+                  }}
+                >
+                  <WifiSlash className="h-4 w-4 shrink-0 text-[var(--status-warning)]" weight="bold" />
                   <span>Offline mode · Local settings &amp; PIN active.</span>
                 </div>
               )}

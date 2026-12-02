@@ -219,7 +219,7 @@ export default function DailyCheckinView({
             <h1 className="font-editorial m-0 text-[22px] font-medium italic tracking-tight text-[var(--text-primary)]">
               Daily
             </h1>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/25 bg-[var(--accent)]/15 px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--accent)]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/25 bg-[var(--accent-tint)] px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--accent)]">
               <Flame3D className="h-4 w-4" />
               <span>{streakCount}d streak</span>
             </span>
@@ -232,7 +232,7 @@ export default function DailyCheckinView({
               (onOpenSettings || onSwitchMe)?.();
             }}
             aria-label="Open profile and settings"
-            className="inline-flex h-9 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] py-1 pr-3 pl-1.5 text-[12px] font-semibold text-[var(--text-primary)] shadow-sm active:scale-95"
+            className="inline-flex h-10 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] py-1 pr-3 pl-1.5 text-[12px] font-semibold text-[var(--text-primary)] shadow-sm active:scale-95 cursor-pointer"
           >
             <AvatarChip
               src={myProfile.avatarUrl}
@@ -278,7 +278,10 @@ export default function DailyCheckinView({
                 </p>
               </div>
               {mySlotDone ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-1 text-[11.5px] font-semibold text-emerald-500">
+                <span
+                  className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11.5px] font-semibold"
+                  style={{ background: 'rgba(90, 192, 142, 0.14)', color: 'var(--status-success)' }}
+                >
                   <CheckCircle className="h-3.5 w-3.5" weight="fill" />
                   <span>Done</span>
                 </span>

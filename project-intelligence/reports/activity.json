@@ -1,48 +1,48 @@
 [
   {
-    "timestamp": "2026-12-02T07:22:35.463Z",
+    "timestamp": "2026-12-02T07:36:27.295Z",
     "stage": "audit",
     "status": "started",
     "detail": "Triggered intelligence run (audit)"
   },
   {
-    "timestamp": "2026-12-02T07:22:35.529Z",
+    "timestamp": "2026-12-02T07:36:27.386Z",
     "stage": "repository",
     "status": "completed",
-    "detail": "Scanned 43 modules (14528 LOC)"
+    "detail": "Scanned 48 modules (15537 LOC)"
   },
   {
-    "timestamp": "2026-12-02T07:22:37.261Z",
+    "timestamp": "2026-12-02T07:36:30.740Z",
     "stage": "build",
     "status": "success",
-    "detail": "Duration 1728ms, 1392.72 kB"
+    "detail": "Duration 2045ms, 1415.6 kB"
   },
   {
-    "timestamp": "2026-12-02T07:22:37.261Z",
+    "timestamp": "2026-12-02T07:36:30.740Z",
     "stage": "tests",
     "status": "failed_checks",
     "detail": "6/6 passed"
   },
   {
-    "timestamp": "2026-12-02T07:22:37.261Z",
+    "timestamp": "2026-12-02T07:36:30.740Z",
     "stage": "security",
     "status": "completed",
     "detail": "npm audit status: checked"
   },
   {
-    "timestamp": "2026-12-02T07:22:37.262Z",
+    "timestamp": "2026-12-02T07:36:30.742Z",
     "stage": "readiness",
     "status": "completed",
     "detail": "Score 16.5% (90% verified)"
   },
   {
-    "timestamp": "2026-12-02T07:22:37.264Z",
+    "timestamp": "2026-12-02T07:36:30.744Z",
     "stage": "history",
     "status": "saved",
-    "detail": "Immutable snapshot stored at history/2026-12-02T072237Z"
+    "detail": "Immutable snapshot stored at history/2026-12-02T073630Z"
   },
   {
-    "timestamp": "2026-12-02T07:22:37.269Z",
+    "timestamp": "2026-12-02T07:36:30.752Z",
     "stage": "reports",
     "status": "completed",
     "detail": "Generated reports/*.json & docs/project-audit/*.md"

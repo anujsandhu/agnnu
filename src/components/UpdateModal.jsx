@@ -103,7 +103,14 @@ export default function UpdateModal({
               {notes}
             </div>
 
-            <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-[11.5px] font-medium text-emerald-500">
+            <div
+              className="mb-4 flex items-center gap-2 rounded-xl px-3 py-2 text-[11.5px] font-medium"
+              style={{
+                border: '1px solid rgba(90, 192, 142, 0.25)',
+                background: 'rgba(90, 192, 142, 0.1)',
+                color: 'var(--status-success)'
+              }}
+            >
               <CheckCircle className="h-4 w-4 shrink-0" weight="fill" />
               <span>Your old version stays compatible and keeps syncing smoothly.</span>
             </div>

@@ -5,6 +5,7 @@ import {
   CircleNotch,
   DownloadSimple,
   Images,
+  MagnifyingGlassPlus,
   Pause,
   Play,
   Plus,
@@ -367,6 +368,7 @@ export default function App() {
   const [portraitsLoading, setPortraitsLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [portraitCamOpen, setPortraitCamOpen] = useState(false);
+  const [portraitZoom, setPortraitZoom] = useState(1);
   const pendingCamCaptionRef = useRef('');
   const loadedImgsRef = useRef(new Map());
   const builtInPortraitsRef = useRef([]);
@@ -1611,9 +1613,16 @@ export default function App() {
       onTouchStart={handleViewportTouchStart}
       onTouchEnd={handleViewportTouchEnd}
       className="fixed inset-0 overflow-hidden opacity-100"
-      style={{ backgroundColor: resolvedTheme === 'light' ? '#fff7f9' : '#080306' }}
+      style={{
+        backgroundColor:
+          resolvedTheme === 'light'
+            ? '#FAF6F2'
+            : resolvedTheme === 'romance'
+              ? '#140B0F'
+              : '#121113'
+      }}
     >
-      {/* Per-Device Whole-App High-Quality Photo & Theme Wallpaper Layer */}
+      {/* Subtle Ambient Theme Surface Layer (Non-Personal) */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 transition-all duration-700"
@@ -1636,12 +1645,12 @@ export default function App() {
         }`}
         style={{
           background: activeTab === 'portrait' && homeMode === 'living'
-            ? 'rgba(6, 2, 5, 0.42)'
+            ? 'rgba(10, 8, 10, 0.44)'
             : resolvedTheme === 'light'
-              ? 'rgba(255, 245, 248, 0.62)'
+              ? 'rgba(250, 246, 242, 0.78)'
               : resolvedTheme === 'romance'
-                ? 'rgba(20, 4, 11, 0.56)'
-                : 'rgba(7, 7, 11, 0.58)'
+                ? 'rgba(20, 11, 15, 0.68)'
+                : 'rgba(18, 17, 19, 0.72)'
         }}
       />
       {/* Live Partner Typing Push Pill (when partner is actively typing) */}
@@ -1719,20 +1728,31 @@ export default function App() {
       {/* Tab 1B: Living Portrait */}
       {activeTab === 'portrait' && homeMode === 'living' && (
         <>
-          <Suspense fallback={null}>
-            <PortraitCanvas
-              ref={canvasApiRef}
-              portraits={portraits}
-              currentIndex={currentIndex}
-              motion={motionMode}
-              renderMode={renderMode}
-              autoMorph={autoMorph && !lockState.locked && !portraitCamOpen}
-              onAutoAdvance={handleAutoAdvance}
-            />
-          </Suspense>
+          <div
+            className="fixed inset-0 z-0 transition-transform duration-300 ease-out"
+            style={{ transform: `scale(${portraitZoom})`, transformOrigin: 'center center' }}
+          >
+            <Suspense
+              fallback={
+                <div className="flex h-full w-full items-center justify-center bg-[#0D0A0C]">
+                  <CircleNotch className="h-7 w-7 animate-spin text-[var(--accent)]" />
+                </div>
+              }
+            >
+              <PortraitCanvas
+                ref={canvasApiRef}
+                portraits={portraits}
+                currentIndex={currentIndex}
+                motion={motionMode}
+                renderMode={renderMode}
+                autoMorph={autoMorph && !lockState.locked && !portraitCamOpen}
+                onAutoAdvance={handleAutoAdvance}
+              />
+            </Suspense>
+          </div>
 
           <header
-            className="pointer-events-none fixed inset-x-0 top-0 z-10 flex justify-center bg-gradient-to-b from-black/85 via-black/45 to-transparent px-3.5 pb-4"
+            className="pointer-events-none fixed inset-x-0 top-0 z-10 flex justify-center bg-gradient-to-b from-black/85 via-black/45 to-transparent px-3.5 pb-5"
             style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 8px)' }}
           >
             <div className="flex w-full max-w-[460px] md:max-w-[600px] flex-col items-center gap-2">
@@ -1747,11 +1767,17 @@ export default function App() {
                     }}
                     title="Back to Album"
                     aria-label="Open shared album"
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/20 bg-black/40 px-3 text-[11.5px] font-medium text-white/95 backdrop-blur-md"
+                    className="inline-flex h-8.5 items-center gap-1.5 rounded-full border border-white/15 bg-[#161316]/80 px-3 text-[11.5px] font-medium text-[#F6F1EE] backdrop-blur-xl cursor-pointer"
                   >
-                    <Images className="h-3.5 w-3.5 text-[#eab6aa]" weight="duotone" />
+                    <Images className="h-3.5 w-3.5 text-[#D98A99]" weight="duotone" />
                     <span>Album</span>
                   </motion.button>
+                  {!isOnline && (
+                    <span className="inline-flex h-8.5 items-center gap-1 rounded-full border border-amber-300/25 bg-[#161316]/80 px-2.5 text-[10.5px] font-medium text-amber-200 backdrop-blur-xl">
+                      <WifiSlash className="h-3 w-3" />
+                      <span>Offline</span>
+                    </span>
+                  )}
                 </div>
 
                 <div
@@ -1770,10 +1796,10 @@ export default function App() {
                     }}
                     aria-expanded={popoverOpen}
                     aria-haspopup="dialog"
-                    className={`font-mono-num rounded-full border px-2.5 py-1 text-[10.5px] font-medium tracking-wide transition-colors backdrop-blur-md ${
+                    className={`font-mono-num rounded-full border px-3 py-1 text-[10.5px] font-medium tracking-wide transition-colors backdrop-blur-xl cursor-pointer ${
                       milestone || popoverOpen
-                        ? 'border-white bg-white font-semibold text-[#0b0b0e]'
-                        : 'border-white/15 bg-black/40 text-white/90'
+                        ? 'border-[#D98A99]/60 bg-[#D98A99] font-semibold text-[#180D11]'
+                        : 'border-white/15 bg-[#161316]/80 text-[#F6F1EE]'
                     }`}
                   >
                     {istStatus.dayLabel}
@@ -1788,24 +1814,23 @@ export default function App() {
                         transition={{ type: 'spring', stiffness: 420, damping: 28 }}
                         role="dialog"
                         aria-label="Propose Day Details"
-                        className="absolute top-[calc(100%+9px)] left-1/2 z-30 w-[238px] -translate-x-1/2 rounded-[14px] bg-white px-4 py-3 text-center text-[#0b0b0e] shadow-[0_14px_36px_rgba(0,0,0,0.65)]"
+                        className="absolute top-[calc(100%+9px)] left-1/2 z-30 w-[244px] -translate-x-1/2 rounded-2xl border border-white/15 bg-[#1A181B]/95 px-4 py-3.5 text-center text-[#F6F1EE] shadow-[0_18px_42px_rgba(0,0,0,0.72)] backdrop-blur-xl"
                       >
-                        <div className="absolute -top-1 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 rounded-[1px] bg-white" />
-                        <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#0b0b0e]/50">
+                        <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#D98A99]">
                           Propose Day
                         </div>
-                        <div className="mb-1.5 text-[15px] font-bold tracking-tight text-[#0b0b0e]">
+                        <div className="font-editorial mb-2 text-[17px] italic font-medium tracking-tight text-[#F6F1EE]">
                           18 November 2026
                         </div>
-                        <div className="font-mono-num mb-1.5 rounded-[7px] bg-[#f9efed] px-2 py-1 text-[11px] font-medium text-[#8f473a]">
+                        <div className="font-mono-num mb-1.5 rounded-xl bg-white/8 px-2.5 py-1.5 text-[11px] font-medium text-[#D98A99]">
                           {istStatus.liveText}
                         </div>
                         {liveDistanceText && (
-                          <div className="mb-1 text-[11px] font-semibold text-[#8f473a]">
+                          <div className="mb-1 text-[11px] font-semibold text-[#F6F1EE]/90">
                             {liveDistanceText}
                           </div>
                         )}
-                        <div className="text-[11px] italic text-[#0b0b0e]/60">
+                        <div className="text-[11px] italic text-[#A69CA0]">
                           {milestone ? milestone.line : 'Counting every moment since then'}
                         </div>
                       </motion.div>
@@ -1818,15 +1843,34 @@ export default function App() {
                     whileTap={{ scale: 0.9 }}
                     type="button"
                     onClick={() => {
+                      haptic(6);
+                      setPortraitZoom((z) => (z === 1 ? 1.18 : z === 1.18 ? 1.38 : 1));
+                    }}
+                    title="Cycle portrait zoom"
+                    aria-label="Cycle portrait zoom"
+                    className={`inline-flex h-8.5 items-center justify-center gap-1 rounded-full border px-2 text-[10.5px] font-mono-num font-semibold transition-colors backdrop-blur-xl cursor-pointer ${
+                      portraitZoom > 1
+                        ? 'border-[#D98A99]/60 bg-[#D98A99] text-[#180D11]'
+                        : 'border-white/15 bg-[#161316]/80 text-[#F6F1EE]'
+                    }`}
+                  >
+                    <MagnifyingGlassPlus className="h-3.5 w-3.5" />
+                    <span>{portraitZoom === 1 ? '1x' : `${portraitZoom.toFixed(1)}x`}</span>
+                  </motion.button>
+
+                  <motion.button
+                    whileTap={{ scale: 0.9 }}
+                    type="button"
+                    onClick={() => {
                       haptic(8);
                       setAutoMorph((v) => !v);
                     }}
                     title={autoMorph ? 'Pause cycle' : 'Play cycle'}
                     aria-label="Toggle auto-cycle"
-                    className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors backdrop-blur-md ${
+                    className={`inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border transition-colors backdrop-blur-xl cursor-pointer ${
                       autoMorph
-                        ? 'border-white bg-white text-[#0b0b0e]'
-                        : 'border-white/15 bg-black/40 text-white/90'
+                        ? 'border-[#D98A99]/60 bg-[#D98A99] text-[#180D11]'
+                        : 'border-white/15 bg-[#161316]/80 text-[#F6F1EE]'
                     }`}
                   >
                     {autoMorph ? <Pause className="h-3.5 w-3.5" weight="fill" /> : <Play className="h-3.5 w-3.5 pl-0.5" weight="fill" />}
@@ -1839,7 +1883,7 @@ export default function App() {
                       onClick={handleRemoveCustom}
                       title="Remove photo"
                       aria-label="Remove saved photo"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white/90 backdrop-blur-md"
+                      className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border border-white/15 bg-[#161316]/80 text-[#F6F1EE] backdrop-blur-xl cursor-pointer"
                     >
                       <Trash className="h-3.5 w-3.5" />
                     </motion.button>
@@ -1851,7 +1895,7 @@ export default function App() {
                     onClick={handleSave}
                     title="Save snapshot"
                     aria-label="Save snapshot"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white/90 backdrop-blur-md"
+                    className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border border-white/15 bg-[#161316]/80 text-[#F6F1EE] backdrop-blur-xl cursor-pointer"
                   >
                     <DownloadSimple className="h-3.5 w-3.5" />
                   </motion.button>
@@ -1865,7 +1909,7 @@ export default function App() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -2 }}
                   transition={{ duration: 0.25 }}
-                  className="font-editorial max-w-[280px] text-center text-[13.5px] italic text-white/85 drop-shadow"
+                  className="font-editorial max-w-[300px] text-center text-[14px] italic text-[#F6F1EE]/90 drop-shadow"
                 >
                   {activeLines[lineIndex % activeLines.length]}
                 </motion.span>
@@ -1877,13 +1921,13 @@ export default function App() {
                     initial={{ opacity: 0, y: -6, scale: 0.96 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                    className="pointer-events-auto flex w-[min(305px,85vw)] items-start justify-between gap-2.5 rounded-xl bg-white px-3 py-2.5 text-left text-[#0b0b0e] shadow-[0_12px_30px_rgba(0,0,0,0.6)]"
+                    className="pointer-events-auto flex w-[min(312px,86vw)] items-start justify-between gap-2.5 rounded-2xl border border-white/15 bg-[#1A181B]/95 px-3.5 py-2.5 text-left text-[#F6F1EE] shadow-[0_14px_34px_rgba(0,0,0,0.65)] backdrop-blur-xl"
                   >
                     <div className="min-w-0">
-                      <div className="mb-0.5 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#8f473a]">
+                      <div className="mb-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#D98A99]">
                         {milestone.title}
                       </div>
-                      <div className="font-editorial text-[12.5px] italic leading-snug text-[#0b0b0e]">
+                      <div className="font-editorial text-[13px] italic leading-snug text-[#F6F1EE]">
                         {milestone.line}
                       </div>
                     </div>
@@ -1894,7 +1938,7 @@ export default function App() {
                         setDismissedMilestoneKey(milestone.key);
                       }}
                       aria-label="Dismiss reminder"
-                      className="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[#0b0b0e]/10 text-[#0b0b0e]/70"
+                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#F6F1EE]/80 cursor-pointer"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -1904,9 +1948,9 @@ export default function App() {
             </div>
           </header>
 
-          {/* Crisp White Portrait Console above the bottom Tab Bar */}
+          {/* Editorial Dark Gallery Console above Floating Navigation */}
           <div
-            className="pointer-events-none fixed inset-x-0 z-10 flex justify-center px-3 bottom-[calc(env(safe-area-inset-bottom,0px)+96px)] md:bottom-[104px]"
+            className="pointer-events-none fixed inset-x-0 z-10 flex justify-center px-3 bottom-[calc(env(safe-area-inset-bottom,0px)+92px)] md:bottom-[100px]"
           >
             <div
               onTouchStart={(e) => {
@@ -1923,7 +1967,7 @@ export default function App() {
                   setCurrentIndex((prev) => (prev + (dx < 0 ? 1 : -1) + portraits.length) % portraits.length);
                 }
               }}
-              className="pointer-events-auto flex w-full max-w-[440px] md:max-w-[540px] flex-col gap-2 rounded-2xl border border-white/95 bg-white p-2 text-[#0b0b0e] shadow-[0_14px_36px_rgba(0,0,0,0.58)]"
+              className="pointer-events-auto flex w-full max-w-[440px] md:max-w-[540px] flex-col gap-2.5 rounded-2xl border border-white/14 bg-[#161316]/90 p-2.5 text-[#F6F1EE] shadow-[0_18px_42px_rgba(0,0,0,0.68)] backdrop-blur-2xl"
             >
               <div className="flex w-full flex-wrap items-center justify-center gap-2 px-0.5 py-0.5" role="tablist" aria-label="Portraits">
                 {portraits.map((p, idx) => {
@@ -1933,7 +1977,7 @@ export default function App() {
                       key={p.id}
                       type="button"
                       whileTap={{ scale: 0.92 }}
-                      animate={{ scale: isActive ? 1.07 : 1, opacity: isActive ? 1 : 0.56 }}
+                      animate={{ scale: isActive ? 1.07 : 1, opacity: isActive ? 1 : 0.55 }}
                       transition={{ type: 'spring', stiffness: 450, damping: 28 }}
                       role="tab"
                       aria-label={p.label}
@@ -1942,10 +1986,10 @@ export default function App() {
                         haptic(6);
                         setCurrentIndex(idx);
                       }}
-                      className={`h-9 w-9 max-[350px]:h-[32px] max-[350px]:w-[32px] shrink-0 overflow-hidden rounded-[8px] bg-[#ececef] ${
+                      className={`h-9 w-9 max-[350px]:h-[32px] max-[350px]:w-[32px] shrink-0 overflow-hidden rounded-[9px] bg-[#242024] cursor-pointer ${
                         isActive
-                          ? 'shadow-[0_0_0_2px_#0b0b0e,0_4px_10px_rgba(0,0,0,0.18)]'
-                          : 'shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]'
+                          ? 'ring-2 ring-[#D98A99] shadow-[0_4px_12px_rgba(0,0,0,0.4)]'
+                          : 'ring-1 ring-white/15'
                       }`}
                     >
                       <img
@@ -1959,9 +2003,9 @@ export default function App() {
                 })}
               </div>
 
-              <div className="h-px w-full bg-black/8" aria-hidden="true" />
+              <div className="h-px w-full bg-white/10" aria-hidden="true" />
 
-              <div className="grid grid-cols-4 rounded-[10px] bg-[#f0f0f4] p-[3px]" role="group" aria-label="Motion">
+              <div className="grid grid-cols-4 rounded-xl bg-white/6 p-[3px]" role="group" aria-label="Motion">
                 {MOTIONS.map((m) => {
                   const active = motionMode === m.id;
                   return (
@@ -1972,15 +2016,15 @@ export default function App() {
                         haptic(6);
                         setMotionMode(m.id);
                       }}
-                      className={`relative z-0 h-[28px] rounded-[7px] px-1 text-[11.5px] whitespace-nowrap transition-colors ${
-                        active ? 'font-semibold text-[#0b0b0e]' : 'font-medium text-[#0b0b0e]/55'
+                      className={`relative z-0 h-[28px] rounded-[9px] px-1 text-[11.5px] whitespace-nowrap transition-colors cursor-pointer ${
+                        active ? 'font-semibold text-[#180D11]' : 'font-medium text-[#A69CA0]'
                       }`}
                     >
                       {active && (
                         <motion.span
                           layoutId="motion-pill"
                           transition={{ type: 'spring', stiffness: 480, damping: 34 }}
-                          className="absolute inset-0 -z-10 rounded-[7px] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
+                          className="absolute inset-0 -z-10 rounded-[9px] bg-[#D98A99] shadow-sm"
                         />
                       )}
                       {m.label}
@@ -1990,7 +2034,7 @@ export default function App() {
               </div>
 
               <div className="grid w-full grid-cols-[1.15fr_1fr] gap-1.5">
-                <div className="grid grid-cols-2 rounded-[10px] bg-[#f0f0f4] p-[3px]" role="group" aria-label="Portrait style">
+                <div className="grid grid-cols-2 rounded-xl bg-white/6 p-[3px]" role="group" aria-label="Portrait style">
                   {MODES.map((m) => {
                     const active = renderMode === m.id;
                     return (
@@ -2001,15 +2045,15 @@ export default function App() {
                           haptic(8);
                           setRenderMode(m.id);
                         }}
-                        className={`relative z-0 h-[28px] rounded-[7px] px-1.5 text-[11px] whitespace-nowrap transition-colors ${
-                          active ? 'font-semibold text-[#0b0b0e]' : 'font-medium text-[#0b0b0e]/55'
+                        className={`relative z-0 h-[30px] rounded-[9px] px-1.5 text-[11px] whitespace-nowrap transition-colors cursor-pointer ${
+                          active ? 'font-semibold text-[#180D11]' : 'font-medium text-[#A69CA0]'
                         }`}
                       >
                         {active && (
                           <motion.span
                             layoutId="mode-pill"
                             transition={{ type: 'spring', stiffness: 480, damping: 34 }}
-                            className="absolute inset-0 -z-10 rounded-[7px] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.12)]"
+                            className="absolute inset-0 -z-10 rounded-[9px] bg-[#D98A99] shadow-sm"
                           />
                         )}
                         {m.label}
@@ -2031,7 +2075,7 @@ export default function App() {
                     setPortraitCamOpen(true);
                   }}
                   title="Camera or add photos directly"
-                  className="inline-flex h-[34px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[#0b0b0e] px-2 text-[11.5px] font-semibold tracking-wide text-white whitespace-nowrap transition-colors active:bg-[#222228] disabled:opacity-65"
+                  className="inline-flex h-[36px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#D98A99] px-2.5 text-[11.5px] font-semibold tracking-wide text-[#180D11] whitespace-nowrap transition-opacity disabled:opacity-65"
                 >
                   {uploading ? (
                     <>
@@ -2078,7 +2122,16 @@ export default function App() {
                   sharingLocation={sharingLocation}
                   myCurrentSlotMissing={myCurrentSlotMissing}
                   currentSlot={currentSlot}
+                  portraits={portraits}
                   onOpenDaily={() => switchToTab('checkin')}
+                  onOpenAlbum={() => {
+                    switchToTab('portrait');
+                    handleChangeHomeMode('album');
+                  }}
+                  onOpenLiving={() => {
+                    switchToTab('portrait');
+                    handleChangeHomeMode('living');
+                  }}
                   resolvedTheme={resolvedTheme}
                   isOnline={isOnline}
                   onRequireInternet={requireInternetFor}
@@ -2279,7 +2332,7 @@ export default function App() {
         </button>
       )}
 
-      {/* Flagship Floating Frosted-Glass Bottom Navigation Bar */}
+      {/* Editorial Floating Navigation Dock */}
       <nav
         aria-label="Primary navigation"
         onTouchStart={(e) => {
@@ -2293,7 +2346,7 @@ export default function App() {
             setQuickTrayOpen(true);
           }
         }}
-        className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+18px)] md:bottom-[22px] left-1/2 z-30 w-[min(calc(100vw-40px),344px)] -translate-x-1/2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-nav)] p-1.5 shadow-[0_20px_48px_rgba(0,0,0,0.36),0_4px_12px_rgba(0,0,0,0.14),inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-2xl backdrop-saturate-150 transition-all duration-300"
+        className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] md:bottom-[20px] left-1/2 z-30 w-[min(calc(100vw-32px),360px)] -translate-x-1/2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-nav)] p-1.5 shadow-[var(--shadow-nav)] backdrop-blur-xl transition-all duration-300"
       >
         <div className="grid h-[54px] w-full grid-cols-3 items-stretch gap-1">
           {TABS.map(({ id, label, Icon }) => {
@@ -2302,14 +2355,14 @@ export default function App() {
             return (
               <motion.button
                 key={id}
-                whileTap={{ scale: 0.94 }}
+                whileTap={{ scale: 0.95 }}
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => {
                   haptic(6);
                   switchToTab(id);
                 }}
-                className={`relative flex h-full w-full flex-col items-center justify-center gap-0.5 rounded-full select-none transition-colors duration-200 ${
+                className={`relative flex h-full w-full flex-col items-center justify-center gap-0.5 rounded-full select-none transition-colors duration-200 cursor-pointer ${
                   active
                     ? 'text-[var(--accent)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -2318,8 +2371,8 @@ export default function App() {
                 {active && (
                   <motion.span
                     layoutId="flutter-nav-pill"
-                    transition={{ type: 'spring', stiffness: 520, damping: 36, mass: 0.7 }}
-                    className="absolute inset-0 rounded-full border border-[var(--accent)]/28 bg-[var(--accent)]/16 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
+                    transition={{ type: 'spring', stiffness: 500, damping: 36, mass: 0.7 }}
+                    className="absolute inset-0 rounded-full border border-[var(--accent)]/25 bg-[var(--accent-tint)]"
                   />
                 )}
                 <span className="relative z-10 inline-flex h-[24px] w-[24px] items-center justify-center">

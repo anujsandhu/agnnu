@@ -1,6 +1,6 @@
 # Database & Persistence Audit (Live Snapshot)
 
-> **Generated:** 2026-12-02T07:22:37.262Z
+> **Generated:** 2026-12-02T07:36:30.743Z
 
 - **Provider:** Google Cloud Firestore (NoSQL) + Client IndexedDB (living_portrait_cache_v1) + localStorage
 

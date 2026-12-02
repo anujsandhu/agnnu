@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-02T07:22:37.262Z",
-  "count": 3,
+  "updatedAt": "2026-12-02T07:36:30.743Z",
+  "count": 6,
   "snapshots": [
     {
       "snapshotId": "2026-12-02T072214Z",
@@ -40,6 +40,45 @@
       "openFindings": 9,
       "buildStatus": "success",
       "bundleSizeKb": 1392.72
+    },
+    {
+      "snapshotId": "2026-12-02T073537Z",
+      "generatedAt": "2026-12-02T07:35:37.984Z",
+      "shortCommit": "a39289b",
+      "branch": "main",
+      "verifiedScorePct": 16.5,
+      "checksVerifiedPct": 90,
+      "totalSourceFiles": 48,
+      "totalLinesOfCode": 15537,
+      "openFindings": 9,
+      "buildStatus": "success",
+      "bundleSizeKb": 1415.6
+    },
+    {
+      "snapshotId": "2026-12-02T073548Z",
+      "generatedAt": "2026-12-02T07:35:48.436Z",
+      "shortCommit": "a39289b",
+      "branch": "main",
+      "verifiedScorePct": 8.5,
+      "checksVerifiedPct": 76,
+      "totalSourceFiles": 48,
+      "totalLinesOfCode": 15537,
+      "openFindings": 9,
+      "buildStatus": "skipped",
+      "bundleSizeKb": 1415.6
+    },
+    {
+      "snapshotId": "2026-12-02T073630Z",
+      "generatedAt": "2026-12-02T07:36:30.743Z",
+      "shortCommit": "a39289b",
+      "branch": "main",
+      "verifiedScorePct": 16.5,
+      "checksVerifiedPct": 90,
+      "totalSourceFiles": 48,
+      "totalLinesOfCode": 15537,
+      "openFindings": 9,
+      "buildStatus": "success",
+      "bundleSizeKb": 1415.6
     }
   ]
 }
