@@ -476,7 +476,7 @@ export default function CoupleSpaceView({
   const partnerMood = coupleState?.moods?.[partnerKey] || 'Happy 😊';
   const lastPing = coupleState?.lastPing;
   const secretWhisper = coupleState?.secretWhisper || null;
-  const whisperMessages = useMemo(() => {
+  const allWhisperMessages = useMemo(() => {
     const syncedRaw = [
       ...(Array.isArray(coupleState?.whisperHistory) ? coupleState.whisperHistory : []),
       ...(secretWhisper?.text ? [secretWhisper] : [])
@@ -504,8 +504,18 @@ export default function CoupleSpaceView({
       list = list.filter((w) => w.id !== 'w-default');
     }
     list.sort((a, b) => (a.at || a.createdAt || 0) - (b.at || b.createdAt || 0));
-    return list.slice(-5);
+    return list.slice(-150);
   }, [coupleState?.whisperHistory, secretWhisper, optimisticWhispers]);
+
+  const fullWhisperMessages = useMemo(() => {
+    const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+    return allWhisperMessages.filter((w) => (w.at || w.createdAt || 0) >= cutoff);
+  }, [allWhisperMessages]);
+
+  const whisperMessages = useMemo(
+    () => (fullWhisperMessages.length > 0 ? fullWhisperMessages : allWhisperMessages).slice(-5),
+    [fullWhisperMessages, allWhisperMessages]
+  );
 
   useEffect(() => {
     if (!whisperFullOpen) return undefined;
@@ -529,7 +539,7 @@ export default function CoupleSpaceView({
       window.removeEventListener('agnnu:back', onBack);
       window.removeEventListener('keydown', onKey);
     };
-  }, [whisperFullOpen, whisperMessages.length]);
+  }, [whisperFullOpen, fullWhisperMessages.length]);
 
   const myLoc = coupleState?.locations?.[me];
   const partnerLoc = coupleState?.locations?.[partnerKey];
@@ -762,12 +772,12 @@ export default function CoupleSpaceView({
       at: Date.now(),
       createdAt: Date.now()
     };
-    setOptimisticWhispers((prev) => [...prev.slice(-4), localEntry]);
+    setOptimisticWhispers((prev) => [...prev.slice(-24), localEntry]);
     try {
-      const saved = await saveSecretWhisper(me, text, whisperMessages);
+      const saved = await saveSecretWhisper(me, text, allWhisperMessages);
       if (saved) {
         setOptimisticWhispers((prev) => [
-          ...prev.filter((w) => w.id !== optimisticId && w.id !== saved.id).slice(-4),
+          ...prev.filter((w) => w.id !== optimisticId && w.id !== saved.id).slice(-24),
           saved
         ]);
       }
@@ -2649,7 +2659,7 @@ export default function CoupleSpaceView({
                 </div>
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-muted)]">
                   <ChatBubble3D className="h-3.5 w-3.5" />
-                  <span>{whisperMessages.length || 0} / 5</span>
+                  <span>Last 24h · {fullWhisperMessages.length}</span>
                 </span>
               </header>
 
@@ -2659,13 +2669,13 @@ export default function CoupleSpaceView({
               >
                 <div className="mx-auto mb-4 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-3 py-1 text-[10.5px] text-[var(--text-muted)] shadow-sm">
                   <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-                  <span>Private live space · Last 5 whispers synced</span>
+                  <span>Private live space · One-day chat history</span>
                 </div>
 
                 <div className="mt-auto">
-                  {whisperMessages.length > 0 ? (
+                  {fullWhisperMessages.length > 0 ? (
                     <WhisperThread
-                      messages={whisperMessages}
+                      messages={fullWhisperMessages}
                       me={me}
                       partnerName={partnerName}
                       showTyping={partnerTyping && partnerTypingEntry?.target === 'whisper'}
@@ -2675,10 +2685,10 @@ export default function CoupleSpaceView({
                     <div className="py-12 text-center">
                       <ChatBubble3D className="mx-auto mb-2.5 h-10 w-10" />
                       <p className="m-0 text-[14px] font-medium text-[var(--text-primary)]">
-                        Start whispering with {partnerName}
+                        Start today&apos;s chat with {partnerName}
                       </p>
                       <p className="m-0 mt-1 text-[12px] text-[var(--text-muted)]">
-                        Tap a quick message below or write your own line.
+                        Whispers from the last 24 hours appear here automatically.
                       </p>
                     </div>
                   )}

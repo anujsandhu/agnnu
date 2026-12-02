@@ -216,17 +216,24 @@ test('mergeWhisperHistory merges live, signal, and legacy secretWhisper chronolo
   assert.equal(merged.whisperHistory.length, 2);
 });
 
-test('saveSecretWhisper persists multi-turn whisper chat history offline/locally', async () => {
+test('saveSecretWhisper persists 24h multi-turn whisper chat history and prunes stale days', async () => {
   installMockBrowserStorage();
-  const w1 = await saveSecretWhisper('anuj', 'Thinking about you');
+  const staleAt = Date.now() - 26 * 60 * 60 * 1000;
+  const freshYesterdayAt = Date.now() - 2 * 60 * 60 * 1000;
+  const w1 = await saveSecretWhisper('anuj', 'Thinking about you', [
+    { id: 'w-stale', from: 'anuj', text: 'Two days ago', at: staleAt },
+    { id: 'w-2h', from: 'anvesha', text: 'Earlier today', at: freshYesterdayAt }
+  ]);
   const w2 = await saveSecretWhisper('anvesha', 'Missing you more');
   const w3 = await saveSecretWhisper('anuj', 'Call soon?');
   assert.ok(w1 && w2 && w3);
   const raw = JSON.parse(globalThis.localStorage.getItem('anvesha_couple_state_v1'));
   assert.equal(raw.secretWhisper.text, 'Call soon?');
-  assert.equal(raw.whisperHistory.length, 3);
-  assert.deepEqual(raw.whisperHistory.map((w) => w.from), ['anuj', 'anvesha', 'anuj']);
+  assert.equal(raw.whisperHistory.length, 4);
+  assert.equal(raw.whisperHistory.some((w) => w.id === 'w-stale'), false);
+  assert.deepEqual(raw.whisperHistory.map((w) => w.from), ['anvesha', 'anuj', 'anvesha', 'anuj']);
   assert.deepEqual(raw.whisperHistory.map((w) => w.text), [
+    'Earlier today',
     'Thinking about you',
     'Missing you more',
     'Call soon?'

@@ -464,7 +464,7 @@ export function mergeWhisperHistory(liveData = {}, signalData = {}) {
     items = items.filter((w) => w.id !== 'w-default');
   }
   items.sort((a, b) => getEntryTs(a) - getEntryTs(b));
-  return items.slice(-10);
+  return items.slice(-150);
 }
 
 export function mergeCoupleState(liveData, signalData) {
@@ -910,10 +910,13 @@ export async function saveSecretWhisper(from, text, existingHistory = []) {
     createdAt: now
   };
   const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
-  const whisperHistory = mergeWhisperHistory(
+  const cutoffMs = now - 24 * 60 * 60 * 1000;
+  const merged = mergeWhisperHistory(
     { ...cur, whisperHistory: [...(Array.isArray(existingHistory) ? existingHistory : []), ...(Array.isArray(cur?.whisperHistory) ? cur.whisperHistory : [])] },
     { secretWhisper: whisper, whisperHistory: [whisper] }
   );
+  const oneDay = merged.filter((w) => getEntryTs(w) >= cutoffMs);
+  const whisperHistory = (oneDay.length > 0 ? oneDay : merged.slice(-5)).slice(-150);
   const patch = { secretWhisper: whisper, whisperHistory };
   writeLocal(LOCAL_KEYS.couple, { ...cur, ...patch });
 
