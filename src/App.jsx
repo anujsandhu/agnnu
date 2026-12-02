@@ -132,25 +132,29 @@ const WALLPAPER_STORAGE_KEY = 'anvesha_device_wallpaper_v1';
 const BG_STYLE_STORAGE_KEY = 'anvesha_device_bg_style_v1';
 const HOME_MODE_STORAGE_KEY = 'anvesha_home_mode_v1';
 const UNLOCK_SESSION_KEY = 'anvesha_unlock_session_v1';
+const PROC_UNLOCKED_KEY = 'anvesha_proc_unlocked_v1';
 const AUTO_LOCK_MINS_KEY = 'anvesha_auto_lock_mins_v1';
 
 const getSavedAutoLockMins = () => {
   try {
     const raw = localStorage.getItem(AUTO_LOCK_MINS_KEY);
-    if (raw === null) return 30;
+    if (raw === null) return 1;
     const parsed = Number(raw);
-    return [0, 10, 30].includes(parsed) ? parsed : 30;
+    return [-1, 0, 1, 10, 30].includes(parsed) ? parsed : 1;
   } catch {
-    return 30;
+    return 1;
   }
 };
 
 const isSessionUnlocked = (autoLockMins) => {
   try {
+    if (autoLockMins === 0) return true;
+    // Cold restart (process killed / WebView recreated) always clears sessionStorage
+    if (sessionStorage.getItem(PROC_UNLOCKED_KEY) !== '1') return false;
     const sess = JSON.parse(localStorage.getItem(UNLOCK_SESSION_KEY) || 'null');
     if (!sess || sess.manualLock) return false;
     if (!sess.unlockedAt) return false;
-    if (autoLockMins === 0) return true;
+    if (autoLockMins < 0) return true;
     return Date.now() - sess.unlockedAt < autoLockMins * 60_000;
   } catch {
     return false;
@@ -160,6 +164,11 @@ const isSessionUnlocked = (autoLockMins) => {
 const writeUnlockSession = (unlockedAt, manualLock = false) => {
   try {
     localStorage.setItem(UNLOCK_SESSION_KEY, JSON.stringify({ unlockedAt, manualLock }));
+    if (unlockedAt > 0 && !manualLock) {
+      sessionStorage.setItem(PROC_UNLOCKED_KEY, '1');
+    } else {
+      sessionStorage.removeItem(PROC_UNLOCKED_KEY);
+    }
   } catch {
     // Ignore
   }
@@ -265,7 +274,7 @@ export default function App() {
 
   const [autoLockMins, setAutoLockMins] = useState(getSavedAutoLockMins);
   const [lockState, setLockState] = useState(() => ({
-    checked: hasStoredPin(),
+    checked: true,
     locked: !isSessionUnlocked(getSavedAutoLockMins()),
     mode: 'unlock'
   }));
@@ -542,47 +551,37 @@ export default function App() {
     };
   }, [lockState.locked, identityChosen, me, deviceId, reportActivity]);
 
-  // Sync remote Firestore lock hash on startup if local PIN isn't set yet (falls back to default PIN 1225)
+  // Sync remote Firestore lock hash silently in background without ever gating the lock screen
   useEffect(() => {
-    if (lockState.checked) return undefined;
+    if (hasStoredPin()) return undefined;
     let alive = true;
-    (async () => {
-      try {
-        const remoteHash = await fetchRemoteLockHash();
-        if (!alive) return;
-        if (remoteHash) {
-          setLocalPinHash(remoteHash);
-        }
-        setLockState((prev) => ({
-          checked: true,
-          locked: prev.locked && !isSessionUnlocked(autoLockMins),
-          mode: 'unlock'
-        }));
-      } catch {
-        if (alive) {
-          setLockState((prev) => ({
-            checked: true,
-            locked: prev.locked && !isSessionUnlocked(autoLockMins),
-            mode: 'unlock'
-          }));
-        }
-      }
-    })();
+    fetchRemoteLockHash()
+      .then((remoteHash) => {
+        if (alive && remoteHash) setLocalPinHash(remoteHash);
+      })
+      .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [lockState.checked, autoLockMins]);
+  }, []);
 
-  // Respect user-configured auto-lock timeout (never locks immediately on quick switches)
+  // Enforce configured auto-lock timeout cleanly (-1 = lock whenever app hides/switches)
   useEffect(() => {
     const onVisChange = () => {
       if (document.visibilityState === 'hidden') {
         hiddenAtRef.current = Date.now();
+        if (autoLockMins === -1) {
+          writeUnlockSession(0, false);
+          setLockState((prev) => (prev.locked && prev.mode === 'unlock' ? prev : { checked: true, locked: true, mode: 'unlock' }));
+        }
       } else if (document.visibilityState === 'visible') {
         const timeoutMs = autoLockMins > 0 ? autoLockMins * 60_000 : 0;
-        if (timeoutMs > 0 && hiddenAtRef.current && Date.now() - hiddenAtRef.current > timeoutMs) {
+        const shouldLockNow =
+          autoLockMins === -1 ||
+          (timeoutMs > 0 && hiddenAtRef.current > 0 && Date.now() - hiddenAtRef.current >= timeoutMs);
+        if (shouldLockNow) {
           writeUnlockSession(0, false);
-          setLockState((prev) => (prev.locked ? prev : { checked: true, locked: true, mode: 'unlock' }));
+          setLockState((prev) => (prev.locked && prev.mode === 'unlock' ? prev : { checked: true, locked: true, mode: 'unlock' }));
         }
         hiddenAtRef.current = 0;
       }
@@ -1256,6 +1255,9 @@ export default function App() {
       localStorage.setItem(AUTO_LOCK_MINS_KEY, String(mins));
     } catch {
       // Ignore
+    }
+    if (!lockState.locked) {
+      writeUnlockSession(Date.now(), false);
     }
   };
 
@@ -2156,6 +2158,10 @@ export default function App() {
             autoLockMins={autoLockMins}
             onChangeAutoLockMins={handleChangeAutoLockMins}
             onLock={triggerLock}
+            onOpenChangePin={() => {
+              setProfileSettingsOpen(false);
+              setLockState({ checked: true, locked: true, mode: 'change' });
+            }}
             availableUpdate={availableUpdate}
             onCheckUpdates={() => checkForUpdates({ manual: true })}
             onOpenUpdateModal={() => setUpdateModalOpen(true)}
@@ -2379,6 +2385,7 @@ export default function App() {
             <AppLock
               initialMode={lockState.mode}
               onUnlock={handleUnlock}
+              onCancelChange={() => setLockState((prev) => ({ ...prev, locked: false, mode: 'unlock' }))}
             />
           </motion.div>
         )}

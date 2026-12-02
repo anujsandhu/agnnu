@@ -39,11 +39,19 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
   const [bioEnabled, setBioEnabled] = useState(() => hasBiometricEnabled());
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const pinRef = useRef('');
   const autoBioPromptedRef = useRef(false);
   const onUnlockRef = useRef(onUnlock);
   const [cooldownSec, setCooldownSec] = useState(() =>
     Math.ceil(getLockCooldownRemainingMs() / 1000)
   );
+
+  const updatePin = useCallback((nextValue) => {
+    const resolved = typeof nextValue === 'function' ? nextValue(pinRef.current) : nextValue;
+    pinRef.current = resolved;
+    setPin(resolved);
+    return resolved;
+  }, []);
 
   useEffect(() => {
     onUnlockRef.current = onUnlock;
@@ -73,7 +81,8 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
     haptic(28);
     setErrorMsg(msg);
     setShakeTick((t) => t + 1);
-    setTimeout(() => setPin(''), 280);
+    pinRef.current = '';
+    setTimeout(() => setPin(''), 260);
   }, []);
 
   const tryBiometricUnlock = useCallback(async () => {
@@ -86,6 +95,8 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
       if (ok) {
         haptic(10);
         onUnlockRef.current?.();
+      } else {
+        setErrorMsg('Use your 4-digit PIN');
       }
     } catch {
       setErrorMsg('Fingerprint cancelled — enter PIN');
@@ -113,11 +124,12 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
 
   const handleCompletePin = useCallback(
     async (completed) => {
+      busyRef.current = true;
       setBusy(true);
       try {
         if (stage === 'setup') {
           setDraftPin(completed);
-          setPin('');
+          updatePin('');
           setErrorMsg('');
           setStage('confirm');
           return;
@@ -135,7 +147,7 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
           saveRemoteLockHash(hashed).catch(() => {});
           haptic(12);
           if (bioAvailable && !bioEnabled) {
-            setPin('');
+            updatePin('');
             setStage('bio-offer');
           } else {
             onUnlock?.();
@@ -149,7 +161,7 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
             triggerError('Wrong current PIN');
             return;
           }
-          setPin('');
+          updatePin('');
           setErrorMsg('');
           setStage('setup');
           return;
@@ -174,31 +186,31 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
           onUnlock?.();
         }
       } finally {
+        busyRef.current = false;
         setBusy(false);
       }
     },
-    [stage, draftPin, bioAvailable, bioEnabled, cooldownSec, onUnlock, triggerError]
+    [stage, draftPin, bioAvailable, bioEnabled, cooldownSec, onUnlock, triggerError, updatePin]
   );
 
   const pressDigit = useCallback(
     (d) => {
-      if (busy || cooldownSec > 0 || pin.length >= 4) return;
+      if (busyRef.current || cooldownSec > 0 || pinRef.current.length >= 4) return;
       haptic(6);
       setErrorMsg('');
-      const next = pin + d;
-      setPin(next);
+      const next = updatePin((prev) => (prev.length >= 4 ? prev : prev + d));
       if (next.length === 4) {
         setTimeout(() => handleCompletePin(next), 90);
       }
     },
-    [busy, cooldownSec, pin, handleCompletePin]
+    [cooldownSec, updatePin, handleCompletePin]
   );
 
   const handleBackspace = useCallback(() => {
-    if (busy || !pin.length) return;
+    if (busyRef.current || !pinRef.current.length) return;
     haptic(4);
-    setPin((p) => p.slice(0, -1));
-  }, [busy, pin.length]);
+    updatePin((p) => p.slice(0, -1));
+  }, [updatePin]);
 
   useEffect(() => {
     if (stage === 'bio-offer') return undefined;
@@ -406,7 +418,7 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
               <button
                 type="button"
                 onClick={() => {
-                  setPin('');
+                  updatePin('');
                   setErrorMsg('');
                   setStage('verify-old');
                 }}
@@ -422,7 +434,7 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
                   if (initialMode === 'change' && onCancelChange) {
                     onCancelChange();
                   } else {
-                    setPin('');
+                    updatePin('');
                     setErrorMsg('');
                     setStage('unlock');
                   }

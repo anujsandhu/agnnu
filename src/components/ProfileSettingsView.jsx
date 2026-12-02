@@ -11,6 +11,7 @@ import {
   CheckCircle,
   CircleNotch,
   Copy,
+  Fingerprint,
   Images,
   Key,
   LockSimple,
@@ -33,6 +34,12 @@ import {
   subscribeFirestoreStatus,
   updatePartnerProfile
 } from '../services/firestore.js';
+import {
+  disableBiometricLock,
+  enableBiometricLock,
+  hasBiometricEnabled,
+  isBiometricSupported
+} from '../utils/appLock.js';
 import { CURRENT_APP_BUILD, CURRENT_APP_VERSION, isNativeAppPlatform } from '../utils/appUpdater.js';
 import { compressImageForCache } from '../utils/imageCache.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
@@ -73,6 +80,7 @@ export default function ProfileSettingsView({
   autoLockMins,
   onChangeAutoLockMins,
   onLock,
+  onOpenChangePin,
   availableUpdate = null,
   onCheckUpdates,
   onOpenUpdateModal,
@@ -95,8 +103,51 @@ export default function ProfileSettingsView({
   const [codeBusy, setCodeBusy] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
   const [cloudStatus, setCloudStatus] = useState({ status: 'connecting', error: '' });
+  const [bioSupported, setBioSupported] = useState(false);
+  const [bioEnabled, setBioEnabled] = useState(() => hasBiometricEnabled());
+  const [bioBusy, setBioBusy] = useState(false);
+  const [bioMsg, setBioMsg] = useState('');
   const cloudinaryInfo = getCloudinaryInfo();
   const firebaseProjectId = getFirebaseProjectId();
+
+  useEffect(() => {
+    if (!open) return undefined;
+    let alive = true;
+    setBioEnabled(hasBiometricEnabled());
+    setBioMsg('');
+    isBiometricSupported()
+      .then((ok) => {
+        if (alive) setBioSupported(Boolean(ok));
+      })
+      .catch(() => {
+        if (alive) setBioSupported(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open]);
+
+  const handleToggleBioSetting = async () => {
+    if (bioBusy) return;
+    haptic?.(8);
+    setBioMsg('');
+    if (bioEnabled) {
+      disableBiometricLock();
+      setBioEnabled(false);
+      setBioMsg('Biometric unlock turned off');
+      return;
+    }
+    setBioBusy(true);
+    try {
+      await enableBiometricLock();
+      setBioEnabled(true);
+      setBioMsg('Fingerprint / Face unlock enabled');
+    } catch (err) {
+      setBioMsg(err?.message || 'Could not enable biometric unlock on this device');
+    } finally {
+      setBioBusy(false);
+    }
+  };
 
   useEffect(() => subscribeFirestoreStatus(setCloudStatus), []);
 
@@ -521,11 +572,10 @@ export default function ProfileSettingsView({
                     <button
                       type="button"
                       onClick={onToggleNotif}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
-                        notifEnabled
-                          ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-muted)]'
-                      }`}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${notifEnabled
+                        ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                        : 'border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-muted)]'
+                        }`}
                     >
                       {notifEnabled ? <Bell className="h-3.5 w-3.5" weight="fill" /> : <BellSlash className="h-3.5 w-3.5" />}
                       <span>{notifEnabled ? 'On' : 'Off'}</span>
@@ -546,11 +596,10 @@ export default function ProfileSettingsView({
                         }
                         onToggleLocation();
                       }}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
-                        sharingLocation
-                          ? 'bg-emerald-600 text-white'
-                          : 'border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)]'
-                      }`}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${sharingLocation
+                        ? 'bg-emerald-600 text-white'
+                        : 'border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)]'
+                        }`}
                     >
                       <NavigationArrow className="h-3.5 w-3.5" weight={sharingLocation ? 'fill' : 'regular'} />
                       <span>{sharingLocation ? 'Sharing' : 'Off'}</span>
@@ -574,11 +623,12 @@ export default function ProfileSettingsView({
                         </button>
                       )}
                     </div>
-                    <div className="grid grid-cols-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--input-bg)] p-0.5 text-[10.5px]">
+                    <div className="grid grid-cols-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--input-bg)] p-0.5 text-[10.5px]">
                       {[
-                        { mins: 0, label: 'Off' },
+                        { mins: -1, label: 'Always' },
+                        { mins: 1, label: '1m' },
                         { mins: 10, label: '10m' },
-                        { mins: 30, label: '30m' }
+                        { mins: 0, label: 'Off' }
                       ].map((opt) => (
                         <button
                           key={opt.mins}
@@ -587,7 +637,7 @@ export default function ProfileSettingsView({
                             haptic?.(5);
                             onChangeAutoLockMins?.(opt.mins);
                           }}
-                          className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                          className={`rounded-md px-1.5 py-0.5 font-medium transition-colors ${
                             autoLockMins === opt.mins
                               ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
                               : 'text-[var(--text-muted)]'
@@ -596,6 +646,54 @@ export default function ProfileSettingsView({
                           {opt.label}
                         </button>
                       ))}
+                    </div>
+                  </div>
+
+                  {/* Biometric & PIN Controls */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-primary)]">
+                        <Fingerprint className="h-3.5 w-3.5 text-[var(--accent)]" />
+                        <span>Fingerprint / Biometric lock</span>
+                      </div>
+                      <div className="text-[10.5px] text-[var(--text-muted)]">
+                        {bioSupported
+                          ? bioEnabled
+                            ? 'Prompt biometrics automatically on lock'
+                            : 'Tap to unlock with device fingerprint or face'
+                          : 'Set up phone screen lock / fingerprint to enable'}
+                      </div>
+                      {bioMsg && (
+                        <div className="mt-0.5 text-[10.5px] text-[var(--accent)]">{bioMsg}</div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {onOpenChangePin && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            haptic?.(6);
+                            onOpenChangePin();
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent)]/40"
+                        >
+                          <Key className="h-3 w-3" />
+                          <span>Change PIN</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={!bioSupported || bioBusy}
+                        onClick={handleToggleBioSetting}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-45 ${
+                          bioEnabled
+                            ? 'border-[var(--accent)]/40 bg-[var(--accent)]/15 text-[var(--accent)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        <Fingerprint className="h-3 w-3" />
+                        <span>{bioBusy ? '...' : bioEnabled ? 'On' : 'Off'}</span>
+                      </button>
                     </div>
                   </div>
 
@@ -709,13 +807,12 @@ export default function ProfileSettingsView({
                           Firestore{firebaseProjectId ? ` (${firebaseProjectId})` : ''}
                         </span>
                         <span
-                          className={`font-semibold ${
-                            cloudStatus.status === 'connected'
-                              ? 'text-emerald-500'
-                              : cloudStatus.status === 'error'
-                                ? 'text-amber-500'
-                                : 'text-[var(--accent)]'
-                          }`}
+                          className={`font-semibold ${cloudStatus.status === 'connected'
+                            ? 'text-emerald-500'
+                            : cloudStatus.status === 'error'
+                              ? 'text-amber-500'
+                              : 'text-[var(--accent)]'
+                            }`}
                         >
                           {cloudStatus.status === 'connected'
                             ? 'Connected'
@@ -731,9 +828,8 @@ export default function ProfileSettingsView({
                           Cloudinary{cloudinaryInfo.cloudName ? ` (${cloudinaryInfo.cloudName})` : ''}
                         </span>
                         <span
-                          className={`font-semibold ${
-                            cloudinaryInfo.configured ? 'text-emerald-500' : 'text-[var(--text-muted)]'
-                          }`}
+                          className={`font-semibold ${cloudinaryInfo.configured ? 'text-emerald-500' : 'text-[var(--text-muted)]'
+                            }`}
                         >
                           {cloudinaryInfo.configured
                             ? `Ready · ${cloudinaryInfo.preset}`
@@ -767,11 +863,10 @@ export default function ProfileSettingsView({
                           haptic?.(6);
                           onChangeTheme(opt.id);
                         }}
-                        className={`h-8 rounded-lg px-1 text-[11.5px] font-medium whitespace-nowrap transition-all ${
-                          active
-                            ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)] shadow-sm'
-                            : 'text-[var(--text-muted)]'
-                        }`}
+                        className={`h-8 rounded-lg px-1 text-[11.5px] font-medium whitespace-nowrap transition-all ${active
+                          ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)] shadow-sm'
+                          : 'text-[var(--text-muted)]'
+                          }`}
                       >
                         {opt.label}
                       </button>
@@ -793,11 +888,10 @@ export default function ProfileSettingsView({
                           haptic?.(5);
                           onChangeBgStyle?.(opt.id);
                         }}
-                        className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
-                          bgStyle === opt.id
-                            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                            : 'text-[var(--text-muted)]'
-                        }`}
+                        className={`rounded-md px-2 py-0.5 font-medium transition-colors ${bgStyle === opt.id
+                          ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                          : 'text-[var(--text-muted)]'
+                          }`}
                       >
                         {opt.label}
                       </button>
@@ -817,11 +911,10 @@ export default function ProfileSettingsView({
                           onChangeWallpaper?.({ id: wp.id, customUrl: null });
                           flashAppearance(wp.name);
                         }}
-                        className={`relative flex aspect-[4/3] flex-col justify-end overflow-hidden rounded-xl p-1.5 text-left transition-transform active:scale-95 ${
-                          isSelected
-                            ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-transparent'
-                            : 'border border-[var(--border-subtle)]'
-                        }`}
+                        className={`relative flex aspect-[4/3] flex-col justify-end overflow-hidden rounded-xl p-1.5 text-left transition-transform active:scale-95 ${isSelected
+                          ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-transparent'
+                          : 'border border-[var(--border-subtle)]'
+                          }`}
                         style={{ background: wp.preview }}
                       >
                         {wp.imageUrl && (
@@ -834,9 +927,8 @@ export default function ProfileSettingsView({
                           />
                         )}
                         <span
-                          className={`relative truncate text-[9.5px] font-semibold leading-tight ${
-                            wp.isDark || wp.imageUrl ? 'text-white/95 drop-shadow-sm' : 'text-[#2b141b]/85'
-                          }`}
+                          className={`relative truncate text-[9.5px] font-semibold leading-tight ${wp.isDark || wp.imageUrl ? 'text-white/95 drop-shadow-sm' : 'text-[#2b141b]/85'
+                            }`}
                         >
                           {wp.name}
                         </span>
@@ -857,11 +949,10 @@ export default function ProfileSettingsView({
                           onChangeWallpaper?.({ id: 'custom', customUrl: safeSrc });
                           flashAppearance('Updated on device');
                         }}
-                        className={`relative flex aspect-[4/3] overflow-hidden rounded-xl transition-transform active:scale-95 ${
-                          isSelected
-                            ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-transparent'
-                            : 'border border-[var(--border-subtle)]'
-                        }`}
+                        className={`relative flex aspect-[4/3] overflow-hidden rounded-xl transition-transform active:scale-95 ${isSelected
+                          ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-transparent'
+                          : 'border border-[var(--border-subtle)]'
+                          }`}
                       >
                         <img src={safeSrc} alt={photo.label || 'Album photo'} className="h-full w-full object-cover" />
                         {isSelected && (
@@ -898,11 +989,10 @@ export default function ProfileSettingsView({
                         onRequireInternet?.('upload a gallery photo as cloud wallpaper');
                       }
                     }}
-                    className={`relative flex aspect-[4/3] cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--input-bg)] p-1 text-center ${
-                      safeCustomWallpaperUrl && !customAlbumPhotos.some((p) => sanitizeImageUrl(p.src) === safeCustomWallpaperUrl)
-                        ? 'ring-2 ring-[var(--accent)]'
-                        : ''
-                    }`}
+                    className={`relative flex aspect-[4/3] cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--input-bg)] p-1 text-center ${safeCustomWallpaperUrl && !customAlbumPhotos.some((p) => sanitizeImageUrl(p.src) === safeCustomWallpaperUrl)
+                      ? 'ring-2 ring-[var(--accent)]'
+                      : ''
+                      }`}
                   >
                     {uploadingWallpaper ? (
                       <CircleNotch className="h-4 w-4 animate-spin text-[var(--accent)]" />

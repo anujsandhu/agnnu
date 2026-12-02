@@ -1,5 +1,12 @@
+import { registerPlugin } from '@capacitor/core';
+
+const AppPermissions = registerPlugin('AppPermissions');
+const isCapacitorNative = () =>
+  typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.());
+
 const PIN_HASH_KEY = 'anvesha_app_lock_hash_v1';
 const BIO_CRED_KEY = 'anvesha_app_lock_bio_id_v1';
+const NATIVE_BIO_KEY = 'anvesha_app_lock_bio_native_v1';
 const ATTEMPTS_KEY = 'anvesha_app_lock_attempts_v1';
 const LOCK_SALT = 'anvesha-gunnu-18nov2026';
 const MAX_FAILED_ATTEMPTS = 5;
@@ -89,6 +96,14 @@ export async function verifyPin(pin) {
 }
 
 export async function isBiometricSupported() {
+  if (isCapacitorNative()) {
+    try {
+      const res = await AppPermissions.checkBiometricAvailable();
+      return Boolean(res?.available);
+    } catch {
+      return false;
+    }
+  }
   if (!window.PublicKeyCredential || !navigator.credentials) return false;
   try {
     return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
@@ -99,6 +114,9 @@ export async function isBiometricSupported() {
 
 export function hasBiometricEnabled() {
   try {
+    if (isCapacitorNative()) {
+      return localStorage.getItem(NATIVE_BIO_KEY) === '1';
+    }
     return Boolean(localStorage.getItem(BIO_CRED_KEY));
   } catch {
     return false;
@@ -127,6 +145,18 @@ function fromBase64Url(str) {
 }
 
 export async function enableBiometricLock() {
+  if (isCapacitorNative()) {
+    const res = await AppPermissions.authenticateBiometric({
+      title: 'Enable Fingerprint Unlock',
+      subtitle: 'Verify your fingerprint or face to unlock Agnnu faster'
+    });
+    if (!res?.success) {
+      throw new Error(res?.error || 'Fingerprint verification cancelled');
+    }
+    localStorage.setItem(NATIVE_BIO_KEY, '1');
+    return true;
+  }
+
   const available = await isBiometricSupported();
   if (!available) throw new Error('Fingerprint / biometric unlock is not available on this device');
 
@@ -163,12 +193,22 @@ export async function enableBiometricLock() {
 export function disableBiometricLock() {
   try {
     localStorage.removeItem(BIO_CRED_KEY);
+    localStorage.removeItem(NATIVE_BIO_KEY);
   } catch {
     // Ignore
   }
 }
 
 export async function unlockWithBiometric() {
+  if (isCapacitorNative()) {
+    if (!hasBiometricEnabled()) return false;
+    const res = await AppPermissions.authenticateBiometric({
+      title: 'Unlock Agnnu',
+      subtitle: 'Verify your fingerprint or face to open'
+    });
+    return Boolean(res?.success);
+  }
+
   const storedId = localStorage.getItem(BIO_CRED_KEY);
   if (!storedId) return false;
 

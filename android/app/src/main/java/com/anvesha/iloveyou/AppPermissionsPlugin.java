@@ -2,13 +2,18 @@ package com.anvesha.iloveyou;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
 import android.os.Build;
+import android.os.CancellationSignal;
 import android.provider.Settings;
+import androidx.annotation.RequiresApi;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
@@ -21,6 +26,7 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @CapacitorPlugin(
     name = "AppPermissions",
@@ -264,5 +270,130 @@ public class AppPermissionsPlugin extends Plugin {
         ret.put("running", PartnerSyncService.isRunning());
         ret.put("enabled", prefs.getBoolean("enabled", true));
         call.resolve(ret);
+    }
+
+    private boolean isBiometricHardwareReady() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return canAuthApi30();
+        }
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+            return canAuthApi29();
+        }
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.P) {
+            KeyguardManager km = (KeyguardManager) getContext().getSystemService(Context.KEYGUARD_SERVICE);
+            return (
+                getContext().getPackageManager().hasSystemFeature(PackageManager.FEATURE_FINGERPRINT) &&
+                km != null &&
+                km.isDeviceSecure()
+            );
+        }
+        return false;
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.R)
+    private boolean canAuthApi30() {
+        BiometricManager bm = getContext().getSystemService(BiometricManager.class);
+        if (bm == null) return false;
+        int res = bm.canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG |
+            BiometricManager.Authenticators.BIOMETRIC_WEAK |
+            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        );
+        return res == BiometricManager.BIOMETRIC_SUCCESS;
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.Q)
+    private boolean canAuthApi29() {
+        BiometricManager bm = getContext().getSystemService(BiometricManager.class);
+        if (bm == null) return false;
+        return bm.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS;
+    }
+
+    @PluginMethod
+    public void checkBiometricAvailable(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("available", isBiometricHardwareReady());
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void authenticateBiometric(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || !isBiometricHardwareReady()) {
+            JSObject ret = new JSObject();
+            ret.put("success", false);
+            ret.put("error", "Biometric unlock is unavailable on this device");
+            call.resolve(ret);
+            return;
+        }
+        Activity activity = getActivity();
+        if (activity == null) {
+            JSObject ret = new JSObject();
+            ret.put("success", false);
+            ret.put("error", "Activity unavailable");
+            call.resolve(ret);
+            return;
+        }
+        String title = call.getString("title", "Unlock Agnnu");
+        String subtitle = call.getString("subtitle", "Use your fingerprint or face");
+        activity.runOnUiThread(() -> showNativeBiometricPrompt(activity, title, subtitle, call));
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.P)
+    private void showNativeBiometricPrompt(Activity activity, String title, String subtitle, PluginCall call) {
+        AtomicBoolean settled = new AtomicBoolean(false);
+        BiometricPrompt.Builder builder = new BiometricPrompt.Builder(activity)
+            .setTitle(title)
+            .setSubtitle(subtitle);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setAllowedAuthenticators(
+                BiometricManager.Authenticators.BIOMETRIC_STRONG |
+                BiometricManager.Authenticators.BIOMETRIC_WEAK |
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            );
+        } else {
+            builder.setNegativeButton("Use PIN", ContextCompat.getMainExecutor(activity), (dialog, which) -> {
+                if (settled.compareAndSet(false, true)) {
+                    JSObject ret = new JSObject();
+                    ret.put("success", false);
+                    ret.put("cancelled", true);
+                    ret.put("error", "Use PIN instead");
+                    call.resolve(ret);
+                }
+            });
+        }
+
+        BiometricPrompt prompt = builder.build();
+        CancellationSignal cancel = new CancellationSignal();
+        prompt.authenticate(
+            cancel,
+            ContextCompat.getMainExecutor(activity),
+            new BiometricPrompt.AuthenticationCallback() {
+                @Override
+                public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                    if (settled.compareAndSet(false, true)) {
+                        JSObject ret = new JSObject();
+                        ret.put("success", true);
+                        call.resolve(ret);
+                    }
+                }
+
+                @Override
+                public void onAuthenticationError(int errorCode, CharSequence errString) {
+                    if (settled.compareAndSet(false, true)) {
+                        JSObject ret = new JSObject();
+                        ret.put("success", false);
+                        ret.put(
+                            "cancelled",
+                            errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED ||
+                            errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED ||
+                            errorCode == 13
+                        );
+                        ret.put("error", errString != null ? errString.toString() : "Biometric cancelled");
+                        call.resolve(ret);
+                    }
+                }
+            }
+        );
     }
 }
