@@ -76,12 +76,13 @@ import {
   updatePartnerMood
 } from '../services/firestore.js';
 import {
-  generateDailyReflectionQuestion,
   generateFreshAlarmMessage,
   generateFreshLoveNoteSuggestion,
   generateFreshQuickNote,
   generateFreshWhisperSuggestion,
-  generateHeroLoveLine
+  getCachedHeroLine,
+  getOrCreateDailyHeroLine,
+  getOrCreateDailyQuestion
 } from '../services/groq.js';
 import { primeAlarmAudio, startAlarmFeedback } from '../utils/alarmAudio.js';
 import { getTypingContextLabel, isTypingFresh, useTypingReporter } from '../utils/typingIndicator.js';
@@ -356,7 +357,9 @@ export default function CoupleSpaceView({
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
-  const [heroLoveLine, setHeroLoveLine] = useState('');
+  const dailyPrompt = useMemo(() => getTodaysQuestion(), [istStatus.days]);
+  const heroCacheKey = `${me}:${dailyPrompt.dayKey}`;
+  const [heroLoveLine, setHeroLoveLine] = useState(() => getCachedHeroLine(heroCacheKey));
   const [heroLineBusy, setHeroLineBusy] = useState(false);
   const [questionBusy, setQuestionBusy] = useState(false);
   const [quickBusyLabel, setQuickBusyLabel] = useState('');
@@ -443,7 +446,6 @@ export default function CoupleSpaceView({
     [portraits]
   );
 
-  const dailyPrompt = useMemo(() => getTodaysQuestion(), [istStatus.days]);
   const syncedDailyQuestion = coupleState?.customQuestions?.[dailyPrompt.dayKey] || '';
   const activeDailyQuestion = syncedDailyQuestion || dailyPrompt.question;
   const myAnswer = coupleState?.dailyAnswers?.[dailyPrompt.dayKey]?.[me] || '';
@@ -451,17 +453,28 @@ export default function CoupleSpaceView({
 
   const refreshHeroLoveLine = async (manual = false) => {
     if (heroLineBusy) return;
+    if (!manual) {
+      const existing = getCachedHeroLine(heroCacheKey);
+      if (existing) {
+        setHeroLoveLine(existing);
+        return;
+      }
+    }
     if (manual) hapticLight();
     setHeroLineBusy(true);
     try {
-      const next = await generateHeroLoveLine({
-        myName: myDisplayName,
-        partnerName,
-        period: istStatus.greeting.period,
-        dayLabel: istStatus?.dayLabel || '',
-        mood: myMood,
-        exclude: heroLoveLine
-      });
+      const next = await getOrCreateDailyHeroLine(
+        heroCacheKey,
+        {
+          myName: myDisplayName,
+          partnerName,
+          period: istStatus.greeting.period,
+          dayLabel: istStatus?.dayLabel || '',
+          mood: myMood,
+          exclude: heroLoveLine
+        },
+        { force: manual }
+      );
       if (next) setHeroLoveLine(next);
     } finally {
       setHeroLineBusy(false);
@@ -469,19 +482,25 @@ export default function CoupleSpaceView({
   };
 
   useEffect(() => {
+    const cached = getCachedHeroLine(heroCacheKey);
+    if (cached) {
+      setHeroLoveLine(cached);
+      return;
+    }
+    if (!isOnline) return;
     refreshHeroLoveLine(false);
-  }, [me, istStatus.greeting.period]);
+  }, [heroCacheKey, isOnline]);
 
   useEffect(() => {
     if (!isOnline || syncedDailyQuestion) return;
     let alive = true;
-    generateDailyReflectionQuestion({
+    getOrCreateDailyQuestion(dailyPrompt.dayKey, {
       myName: myDisplayName,
       partnerName,
       period: istStatus.greeting.period,
       exclude: dailyPrompt.question
     }).then((q) => {
-      if (alive && q) {
+      if (alive && q && q !== syncedDailyQuestion) {
         saveDailyQuestionPrompt(dailyPrompt.dayKey, q).catch(() => {});
       }
     });
@@ -496,12 +515,16 @@ export default function CoupleSpaceView({
     hapticLight();
     setQuestionBusy(true);
     try {
-      const nextQ = await generateDailyReflectionQuestion({
-        myName: myDisplayName,
-        partnerName,
-        period: istStatus.greeting.period,
-        exclude: activeDailyQuestion
-      });
+      const nextQ = await getOrCreateDailyQuestion(
+        dailyPrompt.dayKey,
+        {
+          myName: myDisplayName,
+          partnerName,
+          period: istStatus.greeting.period,
+          exclude: activeDailyQuestion
+        },
+        { force: true }
+      );
       if (nextQ) {
         await saveDailyQuestionPrompt(dailyPrompt.dayKey, nextQ);
         hapticSuccess();

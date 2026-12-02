@@ -22,6 +22,12 @@ import {
   readIdentitySync
 } from '../src/utils/identityPersistence.js';
 import { useAppStore } from '../src/store/useAppStore.js';
+import {
+  getCachedDailyQuestion,
+  getCachedHeroLine,
+  getOrCreateDailyHeroLine,
+  setCachedHeroLine
+} from '../src/services/groq.js';
 
 function installMockBrowserStorage() {
   const store = new Map();
@@ -135,4 +141,15 @@ test('mergeCoupleState merges songOfTheDay and includes song tile in defaults', 
   );
   assert.equal(merged.songOfTheDay.videoId, 'new22222222');
   assert.equal(merged.songOfTheDay.title, 'New');
+});
+
+test('getOrCreateDailyHeroLine reuses cached daily line without re-fetching Groq', async () => {
+  installMockBrowserStorage();
+  const key = 'anuj:2026-12-02';
+  setCachedHeroLine(key, 'You remain my calmest thought every single evening.');
+  assert.equal(getCachedHeroLine(key), 'You remain my calmest thought every single evening.');
+
+  const reused = await getOrCreateDailyHeroLine(key, { myName: 'Anuj', partnerName: 'Anvesha' });
+  assert.equal(reused, 'You remain my calmest thought every single evening.');
+  assert.equal(getCachedDailyQuestion('2026-12-02'), '');
 });

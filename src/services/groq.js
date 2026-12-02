@@ -8,6 +8,49 @@ const recentHeroLines = [];
 const recentQuestions = [];
 const recentQuickNotes = [];
 
+const HERO_LINE_CACHE_KEY = 'agnnu_hero_love_line_v1';
+const DAILY_QUESTION_CACHE_KEY = 'agnnu_daily_question_cache_v1';
+const heroInFlight = new Map();
+const questionInFlight = new Map();
+
+export function getCachedHeroLine(cacheKey) {
+  if (!cacheKey || typeof localStorage === 'undefined') return '';
+  try {
+    const raw = JSON.parse(localStorage.getItem(HERO_LINE_CACHE_KEY) || 'null');
+    return raw?.key === cacheKey && typeof raw?.text === 'string' ? raw.text : '';
+  } catch {
+    return '';
+  }
+}
+
+export function setCachedHeroLine(cacheKey, text) {
+  if (!cacheKey || !text || typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(HERO_LINE_CACHE_KEY, JSON.stringify({ key: cacheKey, text }));
+  } catch {
+    // Ignore storage quota
+  }
+}
+
+export function getCachedDailyQuestion(dayKey) {
+  if (!dayKey || typeof localStorage === 'undefined') return '';
+  try {
+    const raw = JSON.parse(localStorage.getItem(DAILY_QUESTION_CACHE_KEY) || 'null');
+    return raw?.dayKey === dayKey && typeof raw?.question === 'string' ? raw.question : '';
+  } catch {
+    return '';
+  }
+}
+
+export function setCachedDailyQuestion(dayKey, question) {
+  if (!dayKey || !question || typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(DAILY_QUESTION_CACHE_KEY, JSON.stringify({ dayKey, question }));
+  } catch {
+    // Ignore storage quota
+  }
+}
+
 function getGroqConfig() {
   const apiKey = (import.meta.env?.VITE_GROQ_API_KEY || '').trim();
   const proxyUrl = (import.meta.env?.VITE_GROQ_PROXY_URL || '').trim();
@@ -140,6 +183,30 @@ export async function generateHeroLoveLine({
 }
 
 /**
+ * Token-safe daily wrapper: returns cached line for cacheKey (e.g. `${me}:${dayKey}`)
+ * and deduplicates concurrent StrictMode/mount calls. Only calls Groq when forced or missing.
+ */
+export async function getOrCreateDailyHeroLine(cacheKey, params = {}, { force = false } = {}) {
+  if (!force) {
+    const cached = getCachedHeroLine(cacheKey);
+    if (cached) return cached;
+  }
+  if (!force && heroInFlight.has(cacheKey)) {
+    return heroInFlight.get(cacheKey);
+  }
+  const promise = generateHeroLoveLine(params)
+    .then((line) => {
+      if (line) setCachedHeroLine(cacheKey, line);
+      return line;
+    })
+    .finally(() => {
+      heroInFlight.delete(cacheKey);
+    });
+  heroInFlight.set(cacheKey, promise);
+  return promise;
+}
+
+/**
  * Generates a fresh random Daily Reflection question for both partners to answer.
  */
 export async function generateDailyReflectionQuestion({
@@ -170,6 +237,30 @@ export async function generateDailyReflectionQuestion({
     FALLBACK_QUESTIONS[Math.floor(Math.random() * FALLBACK_QUESTIONS.length)];
   rememberUnique(recentQuestions, fallback);
   return fallback;
+}
+
+/**
+ * Token-safe daily reflection wrapper: returns local cached question if already generated
+ * for today (`dayKey`) and deduplicates concurrent calls.
+ */
+export async function getOrCreateDailyQuestion(dayKey, params = {}, { force = false } = {}) {
+  if (!force) {
+    const cached = getCachedDailyQuestion(dayKey);
+    if (cached) return cached;
+  }
+  if (!force && questionInFlight.has(dayKey)) {
+    return questionInFlight.get(dayKey);
+  }
+  const promise = generateDailyReflectionQuestion(params)
+    .then((q) => {
+      if (q) setCachedDailyQuestion(dayKey, q);
+      return q;
+    })
+    .finally(() => {
+      questionInFlight.delete(dayKey);
+    });
+  questionInFlight.set(dayKey, promise);
+  return promise;
 }
 
 /**
