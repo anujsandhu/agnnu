@@ -9,6 +9,8 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
 
+    public static volatile boolean appInForeground = false;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(AppPermissionsPlugin.class);
@@ -16,6 +18,19 @@ public class MainActivity extends BridgeActivity {
         EdgeToEdge.enable(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
         enableHighRefreshRate();
+    }
+
+    @Override
+    public void onResume() {
+        appInForeground = true;
+        super.onResume();
+        PartnerSyncService.start(this);
+    }
+
+    @Override
+    public void onPause() {
+        appInForeground = false;
+        super.onPause();
     }
 
     private void enableHighRefreshRate() {

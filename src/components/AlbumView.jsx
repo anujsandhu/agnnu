@@ -77,6 +77,7 @@ export default function AlbumView({
   profiles,
   isOnline = true,
   onRequireInternet,
+  onTrackActivity,
   onOpenSettings,
   onSwitchMe,
   onChangeHomeMode,
@@ -510,6 +511,7 @@ export default function AlbumView({
                   safeSrc={safeSrc}
                   onClick={() => {
                     haptic?.(6);
+                    onTrackActivity?.('viewed_album_photo', 'viewed an Album photo 🖼️');
                     setLightboxId(photo.id);
                   }}
                 />

@@ -63,6 +63,7 @@ import {
   getCachedCoupleState,
   getCachedPortraitsMeta,
   getCachedSpecialDates,
+  getFirebaseRestConfig,
   isFirebaseConfigured,
   normalizeUsername,
   saveFirestorePortrait,
@@ -72,6 +73,7 @@ import {
   subscribeFirestorePortraits,
   subscribeSpecialDates,
   toggleFirestorePortraitLike,
+  updatePartnerActivity,
   updatePartnerLocation,
   updatePartnerPresence,
   updateSharedWallpaper,
@@ -95,6 +97,7 @@ import {
   showAlarmNotification,
   showInstantNotification,
   showTypingNotification,
+  syncNativeBackgroundService,
   syncScheduledReminders
 } from './utils/notifications.js';
 import { getTypingContextLabel, isTypingFresh } from './utils/typingIndicator.js';
@@ -249,6 +252,10 @@ export default function App() {
   const hiddenAtRef = useRef(0);
   const lastPingIdRef = useRef(null);
   const lastAlarmIdRef = useRef(null);
+  const lastActivityIdRef = useRef(null);
+  const lastPartnerOnlineRef = useRef(null);
+  const lastOnlineNotifyAtRef = useRef(0);
+  const activityCooldownRef = useRef({});
   const lastTypingAtRef = useRef(null);
   const lastTypingPushAtRef = useRef(0);
   const stopAlarmRef = useRef(null);
@@ -483,7 +490,19 @@ export default function App() {
     }
   }, [lockState.locked, identityChosen]);
 
-  // Live online/last-seen heartbeat for the active phone owner
+  const reportActivity = useCallback(
+    (kind, label) => {
+      if (lockState.locked || !identityChosen || !isOnline || !kind || !label) return;
+      const now = Date.now();
+      const cooldownMs = kind.startsWith('viewed_') ? 8_000 : 25_000;
+      if (now - (activityCooldownRef.current[kind] || 0) < cooldownMs) return;
+      activityCooldownRef.current[kind] = now;
+      updatePartnerActivity(meRef.current, { kind, label }).catch(() => {});
+    },
+    [lockState.locked, identityChosen, isOnline]
+  );
+
+  // Live online/last-seen heartbeat + foreground activity notification
   useEffect(() => {
     if (lockState.locked || !identityChosen) return undefined;
     const sendHeartbeat = (online) => {
@@ -496,6 +515,7 @@ export default function App() {
     };
 
     sendHeartbeat(true);
+    reportActivity('opened_app', 'turned on Agnnu 💚');
     const id = setInterval(() => {
       if (document.visibilityState === 'visible') {
         sendHeartbeat(true);
@@ -503,10 +523,17 @@ export default function App() {
     }, 15000);
 
     const onVis = () => {
-      sendHeartbeat(document.visibilityState === 'visible');
+      const visible = document.visibilityState === 'visible';
+      sendHeartbeat(visible);
+      if (visible) {
+        reportActivity('opened_app', 'turned on Agnnu 💚');
+      }
     };
     const onOnline = () => {
-      if (document.visibilityState === 'visible') sendHeartbeat(true);
+      if (document.visibilityState === 'visible') {
+        sendHeartbeat(true);
+        reportActivity('opened_app', 'came online 💚');
+      }
     };
     document.addEventListener('visibilitychange', onVis);
     window.addEventListener('online', onOnline);
@@ -516,7 +543,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('online', onOnline);
     };
-  }, [lockState.locked, identityChosen, me, deviceId]);
+  }, [lockState.locked, identityChosen, me, deviceId, reportActivity]);
 
   // Sync remote Firestore lock hash on startup if local PIN isn't set yet (falls back to default PIN 1225)
   useEffect(() => {
@@ -607,6 +634,49 @@ export default function App() {
       }
 
       const partnerKey = currentMe === 'anuj' ? 'anvesha' : 'anuj';
+      const partnerName = next?.profiles?.[partnerKey]?.displayName || (partnerKey === 'anuj' ? 'Anuj' : 'Anvesha');
+      const partnerPres = next?.presence?.[partnerKey];
+      const partnerOnlineNow =
+        Boolean(partnerPres?.online) && Date.now() - (partnerPres?.lastSeenAt || 0) < 90_000;
+
+      if (lastPartnerOnlineRef.current === null) {
+        lastPartnerOnlineRef.current = partnerOnlineNow;
+      } else {
+        if (partnerOnlineNow && !lastPartnerOnlineRef.current && Date.now() - lastOnlineNotifyAtRef.current > 45_000) {
+          lastOnlineNotifyAtRef.current = Date.now();
+          showInstantNotification(`${partnerName} is online 💚`, `${partnerName} just opened Agnnu`);
+          setPingToast({
+            id: `online-${Date.now()}`,
+            from: partnerKey,
+            kind: 'is online 💚',
+            at: Date.now()
+          });
+          setTimeout(() => setPingToast(null), 3500);
+        }
+        lastPartnerOnlineRef.current = partnerOnlineNow;
+      }
+
+      const act = next?.lastActivity;
+      if (act?.id && act.id !== lastActivityIdRef.current) {
+        const firstActLoad = lastActivityIdRef.current === null;
+        lastActivityIdRef.current = act.id;
+        if (!firstActLoad && act.who !== currentMe && Date.now() - (act.at || 0) < 120_000) {
+          if (act.kind === 'opened_app') {
+            lastOnlineNotifyAtRef.current = Date.now();
+            showInstantNotification(`${partnerName} turned on Agnnu 💚`, `${partnerName} ${act.label}`);
+          } else {
+            showInstantNotification(`${partnerName} is active 👀`, `${partnerName} ${act.label}`);
+          }
+          setPingToast({
+            id: act.id,
+            from: act.who,
+            kind: act.label,
+            at: act.at
+          });
+          setTimeout(() => setPingToast(null), 3500);
+        }
+      }
+
       const pt = next?.typing?.[partnerKey];
       const firstTypingLoad = lastTypingAtRef.current === null;
       if (isTypingFresh(pt)) {
@@ -615,7 +685,6 @@ export default function App() {
         setPartnerTyping({ who: partnerKey, target: pt.target, at: pt.at });
         if (!firstTypingLoad && isNewEvent && Date.now() - lastTypingPushAtRef.current >= 10_000) {
           lastTypingPushAtRef.current = Date.now();
-          const partnerName = next?.profiles?.[partnerKey]?.displayName || (partnerKey === 'anuj' ? 'Anuj' : 'Anvesha');
           haptic(6);
           showTypingNotification(partnerName, getTypingContextLabel(pt.target));
         }
@@ -760,6 +829,32 @@ export default function App() {
     const occasions = getUpcomingOccasions(specialDates);
     syncScheduledReminders(occasions);
   }, [notifEnabled, specialDates]);
+
+  // Keep Android native background service active for real-time GPS & partner notifications
+  useEffect(() => {
+    if (lockState.locked || !identityChosen) return;
+    const restCfg = getFirebaseRestConfig();
+    if (!restCfg.projectId || !restCfg.apiKey) return;
+    const partnerId = me === 'anuj' ? 'anvesha' : 'anuj';
+    const partnerName =
+      coupleState?.profiles?.[partnerId]?.displayName || (partnerId === 'anvesha' ? 'Anvesha' : 'Anuj');
+    syncNativeBackgroundService({
+      projectId: restCfg.projectId,
+      apiKey: restCfg.apiKey,
+      me,
+      partnerId,
+      partnerName,
+      sharingLocation: permStatus.location === 'granted' ? sharingLocation : false,
+      enabled: true
+    });
+  }, [
+    lockState.locked,
+    identityChosen,
+    me,
+    coupleState?.profiles,
+    sharingLocation,
+    permStatus.location
+  ]);
 
   // Track real online / offline state silently; only prompt modal on online-only actions
   useEffect(() => {
@@ -1405,7 +1500,14 @@ export default function App() {
       return nextTab;
     });
     if (nextTab === 'checkin') setUnreadCheckin(false);
-  }, []);
+    const activityMap = {
+      couple: ['tab_couple', 'opened Us space 💜'],
+      checkin: ['tab_checkin', 'opened Daily check-ins 📸'],
+      portrait: ['tab_album', 'opened Photos & Album 🖼️']
+    };
+    const meta = activityMap[nextTab];
+    if (meta) reportActivity(meta[0], meta[1]);
+  }, [reportActivity]);
 
   const handleViewportTouchStart = (e) => {
     if (
@@ -1543,6 +1645,7 @@ export default function App() {
                   profiles={coupleState?.profiles}
                   isOnline={isOnline}
                   onRequireInternet={requireInternetFor}
+                  onTrackActivity={reportActivity}
                   onOpenSettings={() => setProfileSettingsOpen(true)}
                   onSwitchMe={openIdentityPicker}
                   onChangeHomeMode={handleChangeHomeMode}
@@ -1925,6 +2028,7 @@ export default function App() {
                   loading={checkinsLoading}
                   isOnline={isOnline}
                   onRequireInternet={requireInternetFor}
+                  onTrackActivity={reportActivity}
                   onSaveDailyToAlbum={handleSaveDailyToAlbum}
                   haptic={haptic}
                 />
@@ -1944,6 +2048,7 @@ export default function App() {
                   resolvedTheme={resolvedTheme}
                   isOnline={isOnline}
                   onRequireInternet={requireInternetFor}
+                  onTrackActivity={reportActivity}
                   editingLayout={usArrangeMode}
                   onChangeEditingLayout={setUsArrangeMode}
                   haptic={haptic}

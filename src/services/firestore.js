@@ -35,6 +35,13 @@ export function getFirebaseProjectId() {
   return firebaseConfig.projectId || '';
 }
 
+export function getFirebaseRestConfig() {
+  return {
+    projectId: firebaseConfig.projectId || '',
+    apiKey: firebaseConfig.apiKey || ''
+  };
+}
+
 let firestoreStatus = {
   status: isFirebaseConfigured() ? 'connecting' : 'local',
   error: ''
@@ -331,6 +338,7 @@ const DEFAULT_COUPLE_STATE = {
     createdAt: Date.parse('2026-11-18T23:30:00+05:30')
   },
   lastPing: null,
+  lastActivity: null,
   activeAlarm: null,
   pairing: null,
   typing: {
@@ -370,6 +378,7 @@ function mergeCoupleState(liveData, signalData) {
     presence: pickNewerPartnerMap(safeSig.presence, safeLive.presence, 'lastSeenAt'),
     typing: pickNewerPartnerMap(safeSig.typing, safeLive.typing, 'at'),
     lastPing: pickNewerEntry(safeSig.lastPing, safeLive.lastPing, 'at'),
+    lastActivity: pickNewerEntry(safeSig.lastActivity, safeLive.lastActivity, 'at'),
     activeAlarm,
     pairing: pickNewerEntry(safeSig.pairing, safeLive.pairing, 'pairedAt') || pickNewerEntry(safeSig.pairing, safeLive.pairing, 'createdAt'),
     profiles: {
@@ -498,6 +507,26 @@ export async function updatePartnerPresence(who, presencePayload) {
   const patch = { presence: { [who]: presencePayload } };
   await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
   mirrorSignalToLegacy(db, patch);
+}
+
+export async function updatePartnerActivity(who, { kind = 'active', label = 'is active' } = {}) {
+  const activity = {
+    id: `${who}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    who,
+    kind,
+    label,
+    at: Date.now()
+  };
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    writeLocal(LOCAL_KEYS.couple, { ...cur, lastActivity: activity });
+    return activity;
+  }
+  const patch = { lastActivity: activity };
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+  mirrorSignalToLegacy(db, patch);
+  return activity;
 }
 
 export async function updatePartnerTyping(who, active, target = 'message') {

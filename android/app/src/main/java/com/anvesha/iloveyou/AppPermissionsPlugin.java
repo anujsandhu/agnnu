@@ -213,4 +213,56 @@ public class AppPermissionsPlugin extends Plugin {
         getContext().startActivity(intent);
         call.resolve();
     }
+
+    @PluginMethod
+    public void startBackgroundSync(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences(PartnerSyncService.PREFS_NAME, Context.MODE_PRIVATE);
+        SharedPreferences.Editor ed = prefs.edit();
+        ed.putBoolean("enabled", call.getBoolean("enabled", true));
+        if (call.getData().has("sharingLocation")) {
+            ed.putBoolean("sharingLocation", call.getBoolean("sharingLocation", true));
+        }
+        String projectId = call.getString("projectId", "");
+        String apiKey = call.getString("apiKey", "");
+        String me = call.getString("me", "");
+        String partnerId = call.getString("partnerId", "");
+        String partnerName = call.getString("partnerName", "");
+        if (!projectId.isEmpty()) ed.putString("projectId", projectId);
+        if (!apiKey.isEmpty()) ed.putString("apiKey", apiKey);
+        if (!me.isEmpty()) ed.putString("me", me);
+        if (!partnerId.isEmpty()) ed.putString("partnerId", partnerId);
+        if (!partnerName.isEmpty()) ed.putString("partnerName", partnerName);
+        ed.apply();
+
+        if (prefs.getBoolean("enabled", true)) {
+            PartnerSyncService.start(getContext());
+        } else {
+            PartnerSyncService.stop(getContext());
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("running", PartnerSyncService.isRunning());
+        ret.put("enabled", prefs.getBoolean("enabled", true));
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void stopBackgroundSync(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences(PartnerSyncService.PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().putBoolean("enabled", false).apply();
+        PartnerSyncService.stop(getContext());
+        JSObject ret = new JSObject();
+        ret.put("running", false);
+        ret.put("enabled", false);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getBackgroundSyncStatus(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences(PartnerSyncService.PREFS_NAME, Context.MODE_PRIVATE);
+        JSObject ret = new JSObject();
+        ret.put("running", PartnerSyncService.isRunning());
+        ret.put("enabled", prefs.getBoolean("enabled", true));
+        call.resolve(ret);
+    }
 }

@@ -57,6 +57,7 @@ export default function DailyCheckinView({
   loading = false,
   isOnline = true,
   onRequireInternet,
+  onTrackActivity,
   onSaveDailyToAlbum,
   haptic
 }) {
@@ -395,14 +396,15 @@ export default function DailyCheckinView({
                           ) : safeUrl ? (
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
+                                onTrackActivity?.('viewed_daily_photo', 'viewed today’s Daily photo 👀');
                                 setLightboxPhoto({
                                   src: safeUrl,
                                   title: `${card.name} · ${slot.title}`,
                                   note: card.entry?.note,
                                   at: card.entry?.at
-                                })
-                              }
+                                });
+                              }}
                               className="relative aspect-[3/4] w-full overflow-hidden text-left"
                             >
                               <img src={safeUrl} alt={card.name} className="h-full w-full object-cover" />
@@ -474,14 +476,15 @@ export default function DailyCheckinView({
                           <button
                             key={idx}
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
+                              onTrackActivity?.('viewed_daily_history', 'is viewing past Daily photos 📸');
                               setLightboxPhoto({
                                 src: safe,
                                 title: `${formatDayShort(day.dateKey)} · ${cell.label}`,
                                 note: cell.entry?.note,
                                 at: cell.entry?.at
-                              })
-                            }
+                              });
+                            }}
                             className="h-10 w-10 overflow-hidden rounded-xl border border-[var(--border-subtle)]"
                           >
                             <img src={safe} alt={cell.label} className="h-full w-full object-cover" />

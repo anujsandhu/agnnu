@@ -202,6 +202,40 @@ export async function openNativeAppSettings() {
   }
 }
 
+export async function syncNativeBackgroundService({
+  projectId,
+  apiKey,
+  me,
+  partnerId,
+  partnerName,
+  sharingLocation = true,
+  enabled = true
+} = {}) {
+  if (!isCapacitorNative()) return null;
+  try {
+    return await AppPermissions.startBackgroundSync({
+      projectId,
+      apiKey,
+      me,
+      partnerId,
+      partnerName,
+      sharingLocation,
+      enabled
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function stopNativeBackgroundService() {
+  if (!isCapacitorNative()) return null;
+  try {
+    return await AppPermissions.stopBackgroundSync();
+  } catch {
+    return null;
+  }
+}
+
 export async function showInstantNotification(title, body) {
   if (isCapacitorNative()) {
     try {

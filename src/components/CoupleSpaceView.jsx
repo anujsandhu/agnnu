@@ -155,6 +155,7 @@ export default function CoupleSpaceView({
   resolvedTheme,
   isOnline = true,
   onRequireInternet,
+  onTrackActivity,
   editingLayout = false,
   onChangeEditingLayout,
   haptic
@@ -677,7 +678,10 @@ export default function CoupleSpaceView({
                   type="button"
                   onClick={() => {
                     haptic?.(6);
-                    setWhisperRevealed((v) => !v);
+                    setWhisperRevealed((v) => {
+                      if (!v) onTrackActivity?.('viewed_whisper', 'unsealed your Secret Whisper 💌');
+                      return !v;
+                    });
                   }}
                   className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-black/15 px-3 text-[11.5px] font-semibold"
                 >
@@ -692,7 +696,10 @@ export default function CoupleSpaceView({
                 type="button"
                 onClick={() => {
                   haptic?.(8);
-                  setWhisperRevealed((v) => !v);
+                  setWhisperRevealed((v) => {
+                    if (!v) onTrackActivity?.('viewed_whisper', 'unsealed your Secret Whisper 💌');
+                    return !v;
+                  });
                 }}
                 className="mb-3 block w-full rounded-2xl border border-[var(--border-subtle)] bg-black/15 p-3.5 text-left"
               >
