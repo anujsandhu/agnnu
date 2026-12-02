@@ -1,4 +1,4 @@
-const CACHE_NAME = 'iloveyou-app-v3';
+const CACHE_NAME = 'iloveyou-app-v4';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -47,7 +47,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigation / HTML shell: fast Stale-While-Revalidate (returns cached shell immediately, updates in background)
+  // Navigation / HTML shell: Network-First so new web builds take effect immediately
+  // (falls back to cached shell when offline).
+  if (event.request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
+    event.respondWith(
+      fetchAndCache(event.request).catch(async () => {
+        const cached = await caches.match(event.request);
+        return cached || caches.match('/index.html');
+      })
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const networkPromise = fetchAndCache(event.request).catch(() => cached);

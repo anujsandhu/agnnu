@@ -27,25 +27,28 @@ export default function UpdateModal({
   const [countdown, setCountdown] = useState(autoUpdate && !isNative ? 5 : null);
 
   useEffect(() => {
-    if (!open || !autoUpdate || isNative || applying) {
+    if (!open) {
+      setApplying(false);
+      setCountdown(null);
+      return undefined;
+    }
+    if (!autoUpdate || isNative || applying) {
       setCountdown(null);
       return undefined;
     }
     setCountdown(5);
     const id = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev === null) return null;
-        if (prev <= 1) {
-          clearInterval(id);
-          setApplying(true);
-          onUpdateNow?.();
-          return 0;
-        }
-        return prev - 1;
-      });
+      setCountdown((prev) => (prev === null ? null : Math.max(0, prev - 1)));
     }, 1000);
     return () => clearInterval(id);
-  }, [open, autoUpdate, isNative, applying, onUpdateNow]);
+  }, [open, autoUpdate, isNative, applying]);
+
+  useEffect(() => {
+    if (open && autoUpdate && !isNative && !applying && countdown === 0) {
+      setApplying(true);
+      onUpdateNow?.();
+    }
+  }, [open, autoUpdate, isNative, applying, countdown, onUpdateNow]);
 
   const handleApplyClick = async () => {
     haptic?.(10);

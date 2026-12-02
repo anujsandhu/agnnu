@@ -1,5 +1,7 @@
+import { registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 
+const AppPermissions = registerPlugin('AppPermissions');
 const NOTIF_PREF_KEY = 'anvesha_notifications_enabled_v1';
 const TYPING_NOTIF_ID = 4001;
 
@@ -23,10 +25,17 @@ export function setNotificationsPref(enabled) {
 
 export async function requestNotificationAccess() {
   if (isCapacitorNative()) {
-    const res = await LocalNotifications.requestPermissions();
-    const granted = res.display === 'granted';
-    setNotificationsPref(granted);
-    return granted;
+    try {
+      const res = await AppPermissions.requestOne({ permission: 'notifications' });
+      const granted = res?.notifications === 'granted';
+      setNotificationsPref(granted);
+      return granted;
+    } catch {
+      const res = await LocalNotifications.requestPermissions();
+      const granted = res.display === 'granted';
+      setNotificationsPref(granted);
+      return granted;
+    }
   }
 
   if (typeof Notification === 'undefined') return false;
@@ -41,6 +50,24 @@ export async function requestNotificationAccess() {
  * Returns { camera, location, notifications } each in 'granted' | 'prompt' | 'denied'.
  */
 export async function checkMandatoryPermissions() {
+  if (isCapacitorNative()) {
+    try {
+      const nativeStatus = await AppPermissions.checkStatus();
+      if (nativeStatus && nativeStatus.camera && nativeStatus.location && nativeStatus.notifications) {
+        if (nativeStatus.notifications === 'granted') {
+          setNotificationsPref(true);
+        }
+        return {
+          camera: nativeStatus.camera,
+          location: nativeStatus.location,
+          notifications: nativeStatus.notifications
+        };
+      }
+    } catch {
+      // Fall back to standard Capacitor / Web checks if custom plugin isn't present
+    }
+  }
+
   const result = {
     camera: 'prompt',
     location: 'prompt',
@@ -50,37 +77,41 @@ export async function checkMandatoryPermissions() {
   if (isCapacitorNative()) {
     try {
       const notifStatus = await LocalNotifications.checkPermissions();
-      result.notifications = notifStatus.display === 'granted' ? 'granted' : notifStatus.display === 'denied' ? 'denied' : 'prompt';
+      result.notifications =
+        notifStatus.display === 'granted' ? 'granted' : notifStatus.display === 'denied' ? 'denied' : 'prompt';
     } catch {
       result.notifications = 'prompt';
     }
   } else if (typeof Notification !== 'undefined') {
-    result.notifications = Notification.permission === 'granted'
-      ? 'granted'
-      : Notification.permission === 'denied'
-        ? 'denied'
-        : 'prompt';
+    result.notifications =
+      Notification.permission === 'granted'
+        ? 'granted'
+        : Notification.permission === 'denied'
+          ? 'denied'
+          : 'prompt';
   } else {
     result.notifications = 'granted';
   }
 
+  const camSessionGranted = sessionStorage.getItem('anvesha_cam_granted') === '1';
+  const geoSessionGranted = sessionStorage.getItem('anvesha_geo_granted') === '1';
+
   if (navigator.permissions?.query) {
     try {
       const cam = await navigator.permissions.query({ name: 'camera' });
-      result.camera = cam.state;
+      result.camera = cam.state === 'denied' ? 'denied' : camSessionGranted ? 'granted' : cam.state;
     } catch {
-      // Fallback: check local session flag if already granted via getUserMedia
-      if (sessionStorage.getItem('anvesha_cam_granted') === '1') result.camera = 'granted';
+      if (camSessionGranted) result.camera = 'granted';
     }
     try {
       const geo = await navigator.permissions.query({ name: 'geolocation' });
-      result.location = geo.state;
+      result.location = geo.state === 'denied' ? 'denied' : geoSessionGranted ? 'granted' : geo.state;
     } catch {
-      if (sessionStorage.getItem('anvesha_geo_granted') === '1') result.location = 'granted';
+      if (geoSessionGranted) result.location = 'granted';
     }
   } else {
-    if (sessionStorage.getItem('anvesha_cam_granted') === '1') result.camera = 'granted';
-    if (sessionStorage.getItem('anvesha_geo_granted') === '1') result.location = 'granted';
+    if (camSessionGranted) result.camera = 'granted';
+    if (geoSessionGranted) result.location = 'granted';
   }
 
   if (result.notifications === 'granted') {
@@ -90,6 +121,14 @@ export async function checkMandatoryPermissions() {
 }
 
 export async function requestCameraPermission() {
+  if (isCapacitorNative()) {
+    try {
+      const res = await AppPermissions.requestOne({ permission: 'camera' });
+      if (res?.camera) return res.camera;
+    } catch {
+      // Fallback to getUserMedia
+    }
+  }
   if (!navigator.mediaDevices?.getUserMedia) return 'granted';
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
@@ -104,6 +143,14 @@ export async function requestCameraPermission() {
 }
 
 export async function requestLocationPermission() {
+  if (isCapacitorNative()) {
+    try {
+      const res = await AppPermissions.requestOne({ permission: 'location' });
+      if (res?.location) return res.location;
+    } catch {
+      // Fallback to geolocation prompt
+    }
+  }
   if (!navigator.geolocation) return 'denied';
   return new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(
@@ -117,6 +164,42 @@ export async function requestLocationPermission() {
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
     );
   });
+}
+
+export async function requestAllMandatoryPermissions() {
+  if (isCapacitorNative()) {
+    try {
+      const res = await AppPermissions.requestAll();
+      if (res?.notifications === 'granted') {
+        setNotificationsPref(true);
+      }
+      if (res && res.camera && res.location && res.notifications) {
+        return {
+          camera: res.camera,
+          location: res.location,
+          notifications: res.notifications
+        };
+      }
+    } catch {
+      // Fallback to individual checks below
+    }
+  }
+
+  const current = await checkMandatoryPermissions();
+  if (current.camera !== 'granted') await requestCameraPermission();
+  if (current.location !== 'granted') await requestLocationPermission();
+  if (current.notifications !== 'granted') await requestNotificationAccess();
+  return checkMandatoryPermissions();
+}
+
+export async function openNativeAppSettings() {
+  if (!isCapacitorNative()) return false;
+  try {
+    await AppPermissions.openAppSettings();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function showInstantNotification(title, body) {

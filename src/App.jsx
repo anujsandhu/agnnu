@@ -20,6 +20,7 @@ import { TabSuspenseFallback } from './components/Skeletons.jsx';
 import {
   applyWebUpdateNow,
   fetchRemoteVersionManifest,
+  getAttemptedUpdateKey,
   getAutoUpdatePref,
   getDismissedUpdateKey,
   GITHUB_RELEASES_LATEST_PAGE,
@@ -688,13 +689,22 @@ export default function App() {
   }, [lockState.locked, identityChosen, refreshPermissions]);
 
   useEffect(() => {
-    const onFocus = () => {
+    const refreshIfUnlocked = () => {
       if (!lockState.locked && identityChosen) {
         refreshPermissions();
       }
     };
-    window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshIfUnlocked();
+      }
+    };
+    window.addEventListener('focus', refreshIfUnlocked);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', refreshIfUnlocked);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [lockState.locked, identityChosen, refreshPermissions]);
 
   // Live GPS location watcher when user toggles Share GPS on
@@ -769,8 +779,11 @@ export default function App() {
 
   const surfaceAvailableUpdate = useCallback((nextInfo, { manual = false } = {}) => {
     if (!isUpdateNewer(nextInfo)) return false;
-    setAvailableUpdate((prev) => ({ ...(prev || {}), ...nextInfo }));
     const key = `${nextInfo.version || 'sw'}-${nextInfo.build || '0'}`;
+    if (!manual && getAttemptedUpdateKey() === key) {
+      return false;
+    }
+    setAvailableUpdate((prev) => ({ ...(prev || {}), ...nextInfo }));
     if (manual || getDismissedUpdateKey() !== key) {
       setUpdateModalOpen(true);
     }
@@ -804,10 +817,14 @@ export default function App() {
       });
     });
 
-    const unsubRelease = subscribeAppRelease((release) => {
-      if (!alive || !release) return;
-      surfaceAvailableUpdate(release);
-    });
+    // Only surface Firestore Android APK releases inside the native app;
+    // web reloads must come from the current web origin's build/SW.
+    const unsubRelease = isNativeAppPlatform()
+      ? subscribeAppRelease((release) => {
+          if (!alive || !release) return;
+          surfaceAvailableUpdate(release);
+        })
+      : () => {};
 
     const timer = setTimeout(() => {
       if (alive && getNavigatorOnline()) {
@@ -845,7 +862,8 @@ export default function App() {
       }
       return;
     }
-    await applyWebUpdateNow(availableUpdate?.registration);
+    const key = `${availableUpdate?.version || 'sw'}-${availableUpdate?.build || '0'}`;
+    await applyWebUpdateNow(availableUpdate?.registration, key);
   }, [availableUpdate]);
 
   const handleDismissUpdate = useCallback(() => {

@@ -1,0 +1,216 @@
+package com.anvesha.iloveyou;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import java.util.ArrayList;
+import java.util.List;
+
+@CapacitorPlugin(
+    name = "AppPermissions",
+    permissions = {
+        @Permission(strings = { Manifest.permission.CAMERA }, alias = "camera"),
+        @Permission(strings = { Manifest.permission.ACCESS_FINE_LOCATION }, alias = "locationFine"),
+        @Permission(strings = { Manifest.permission.ACCESS_COARSE_LOCATION }, alias = "locationCoarse"),
+        @Permission(strings = { Manifest.permission.POST_NOTIFICATIONS }, alias = "notifications")
+    }
+)
+public class AppPermissionsPlugin extends Plugin {
+
+    private static final String PREFS_NAME = "agnnu_perm_prefs";
+
+    private SharedPreferences getPrefs() {
+        return getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    private void markAsked(String group) {
+        getPrefs().edit().putBoolean("asked_" + group, true).apply();
+    }
+
+    private boolean isCameraGranted() {
+        return ContextCompat.checkSelfPermission(getContext(), Manifest.permission.CAMERA)
+            == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean isLocationGranted() {
+        Context ctx = getContext();
+        return (
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED
+        );
+    }
+
+    private boolean isNotificationsGranted() {
+        Context ctx = getContext();
+        boolean channelEnabled = NotificationManagerCompat.from(ctx).areNotificationsEnabled();
+        if (Build.VERSION.SDK_INT >= 33) {
+            return (
+                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                    == PackageManager.PERMISSION_GRANTED &&
+                channelEnabled
+            );
+        }
+        return channelEnabled;
+    }
+
+    private String resolveDeniedOrPrompt(String group, String... perms) {
+        if (!getPrefs().getBoolean("asked_" + group, false)) {
+            return "prompt";
+        }
+        Activity activity = getActivity();
+        if (activity == null) {
+            return "prompt";
+        }
+        for (String perm : perms) {
+            if (ActivityCompat.shouldShowRequestPermissionRationale(activity, perm)) {
+                return "prompt";
+            }
+        }
+        return "denied";
+    }
+
+    private JSObject buildStatus() {
+        String camera = isCameraGranted()
+            ? "granted"
+            : resolveDeniedOrPrompt("camera", Manifest.permission.CAMERA);
+
+        String location = isLocationGranted()
+            ? "granted"
+            : resolveDeniedOrPrompt(
+                "location",
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            );
+
+        String notifications;
+        if (isNotificationsGranted()) {
+            notifications = "granted";
+        } else if (Build.VERSION.SDK_INT >= 33) {
+            notifications = resolveDeniedOrPrompt("notifications", Manifest.permission.POST_NOTIFICATIONS);
+        } else {
+            notifications = "denied";
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("camera", camera);
+        ret.put("location", location);
+        ret.put("notifications", notifications);
+        return ret;
+    }
+
+    @PluginMethod
+    public void checkStatus(PluginCall call) {
+        call.resolve(buildStatus());
+    }
+
+    @PluginMethod
+    public void requestAll(PluginCall call) {
+        List<String> aliases = new ArrayList<>();
+        if (!isCameraGranted()) {
+            markAsked("camera");
+            aliases.add("camera");
+        }
+        if (!isLocationGranted()) {
+            markAsked("location");
+            aliases.add("locationFine");
+            aliases.add("locationCoarse");
+        }
+        if (!isNotificationsGranted() && Build.VERSION.SDK_INT >= 33) {
+            markAsked("notifications");
+            aliases.add("notifications");
+        }
+
+        if (aliases.isEmpty()) {
+            call.resolve(buildStatus());
+            return;
+        }
+        requestPermissionForAliases(aliases.toArray(new String[0]), call, "onPermissionResult");
+    }
+
+    @PluginMethod
+    public void requestOne(PluginCall call) {
+        String target = call.getString("permission", "");
+        if ("camera".equals(target)) {
+            if (isCameraGranted()) {
+                call.resolve(buildStatus());
+                return;
+            }
+            markAsked("camera");
+            requestPermissionForAliases(new String[] { "camera" }, call, "onPermissionResult");
+            return;
+        }
+        if ("location".equals(target)) {
+            if (isLocationGranted()) {
+                call.resolve(buildStatus());
+                return;
+            }
+            markAsked("location");
+            requestPermissionForAliases(
+                new String[] { "locationFine", "locationCoarse" },
+                call,
+                "onPermissionResult"
+            );
+            return;
+        }
+        if ("notifications".equals(target)) {
+            if (isNotificationsGranted()) {
+                call.resolve(buildStatus());
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= 33) {
+                markAsked("notifications");
+                requestPermissionForAliases(new String[] { "notifications" }, call, "onPermissionResult");
+            } else {
+                openNotificationSettingsInternal();
+                call.resolve(buildStatus());
+            }
+            return;
+        }
+        call.resolve(buildStatus());
+    }
+
+    @PermissionCallback
+    private void onPermissionResult(PluginCall call) {
+        call.resolve(buildStatus());
+    }
+
+    private void openNotificationSettingsInternal() {
+        Intent intent = new Intent();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            intent.setAction(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            intent.putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+        } else {
+            intent.setAction(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.fromParts("package", getContext().getPackageName(), null));
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(intent);
+    }
+
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+        intent.setData(Uri.fromParts("package", getContext().getPackageName(), null));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(intent);
+        call.resolve();
+    }
+}

@@ -1,5 +1,6 @@
 const AUTO_UPDATE_PREF_KEY = 'anvesha_auto_update_v1';
 const DISMISSED_UPDATE_KEY = 'anvesha_dismissed_update_v1';
+const ATTEMPTED_UPDATE_KEY = 'anvesha_attempted_update_v1';
 
 export const GITHUB_REPO = (
   import.meta.env?.VITE_GITHUB_REPO || 'anujsandhu/anvesha'
@@ -102,7 +103,7 @@ export function setAutoUpdatePref(enabled) {
 
 export function getDismissedUpdateKey() {
   try {
-    return sessionStorage.getItem(DISMISSED_UPDATE_KEY) || '';
+    return localStorage.getItem(DISMISSED_UPDATE_KEY) || sessionStorage.getItem(DISMISSED_UPDATE_KEY) || '';
   } catch {
     return '';
   }
@@ -110,7 +111,30 @@ export function getDismissedUpdateKey() {
 
 export function setDismissedUpdateKey(key) {
   try {
-    sessionStorage.setItem(DISMISSED_UPDATE_KEY, key || '');
+    if (key) {
+      localStorage.setItem(DISMISSED_UPDATE_KEY, key);
+      sessionStorage.setItem(DISMISSED_UPDATE_KEY, key);
+    } else {
+      localStorage.removeItem(DISMISSED_UPDATE_KEY);
+      sessionStorage.removeItem(DISMISSED_UPDATE_KEY);
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+export function getAttemptedUpdateKey() {
+  try {
+    return sessionStorage.getItem(ATTEMPTED_UPDATE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setAttemptedUpdateKey(key) {
+  try {
+    if (key) sessionStorage.setItem(ATTEMPTED_UPDATE_KEY, key);
+    else sessionStorage.removeItem(ATTEMPTED_UPDATE_KEY);
   } catch {
     // Ignore
   }
@@ -138,13 +162,26 @@ async function fetchJsonNoStore(url, headers = {}) {
 
 export async function fetchRemoteVersionManifest() {
   const customUrl = (import.meta.env?.VITE_VERSION_CHECK_URL || '').trim();
+  const isNative = isNativeAppPlatform();
   const originVersionUrl =
-    typeof window !== 'undefined' && window.location?.protocol?.startsWith('http')
+    !isNative && typeof window !== 'undefined' && window.location?.protocol?.startsWith('http')
       ? '/version.json'
       : '';
 
-  const [originManifest, customManifest, rawGhManifest, ghReleaseRaw] = await Promise.all([
-    originVersionUrl ? fetchJsonNoStore(originVersionUrl) : Promise.resolve(null),
+  if (!isNative) {
+    // Web browsers can only reload from the current web origin; never loop on GitHub/Android build bumps.
+    const [originManifest, customManifest] = await Promise.all([
+      originVersionUrl ? fetchJsonNoStore(originVersionUrl) : Promise.resolve(null),
+      customUrl ? fetchJsonNoStore(customUrl) : Promise.resolve(null)
+    ]);
+    const best = pickNewestCandidate([
+      originManifest ? { ...originManifest, source: 'origin' } : null,
+      customManifest ? { ...customManifest, source: 'custom' } : null
+    ]);
+    return best || null;
+  }
+
+  const [customManifest, rawGhManifest, ghReleaseRaw] = await Promise.all([
     customUrl ? fetchJsonNoStore(customUrl) : Promise.resolve(null),
     fetchJsonNoStore(GITHUB_RAW_VERSION_URL),
     fetchJsonNoStore(GITHUB_RELEASES_LATEST_API, { Accept: 'application/vnd.github+json' })
@@ -152,7 +189,6 @@ export async function fetchRemoteVersionManifest() {
 
   const ghRelease = parseGitHubRelease(ghReleaseRaw);
   const best = pickNewestCandidate([
-    originManifest ? { ...originManifest, source: 'origin' } : null,
     customManifest ? { ...customManifest, source: 'custom' } : null,
     rawGhManifest ? { ...rawGhManifest, source: 'github-raw' } : null,
     ghRelease
@@ -166,8 +202,9 @@ export async function fetchRemoteVersionManifest() {
   };
 }
 
-export async function applyWebUpdateNow(registration) {
+export async function applyWebUpdateNow(registration, updateKey = '') {
   if (typeof window === 'undefined') return;
+  if (updateKey) setAttemptedUpdateKey(updateKey);
   try {
     if (registration?.waiting) {
       let reloaded = false;
@@ -187,7 +224,10 @@ export async function applyWebUpdateNow(registration) {
       const keys = await caches.keys();
       await Promise.all(keys.map((k) => caches.delete(k)));
     }
-    if (registration) {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations().catch(() => []);
+      await Promise.all(regs.map((r) => r.unregister().catch(() => {})));
+    } else if (registration) {
       await registration.update().catch(() => {});
     }
   } catch {

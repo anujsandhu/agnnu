@@ -6,18 +6,23 @@ import {
   Camera,
   CheckCircle,
   CircleNotch,
+  GearSix,
   MapPin,
   ShieldCheck,
   WarningCircle
 } from '@phosphor-icons/react';
 import {
+  openNativeAppSettings,
+  requestAllMandatoryPermissions,
   requestCameraPermission,
   requestLocationPermission,
   requestNotificationAccess
 } from '../utils/notifications.js';
+import { isNativeAppPlatform } from '../utils/appUpdater.js';
 
 export default function PermissionGateModal({ status, onRefreshStatus, haptic }) {
   const [busyKey, setBusyKey] = useState(null);
+  const isNative = isNativeAppPlatform();
 
   const items = [
     {
@@ -65,11 +70,7 @@ export default function PermissionGateModal({ status, onRefreshStatus, haptic })
     haptic?.(10);
     setBusyKey('all');
     try {
-      for (const item of items) {
-        if (item.state !== 'granted') {
-          await item.request();
-        }
-      }
+      await requestAllMandatoryPermissions();
       await onRefreshStatus();
     } finally {
       setBusyKey(null);
@@ -174,6 +175,21 @@ export default function PermissionGateModal({ status, onRefreshStatus, haptic })
               <span>Allow all permissions</span>
             )}
           </button>
+
+          {hasDenied && isNative && (
+            <button
+              type="button"
+              disabled={Boolean(busyKey)}
+              onClick={() => {
+                haptic?.(6);
+                openNativeAppSettings();
+              }}
+              className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-500/12 text-[12px] font-semibold text-amber-500 active:scale-[0.985]"
+            >
+              <GearSix className="h-4 w-4" weight="bold" />
+              <span>Open App Settings</span>
+            </button>
+          )}
 
           <button
             type="button"
