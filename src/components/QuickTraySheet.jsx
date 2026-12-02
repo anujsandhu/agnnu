@@ -7,8 +7,7 @@ import {
   Sparkle,
   SpeakerHigh,
   UserSwitch,
-  Vibrate,
-  X
+  Vibrate
 } from '@phosphor-icons/react';
 import {
   ALARM_MODE_META,
@@ -186,15 +185,6 @@ export default function QuickTraySheet({
                   </div>
                 </div>
               </div>
-
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close quick tray"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-muted)] active:scale-95"
-              >
-                <X className="h-4.5 w-4.5" />
-              </button>
             </div>
 
             {/* Quick Navigation Shortcuts */}

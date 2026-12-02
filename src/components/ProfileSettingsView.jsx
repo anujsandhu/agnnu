@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useDragControls } from 'framer-motion';
 import {
   ArrowsClockwise,
   ArrowsDownUp,
@@ -19,8 +19,7 @@ import {
   ShareNetwork,
   Sparkle,
   UserSwitch,
-  WifiSlash,
-  X
+  WifiSlash
 } from '@phosphor-icons/react';
 import {
   BUILT_IN_WALLPAPERS,
@@ -110,6 +109,7 @@ export default function ProfileSettingsView({
   const [bioEnabled, setBioEnabled] = useState(() => hasBiometricEnabled());
   const [bioBusy, setBioBusy] = useState(false);
   const [bioMsg, setBioMsg] = useState('');
+  const dragControls = useDragControls();
 
   useEffect(() => {
     if (!open) return undefined;
@@ -282,42 +282,57 @@ export default function ProfileSettingsView({
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 400, damping: 36, mass: 0.85 }}
+            drag="y"
+            dragListener={false}
+            dragControls={dragControls}
+            dragConstraints={{ top: 0, bottom: 320 }}
+            dragElastic={{ top: 0.04, bottom: 0.45 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.y > 75 || info.velocity.y > 380) {
+                haptic?.(6);
+                onClose?.();
+              }
+            }}
             onClick={(e) => e.stopPropagation()}
             aria-label="Settings"
             className="flex h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[28px] border border-[var(--border-strong)] bg-[var(--surface-card-strong)] text-[var(--text-primary)] shadow-[var(--shadow-strong)] md:h-auto md:max-h-[88dvh] md:rounded-[28px]"
           >
-            {/* Header */}
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-5 pt-4 pb-3.5">
-              <div className="min-w-0">
-                <h2 className="font-editorial m-0 text-[21px] font-medium italic text-[var(--text-primary)]">
-                  Settings
-                </h2>
-                <p className="m-0 text-[11.5px] text-[var(--text-muted)]">
-                  {myDisplayName} · @{myProfile.username}
-                </p>
+            {/* Draggable Header Bar */}
+            <div
+              onPointerDown={(e) => {
+                if (e.target.closest('button')) return;
+                dragControls.start(e);
+              }}
+              style={{ touchAction: 'none' }}
+              className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-5 pt-2.5 pb-3.5 select-none"
+            >
+              <div className="mb-2.5 flex cursor-grab justify-center active:cursor-grabbing">
+                <span className="h-1 w-11 rounded-full bg-[var(--text-muted)]/35" />
               </div>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="font-editorial m-0 text-[21px] font-medium italic text-[var(--text-primary)]">
+                    Settings
+                  </h2>
+                  <p className="m-0 text-[11.5px] text-[var(--text-muted)]">
+                    {myDisplayName} · @{myProfile.username}
+                  </p>
+                </div>
 
-              <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptic?.(6);
-                    onClose();
-                    onSwitchIdentity?.();
-                  }}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 text-[11.5px] font-semibold text-[var(--text-primary)] active:scale-95"
-                >
-                  <UserSwitch className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  <span>Switch</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Close settings"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-muted)] active:scale-95"
-                >
-                  <X className="h-4.5 w-4.5" />
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptic?.(6);
+                      onClose();
+                      onSwitchIdentity?.();
+                    }}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 text-[11.5px] font-semibold text-[var(--text-primary)] active:scale-95 cursor-pointer"
+                  >
+                    <UserSwitch className="h-3.5 w-3.5 text-[var(--accent)]" />
+                    <span>Switch</span>
+                  </button>
+                </div>
               </div>
             </div>
 

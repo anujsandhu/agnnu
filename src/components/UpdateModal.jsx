@@ -3,8 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowSquareOut,
   CheckCircle,
-  Sparkle,
-  X
+  Sparkle
 } from '@phosphor-icons/react';
 import {
   CURRENT_APP_BUILD,
@@ -57,25 +56,26 @@ export default function UpdateModal({
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 24, opacity: 0, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            drag="y"
+            dragConstraints={{ top: 0, bottom: 260 }}
+            dragElastic={{ top: 0.04, bottom: 0.45 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.y > 70 || info.velocity.y > 360) {
+                haptic?.(5);
+                onLater?.();
+              }
+            }}
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
             aria-labelledby="update-modal-title"
-            className="app-card-strong relative w-full max-w-md p-5.5 text-[var(--text-primary)]"
+            className="app-card-strong relative w-full max-w-md px-5.5 pt-3 pb-5.5 text-[var(--text-primary)]"
           >
-            <button
-              type="button"
-              onClick={() => {
-                haptic?.(5);
-                onLater?.();
-              }}
-              aria-label="Remind me later"
-              className="absolute top-4 right-4 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-muted)] active:scale-95"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="mb-3 flex cursor-grab justify-center active:cursor-grabbing">
+              <span className="h-1 w-11 rounded-full bg-[var(--text-muted)]/35" />
+            </div>
 
-            <div className="mb-3.5 flex items-center gap-3 pr-8">
+            <div className="mb-3.5 flex items-center gap-3">
               <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent)]/16 text-[var(--accent)]">
                 <Sparkle className="h-5.5 w-5.5" weight="fill" />
               </span>

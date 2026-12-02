@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion as Motion } from 'framer-motion';
-import { CaretDown, Check, X } from '@phosphor-icons/react';
+import { CaretDown, Check } from '@phosphor-icons/react';
 
 /**
  * In-app bottom sheet option tray replacing native OS <select> pickers.
@@ -70,25 +70,28 @@ export function InAppSelect({
                 animate={{ y: 0, opacity: 1 }}
                 exit={{ y: 40, opacity: 0 }}
                 transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}
+                drag="y"
+                dragConstraints={{ top: 0, bottom: 260 }}
+                dragElastic={{ top: 0.04, bottom: 0.45 }}
+                onDragEnd={(_, info) => {
+                  if (info.offset.y > 70 || info.velocity.y > 360) {
+                    onHaptic?.(6);
+                    setOpen(false);
+                  }
+                }}
                 onClick={(e) => e.stopPropagation()}
                 role="dialog"
                 aria-modal="true"
                 aria-label={title}
                 className="w-full max-w-md rounded-t-3xl border border-b-0 border-[var(--border-strong)] bg-[var(--surface-card-strong)] px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+18px)] shadow-[0_-18px_48px_rgba(0,0,0,0.45)]"
               >
-                <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-strong)]" />
-                <div className="mb-3 flex items-center justify-between px-1">
+                <div className="mx-auto mb-3 flex cursor-grab justify-center active:cursor-grabbing">
+                  <span className="h-1 w-11 rounded-full bg-[var(--text-muted)]/35" />
+                </div>
+                <div className="mb-3 px-1">
                   <h3 className="m-0 text-[15px] font-semibold tracking-tight text-[var(--text-primary)]">
                     {title}
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => setOpen(false)}
-                    aria-label="Close tray"
-                    className="app-well inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] cursor-pointer"
-                  >
-                    <X className="h-3.5 w-3.5" weight="bold" />
-                  </button>
                 </div>
 
                 <div role="listbox" aria-label={title} className="space-y-1.5">

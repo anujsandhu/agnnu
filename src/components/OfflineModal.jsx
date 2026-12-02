@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowsClockwise, WifiSlash, X } from '@phosphor-icons/react';
+import { ArrowsClockwise, WifiSlash } from '@phosphor-icons/react';
 
 export default function OfflineModal({
   open,
@@ -47,24 +47,25 @@ export default function OfflineModal({
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.95, opacity: 0, y: 6 }}
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            drag={onDismiss ? 'y' : false}
+            dragConstraints={{ top: 0, bottom: 260 }}
+            dragElastic={{ top: 0.04, bottom: 0.45 }}
+            onDragEnd={(_, info) => {
+              if (onDismiss && (info.offset.y > 70 || info.velocity.y > 360)) {
+                haptic?.(6);
+                onDismiss();
+              }
+            }}
             onClick={(e) => e.stopPropagation()}
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="offline-modal-title"
-            className="app-card-strong relative w-full max-w-sm p-6 text-center text-[var(--text-primary)]"
+            className="app-card-strong relative w-full max-w-sm px-6 pt-3 pb-6 text-center text-[var(--text-primary)]"
           >
             {onDismiss && (
-              <button
-                type="button"
-                onClick={() => {
-                  haptic?.(6);
-                  onDismiss();
-                }}
-                aria-label="Stay offline"
-                className="absolute top-3.5 right-3.5 inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-muted)] active:scale-95 cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="mb-3.5 flex cursor-grab justify-center active:cursor-grabbing">
+                <span className="h-1 w-11 rounded-full bg-[var(--text-muted)]/35" />
+              </div>
             )}
 
             <div

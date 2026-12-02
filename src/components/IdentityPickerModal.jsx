@@ -10,8 +10,7 @@ import {
   Laptop,
   ShareNetwork,
   Sparkle,
-  WifiSlash,
-  X
+  WifiSlash
 } from '@phosphor-icons/react';
 import AvatarChip from './AvatarChip.jsx';
 import {
@@ -209,34 +208,19 @@ export default function IdentityPickerModal({
             className="w-full max-w-md rounded-t-3xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-5 pt-3 pb-[calc(env(safe-area-inset-bottom,12px)+20px)] text-[var(--text-primary)] shadow-2xl md:rounded-3xl md:p-5"
           >
             {!required && (
-              <div className="mb-3 flex justify-center md:hidden">
-                <span className="h-1 w-10 rounded-full bg-[var(--text-muted)]/35" />
+              <div className="mb-3 flex cursor-grab justify-center active:cursor-grabbing">
+                <span className="h-1 w-11 rounded-full bg-[var(--text-muted)]/35" />
               </div>
             )}
-            <div className="mb-4 flex items-start justify-between gap-3">
-              <div>
-                <h2 className="font-editorial m-0 text-[22px] font-medium italic text-[var(--text-primary)]">
-                  {required ? 'Connect with Secret Code' : 'Switch device profile'}
-                </h2>
-                <p className="m-0 mt-1 text-[12px] text-[var(--text-muted)]">
-                  {required
-                    ? 'One-time secret pairing — connects you in real time and never asks again.'
-                    : 'Choose who is using this device right now.'}
-                </p>
-              </div>
-              {!required && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptic?.(6);
-                    onClose?.();
-                  }}
-                  aria-label="Close"
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)]"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
+            <div className="mb-4">
+              <h2 className="font-editorial m-0 text-[22px] font-medium italic text-[var(--text-primary)]">
+                {required ? 'Connect with Secret Code' : 'Switch device profile'}
+              </h2>
+              <p className="m-0 mt-1 text-[12px] text-[var(--text-muted)]">
+                {required
+                  ? 'One-time secret pairing — connects you in real time and never asks again.'
+                  : 'Choose who is using this device right now.'}
+              </p>
             </div>
 
             {required ? (

@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion as Motion, AnimatePresence } from 'framer-motion';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { Button } from './Button';
 
 /**
@@ -50,19 +50,22 @@ export function ConfirmDialog({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            drag={!busy ? 'y' : false}
+            dragConstraints={{ top: 0, bottom: 260 }}
+            dragElastic={{ top: 0.04, bottom: 0.45 }}
+            onDragEnd={(_, info) => {
+              if (!busy && (info.offset.y > 70 || info.velocity.y > 360)) {
+                onCancel?.();
+              }
+            }}
             onClick={(e) => e.stopPropagation()}
-            className="app-card-strong w-full max-w-sm p-5 relative"
+            className="app-card-strong w-full max-w-sm px-5 pt-3 pb-5 relative"
           >
-            <button
-              type="button"
-              onClick={() => !busy && onCancel?.()}
-              aria-label="Close dialog"
-              className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full app-well flex items-center justify-center text-[var(--text-muted)] cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+            <div className="mb-3 flex cursor-grab justify-center active:cursor-grabbing">
+              <span className="h-1 w-11 rounded-full bg-[var(--text-muted)]/35" />
+            </div>
 
-            <div className="flex items-start gap-3 pr-7">
+            <div className="flex items-start gap-3">
               <div
                 className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
                 style={{
