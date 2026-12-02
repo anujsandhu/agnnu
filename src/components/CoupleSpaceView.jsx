@@ -139,6 +139,14 @@ const BUCKET_CATEGORIES = [
 
 const BUCKET_PICKER_OPTIONS = BUCKET_CATEGORIES.filter((c) => c.id !== 'all');
 
+const WHISPER_QUICK_REPLIES = [
+  'Missing you 🤍',
+  'Thinking of u ✨',
+  'Call me? 📞',
+  'On my way 🚗',
+  'Love you ❤️'
+];
+
 const BUCKET_BADGE_MAP = {
   dream: 'Date',
   travel: 'Travel',
@@ -251,7 +259,7 @@ function formatRelative(ts) {
 
 function WhisperThread({ messages, me, partnerName, showTyping, expanded = false }) {
   return (
-    <div className={expanded ? 'flex flex-col gap-2.5' : 'flex flex-col gap-1.5'}>
+    <div className={expanded ? 'flex flex-col gap-3' : 'flex flex-col gap-1.5'}>
       {messages.map((msg) => {
         const isMine = msg.from === me;
         const senderLabel = isMine ? 'You' : partnerName;
@@ -263,17 +271,21 @@ function WhisperThread({ messages, me, partnerName, showTyping, expanded = false
           >
             <div
               className={`${
-                expanded ? 'max-w-[82%] px-3.5 py-2.5 text-[14px]' : 'max-w-[85%] px-3 py-1.5 text-[12.5px]'
-              } rounded-2xl leading-snug select-text ${
+                expanded
+                  ? 'max-w-[82%] px-4 py-2.5 text-[14.5px] leading-relaxed shadow-[var(--shadow-card)]'
+                  : 'max-w-[85%] px-3 py-1.5 text-[12.5px] leading-snug'
+              } rounded-2xl select-text ${
                 isMine
                   ? 'rounded-br-sm bg-[var(--accent)] text-[var(--accent-ink)]'
-                  : 'rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-primary)]'
+                  : expanded
+                    ? 'rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] text-[var(--text-primary)]'
+                    : 'rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-primary)]'
               }`}
             >
               <p className="m-0 break-words">{msg.text}</p>
             </div>
-            <span className={`mt-0.5 px-1 text-[var(--text-muted)] ${expanded ? 'text-[10.5px]' : 'text-[9.5px]'}`}>
-              {senderLabel} · {formatRelative(msgTs)}
+            <span className={`mt-1 px-1.5 text-[var(--text-muted)] ${expanded ? 'text-[10.5px]' : 'text-[9.5px]'}`}>
+              {isMine ? `${formatRelative(msgTs)} ✓` : `${senderLabel} · ${formatRelative(msgTs)}`}
             </span>
           </div>
         );
@@ -281,8 +293,10 @@ function WhisperThread({ messages, me, partnerName, showTyping, expanded = false
       {showTyping && (
         <div className="flex items-start">
           <div
-            className={`rounded-2xl rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--surface-well)] italic text-[var(--text-muted)] ${
-              expanded ? 'px-3.5 py-2 text-[12.5px]' : 'px-3 py-1.5 text-[11px]'
+            className={`rounded-2xl rounded-bl-sm border border-[var(--border-subtle)] italic text-[var(--text-muted)] ${
+              expanded
+                ? 'bg-[var(--surface-card-strong)] px-4 py-2.5 text-[13px] shadow-[var(--shadow-card)]'
+                : 'bg-[var(--surface-well)] px-3 py-1.5 text-[11px]'
             }`}
           >
             {partnerName} is typing…
@@ -733,13 +747,12 @@ export default function CoupleSpaceView({
     }
   };
 
-  const handleSaveWhisper = async (e) => {
-    e.preventDefault();
-    const text = whisperDraft.trim();
+  const submitWhisperText = async (rawText, { fromDraft = false } = {}) => {
+    const text = String(rawText || '').trim();
     if (!text || whisperSending) return;
     if (!ensureOnline('send a whisper message')) return;
     haptic?.(10);
-    setWhisperDraft('');
+    if (fromDraft) setWhisperDraft('');
     setWhisperSending(true);
     const optimisticId = `w-local-${Date.now()}`;
     const localEntry = {
@@ -761,10 +774,15 @@ export default function CoupleSpaceView({
       flashSent('Sent 💌');
     } catch {
       setOptimisticWhispers((prev) => prev.filter((w) => w.id !== optimisticId));
-      setWhisperDraft(text);
+      if (fromDraft) setWhisperDraft(text);
     } finally {
       setWhisperSending(false);
     }
+  };
+
+  const handleSaveWhisper = async (e) => {
+    e.preventDefault();
+    await submitWhisperText(whisperDraft, { fromDraft: true });
   };
 
   const handleAddBucket = async (e) => {
@@ -2588,7 +2606,7 @@ export default function CoupleSpaceView({
             >
               <CardArtwork src={US_CARD_ART.whisper} opacity={0.14} />
 
-              <header className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-3.5 pb-2.5 pt-[calc(env(safe-area-inset-top,10px)+8px)]">
+              <header className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-3.5 pb-3 pt-[calc(env(safe-area-inset-top,12px)+10px)]">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <button
                     type="button"
@@ -2602,36 +2620,48 @@ export default function CoupleSpaceView({
                   >
                     <CaretLeft className="h-4.5 w-4.5" weight="bold" />
                   </button>
-                  <AvatarChip
-                    name={partnerName}
-                    imageUrl={partnerProfile?.avatarUrl}
-                    size={36}
-                    isPartner={partnerKey === 'anvesha'}
-                  />
+                  <div className="relative shrink-0">
+                    <AvatarChip
+                      src={partnerProfile?.avatarUrl}
+                      name={partnerName}
+                      size="h-9 w-9"
+                      textSize="text-[13px]"
+                      isPartner={partnerKey === 'anvesha'}
+                    />
+                    {partnerOnline && (
+                      <span className="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full bg-[var(--status-success)] ring-2 ring-[var(--surface-header)]" />
+                    )}
+                  </div>
                   <div className="min-w-0">
                     <h2 className="m-0 truncate text-[15px] font-semibold leading-tight text-[var(--text-primary)]">
-                      Whisper chat
+                      {partnerName}
                     </h2>
                     <div className="truncate text-[11px] text-[var(--text-muted)]">
                       {partnerTyping && partnerTypingEntry?.target === 'whisper'
-                        ? `${partnerName} is typing…`
+                        ? 'typing a whisper…'
                         : partnerOnline
-                          ? `${partnerName} · Live now`
+                          ? 'Live now · Whisper chat'
                           : partnerStatusUpdatedAt > 0
-                            ? `${partnerName} · ${formatRelative(partnerStatusUpdatedAt)}`
-                            : `${myDisplayName} & ${partnerName}`}
+                            ? `Active ${formatRelative(partnerStatusUpdatedAt)} · ${partnerMood}`
+                            : `Whisper chat · ${partnerMood}`}
                     </div>
                   </div>
                 </div>
-                <span className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-muted)]">
-                  Last {whisperMessages.length || 0} / 5
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-muted)]">
+                  <ChatBubble3D className="h-3.5 w-3.5" />
+                  <span>{whisperMessages.length || 0} / 5</span>
                 </span>
               </header>
 
               <div
                 ref={whisperScrollRef}
-                className="relative z-10 flex flex-1 flex-col overflow-y-auto px-4 py-4"
+                className="relative z-10 flex flex-1 flex-col overflow-y-auto px-4 pt-4 pb-3"
               >
+                <div className="mx-auto mb-4 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-3 py-1 text-[10.5px] text-[var(--text-muted)] shadow-sm">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+                  <span>Private live space · Last 5 whispers synced</span>
+                </div>
+
                 <div className="mt-auto">
                   {whisperMessages.length > 0 ? (
                     <WhisperThread
@@ -2644,56 +2674,73 @@ export default function CoupleSpaceView({
                   ) : (
                     <div className="py-12 text-center">
                       <ChatBubble3D className="mx-auto mb-2.5 h-10 w-10" />
-                      <p className="m-0 text-[13.5px] font-medium text-[var(--text-primary)]">
+                      <p className="m-0 text-[14px] font-medium text-[var(--text-primary)]">
                         Start whispering with {partnerName}
                       </p>
                       <p className="m-0 mt-1 text-[12px] text-[var(--text-muted)]">
-                        Your last 5 messages stay synced live on both phones.
+                        Tap a quick message below or write your own line.
                       </p>
                     </div>
                   )}
                 </div>
               </div>
 
-              <form
-                onSubmit={(e) => {
-                  whisperTyping.stopTyping();
-                  handleSaveWhisper(e);
-                }}
-                className="relative z-10 flex shrink-0 items-center gap-2 border-t border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-3.5 pt-2.5 pb-[calc(env(safe-area-inset-bottom,12px)+10px)]"
-              >
-                <input
-                  type="text"
-                  value={whisperDraft}
-                  onChange={(e) => {
-                    setWhisperDraft(e.target.value);
-                    if (e.target.value.trim()) whisperTyping.notifyTyping();
-                    else whisperTyping.stopTyping();
+              <div className="relative z-10 shrink-0 border-t border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-3.5 pt-2 pb-[calc(env(safe-area-inset-bottom,12px)+10px)]">
+                <div className="no-scrollbar mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  {WHISPER_QUICK_REPLIES.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      disabled={whisperSending}
+                      onClick={() => submitWhisperText(preset)}
+                      className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95 cursor-pointer disabled:opacity-50"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    whisperTyping.stopTyping();
+                    handleSaveWhisper(e);
                   }}
-                  onBlur={whisperTyping.stopTyping}
-                  placeholder={`Message ${partnerName}…`}
-                  className="app-input h-10 min-w-0 flex-1 px-3.5 text-[13.5px] focus:outline-none select-text"
-                />
-                <button
-                  type="button"
-                  disabled={whisperInspireBusy}
-                  onClick={handleInspireWhisper}
-                  title="Craft a fresh romantic message"
-                  aria-label="Generate message idea"
-                  className="app-well inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--accent)] cursor-pointer disabled:opacity-50"
+                  className="flex items-center gap-2"
                 >
-                  <Sparkle className={`h-4.5 w-4.5 ${whisperInspireBusy ? 'animate-spin' : ''}`} weight="fill" />
-                </button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={!whisperDraft.trim() || whisperSending}
-                  className="h-10 gap-1.5 px-4"
-                >
-                  <PaperPlaneTilt className="h-4 w-4" weight="fill" />
-                  <span>Send</span>
-                </Button>
-              </form>
+                  <div className="app-input flex h-11 min-w-0 flex-1 items-center gap-1 rounded-full pr-1.5 pl-4">
+                    <input
+                      type="text"
+                      value={whisperDraft}
+                      onChange={(e) => {
+                        setWhisperDraft(e.target.value);
+                        if (e.target.value.trim()) whisperTyping.notifyTyping();
+                        else whisperTyping.stopTyping();
+                      }}
+                      onBlur={whisperTyping.stopTyping}
+                      placeholder={`Message ${partnerName}…`}
+                      className="h-full min-w-0 flex-1 bg-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
+                    />
+                    <button
+                      type="button"
+                      disabled={whisperInspireBusy}
+                      onClick={handleInspireWhisper}
+                      title="Craft a fresh romantic message"
+                      aria-label="Generate message idea"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--accent)] hover:bg-[var(--accent-tint)] cursor-pointer disabled:opacity-50"
+                    >
+                      <Sparkle className={`h-4.5 w-4.5 ${whisperInspireBusy ? 'animate-spin' : ''}`} weight="fill" />
+                    </button>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={!whisperDraft.trim() || whisperSending}
+                    aria-label="Send whisper"
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)] shadow-sm active:scale-95 cursor-pointer disabled:opacity-45"
+                  >
+                    <PaperPlaneTilt className="h-4.5 w-4.5" weight="fill" />
+                  </button>
+                </form>
+              </div>
             </motion.div>
           )}
         </AnimatePresence>,
