@@ -726,3 +726,71 @@ export function MusicNote3D({ className = 'w-5 h-5' }) {
     </motion.svg>
   );
 }
+
+/**
+ * 3D Clay Rising Sun (Morning Check-In)
+ */
+export function SunMorning3D({ className = 'w-7 h-7' }) {
+  const uid = cleanId(useId());
+  return (
+    <motion.svg
+      viewBox="0 0 28 28"
+      fill="none"
+      className={className}
+      animate={{ y: [0, -0.7, 0] }}
+      transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
+    >
+      <defs>
+        <radialGradient id={`${uid}-sun`} cx="35%" cy="30%" r="72%">
+          <stop offset="0%" stopColor="#fef08a" />
+          <stop offset="55%" stopColor="#fb923c" />
+          <stop offset="100%" stopColor="#c2410c" />
+        </radialGradient>
+      </defs>
+      <circle cx="14" cy="14" r="6.2" fill={`url(#${uid}-sun)`} stroke="rgba(255,255,255,0.78)" strokeWidth="0.85" />
+      <path
+        d="M14 3.2V5.4M14 22.6V24.8M3.2 14H5.4M22.6 14H24.8M6.4 6.4L8 8M20 20L21.6 21.6M21.6 6.4L20 8M8 20L6.4 21.6"
+        stroke="#fb923c"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+      />
+      <circle cx="11.8" cy="11.6" r="1.4" fill="rgba(255,255,255,0.68)" />
+    </motion.svg>
+  );
+}
+
+/**
+ * 3D Clay Crescent Moon & Star (Evening Check-In)
+ */
+export function MoonEvening3D({ className = 'w-7 h-7' }) {
+  const uid = cleanId(useId());
+  return (
+    <motion.svg
+      viewBox="0 0 28 28"
+      fill="none"
+      className={className}
+      animate={{ y: [0, -0.6, 0], rotate: [0, 3, 0] }}
+      transition={{ duration: 3.8, repeat: Infinity, ease: 'easeInOut' }}
+    >
+      <defs>
+        <linearGradient id={`${uid}-moon`} x1="6" y1="4" x2="22" y2="24" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#e0e7ff" />
+          <stop offset="55%" stopColor="#a78bfa" />
+          <stop offset="100%" stopColor="#5b21b6" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M19.8 18.6C18.5 19.2 17 19.5 15.5 19.5C10.5 19.5 6.5 15.5 6.5 10.5C6.5 8.1 7.4 6 8.9 4.4C5.7 5.7 3.5 8.9 3.5 12.6C3.5 17.5 7.5 21.5 12.4 21.5C15.5 21.5 18.2 19.9 19.8 18.6Z"
+        fill="#4c1d95"
+        transform="translate(1 1)"
+      />
+      <path
+        d="M19.8 18.6C18.5 19.2 17 19.5 15.5 19.5C10.5 19.5 6.5 15.5 6.5 10.5C6.5 8.1 7.4 6 8.9 4.4C5.7 5.7 3.5 8.9 3.5 12.6C3.5 17.5 7.5 21.5 12.4 21.5C15.5 21.5 18.2 19.9 19.8 18.6Z"
+        fill={`url(#${uid}-moon)`}
+        stroke="rgba(255,255,255,0.75)"
+        strokeWidth="0.85"
+      />
+      <path d="M21 6.5L21.7 8.4L23.6 9.1L21.7 9.8L21 11.7L20.3 9.8L18.4 9.1L20.3 8.4L21 6.5Z" fill="#fde68a" />
+    </motion.svg>
+  );
+}

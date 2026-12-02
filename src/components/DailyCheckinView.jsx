@@ -5,16 +5,15 @@ import {
   Camera,
   CheckCircle,
   CircleNotch,
-  MoonStars,
-  SunHorizon,
   X
 } from '@phosphor-icons/react';
-import { Flame3D } from './Icons3D.jsx';
+import { Camera3D, Flame3D, MoonEvening3D, SunMorning3D } from './Icons3D.jsx';
 import { launchConfetti } from '../utils/confetti.js';
 import { M3_LIGHTBOX_MOTION, M3_TOAST_MOTION, m3CardProps } from '../utils/androidMotion.js';
 import AvatarChip from './AvatarChip.jsx';
 import { SkeletonBlock } from './Skeletons.jsx';
 import { PullToRefresh } from './gestures/PullToRefresh.jsx';
+import { CardArtwork } from './ui/CardArtwork.jsx';
 
 const CameraCaptureModal = lazy(() => import('./CameraCaptureModal.jsx'));
 import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
@@ -198,13 +197,15 @@ export default function DailyCheckinView({
       id: 'morning',
       title: 'Morning check-in',
       windowText: 'Mandatory · 5 AM – 4 PM IST',
-      Icon: SunHorizon
+      Icon: SunMorning3D,
+      artSrc: '/us-cards/quicknotes.webp'
     },
     {
       id: 'evening',
       title: 'Evening check-in',
       windowText: 'Mandatory · 4 PM – Midnight',
-      Icon: MoonStars
+      Icon: MoonEvening3D,
+      artSrc: '/us-cards/whisper.webp'
     }
   ];
 
@@ -267,17 +268,22 @@ export default function DailyCheckinView({
       >
         <div className="mx-auto w-full max-w-5xl space-y-4">
           {/* Today's Mandatory Task Hero Card */}
-          <motion.div {...m3CardProps(0)} className="app-card-strong p-4.5 md:p-5">
+          <motion.div {...m3CardProps(0)} className="app-card-strong relative overflow-hidden p-4.5 md:p-5">
+            <CardArtwork src="/us-cards/hero.webp" opacity={0.22} />
+            <div className="relative z-10">
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="font-editorial m-0 text-[20px] font-medium italic text-[var(--text-primary)]">
-                  {activeSlot === 'morning' ? 'Morning photo task' : 'Evening photo task'}
-                </h2>
-                <p className="m-0 mt-0.5 text-[12.5px] text-[var(--text-muted)]">
-                  {mySlotDone
-                    ? `Your ${activeSlot} photo is submitted`
-                    : `Required before ${activeSlot === 'morning' ? '4:00 PM' : 'midnight'}`}
-                </p>
+              <div className="flex items-center gap-2.5">
+                <Camera3D className="h-8 w-8 shrink-0" active />
+                <div>
+                  <h2 className="font-editorial m-0 text-[20px] font-medium italic text-[var(--text-primary)]">
+                    {activeSlot === 'morning' ? 'Morning photo task' : 'Evening photo task'}
+                  </h2>
+                  <p className="m-0 mt-0.5 text-[12.5px] text-[var(--text-muted)]">
+                    {mySlotDone
+                      ? `Your ${activeSlot} photo is submitted`
+                      : `Required before ${activeSlot === 'morning' ? '4:00 PM' : 'midnight'}`}
+                  </p>
+                </div>
               </div>
               {mySlotDone ? (
                 <span
@@ -332,6 +338,7 @@ export default function DailyCheckinView({
                 <span>Send mandatory photo alert to {partnerName}</span>
               </button>
             )}
+            </div>
           </motion.div>
 
           {/* Morning & Evening Side-by-Side Photo Slots */}
@@ -347,15 +354,15 @@ export default function DailyCheckinView({
                 <motion.div
                   key={slot.id}
                   {...m3CardProps(slotIdx + 1)}
-                  className={`app-card p-4.5 ${
+                  className={`app-card relative overflow-hidden p-4.5 ${
                     isCurrentWindow ? '!border-[var(--accent)]/50' : ''
                   }`}
                 >
+                  <CardArtwork src={slot.artSrc} opacity={0.22} />
+                  <div className="relative z-10">
                   <div className="mb-3.5 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)]/14 text-[var(--accent)]">
-                        <SlotIcon className="h-4.5 w-4.5" weight="duotone" />
-                      </span>
+                      <SlotIcon className="h-8 w-8 shrink-0" />
                       <div>
                         <h3 className="m-0 text-[15px] font-semibold text-[var(--text-primary)]">
                           {slot.title}
@@ -439,6 +446,7 @@ export default function DailyCheckinView({
                       );
                     })}
                   </div>
+                  </div>
                 </motion.div>
               );
             })}
@@ -446,7 +454,9 @@ export default function DailyCheckinView({
 
           {/* Past Days Check-In Log */}
           {historyDays.length > 0 && (
-            <motion.div {...m3CardProps(3)} className="app-card p-4.5">
+            <motion.div {...m3CardProps(3)} className="app-card relative overflow-hidden p-4.5">
+              <CardArtwork src="/us-cards/specialdays.webp" opacity={0.2} />
+              <div className="relative z-10">
               <h3 className="m-0 mb-3 text-[15px] font-semibold text-[var(--text-primary)]">
                 Recent days
               </h3>
@@ -497,6 +507,7 @@ export default function DailyCheckinView({
                     </div>
                   </div>
                 ))}
+              </div>
               </div>
             </motion.div>
           )}

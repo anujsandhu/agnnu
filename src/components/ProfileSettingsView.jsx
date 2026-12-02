@@ -44,6 +44,7 @@ import { compressImageForCache } from '../utils/imageCache.js';
 import AvatarChip from './AvatarChip.jsx';
 import CameraCaptureModal from './CameraCaptureModal.jsx';
 import { LockHeart3D, Palette3D, ShieldLock3D, SparkStar3D } from './Icons3D.jsx';
+import { CardArtwork } from './ui/CardArtwork.jsx';
 
 async function prepareAvatarUploadUrl(file) {
   const { src: localDataUrl } = await compressImageForCache(file, { maxDim: 720, quality: 0.9 });
@@ -335,10 +336,12 @@ export default function ProfileSettingsView({
               )}
 
               {/* 1. Profile */}
-              <div className="app-card p-4">
+              <div className="app-card relative overflow-hidden p-4">
+                <CardArtwork src="/us-cards/hero.webp" opacity={0.18} />
+                <div className="relative z-10">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <SparkStar3D className="h-5 w-5" />
+                  <div className="flex items-center gap-2.5">
+                    <SparkStar3D className="h-7 w-7 shrink-0" />
                     <h3 className="m-0 text-[13.5px] font-semibold">Profile</h3>
                   </div>
                   {profileMsg && <span className="text-[11px] font-medium text-[var(--accent)]">{profileMsg}</span>}
@@ -433,13 +436,16 @@ export default function ProfileSettingsView({
                 </form>
 
                 {profileError && <p className="m-0 mt-1.5 text-[11px] font-medium text-red-400">{profileError}</p>}
+                </div>
               </div>
 
               {/* 2. Partner Pairing */}
-              <div className="app-card p-4">
+              <div className="app-card relative overflow-hidden p-4">
+                <CardArtwork src="/us-cards/whisper.webp" opacity={0.18} />
+                <div className="relative z-10">
                 <div className="mb-2.5 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <LockHeart3D className="h-5 w-5" />
+                  <div className="flex items-center gap-2.5">
+                    <LockHeart3D className="h-7 w-7 shrink-0" />
                     <h3 className="m-0 text-[13.5px] font-semibold">Partner pairing</h3>
                   </div>
                   <button
@@ -534,12 +540,15 @@ export default function ProfileSettingsView({
                     </button>
                   </div>
                 )}
+                </div>
               </div>
 
               {/* 3. Controls & Security (Clean Divided Rows) */}
-              <div className="app-card p-4">
-                <div className="mb-2 flex items-center gap-2">
-                  <ShieldLock3D className="h-5 w-5" />
+              <div className="app-card relative overflow-hidden p-4">
+                <CardArtwork src="/us-cards/alarm.webp" opacity={0.18} />
+                <div className="relative z-10">
+                <div className="mb-2 flex items-center gap-2.5">
+                  <ShieldLock3D className="h-7 w-7 shrink-0" />
                   <h3 className="m-0 text-[13.5px] font-semibold">Privacy &amp; controls</h3>
                 </div>
 
@@ -766,13 +775,16 @@ export default function ProfileSettingsView({
                     )}
                   </div>
                 </div>
+                </div>
               </div>
 
               {/* 4. Theme & Non-Personal Backdrops */}
-              <div className="app-card p-4">
+              <div className="app-card relative overflow-hidden p-4">
+                <CardArtwork src="/us-cards/mood.webp" opacity={0.18} />
+                <div className="relative z-10">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Palette3D className="h-5 w-5" />
+                  <div className="flex items-center gap-2.5">
+                    <Palette3D className="h-7 w-7 shrink-0" />
                     <h3 className="m-0 text-[13.5px] font-semibold">Appearance</h3>
                   </div>
                   {appearanceMsg && <span className="text-[11px] font-medium text-[var(--accent)]">{appearanceMsg}</span>}
@@ -867,6 +879,7 @@ export default function ProfileSettingsView({
                       </button>
                     );
                   })}
+                </div>
                 </div>
               </div>
             </div>

@@ -17,7 +17,6 @@ import {
   Check,
   DotsSixVertical,
   Heart,
-  Images,
   Moon,
   PaperPlaneTilt,
   Pause,
@@ -57,6 +56,7 @@ import AvatarChip from './AvatarChip.jsx';
 import { SkeletonBlock } from './Skeletons.jsx';
 import { PullToRefresh } from './gestures/PullToRefresh.jsx';
 import { Button } from './ui/Button.jsx';
+import { CardArtwork } from './ui/CardArtwork.jsx';
 import { ConfirmDialog } from './ui/Dialog.jsx';
 import { EmptyState } from './ui/EmptyState.jsx';
 import { StatusBadge } from './ui/StatusBadge.jsx';
@@ -197,24 +197,7 @@ function UsCard({ tileId, children }) {
         className="relative overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-subtle)] p-4 shadow-[var(--shadow-card)]"
         style={{ background: 'var(--surface-whisper)', color: 'var(--text-whisper)' }}
       >
-        {artSrc && (
-          <img
-            src={artSrc}
-            alt=""
-            aria-hidden="true"
-            loading="lazy"
-            decoding="async"
-            className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover opacity-[0.18] saturate-[1.05]"
-          />
-        )}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-[1]"
-          style={{
-            background:
-              'linear-gradient(160deg, var(--surface-card-strong) 12%, transparent 65%, var(--surface-card) 100%)'
-          }}
-        />
+        <CardArtwork src={artSrc} opacity={0.18} />
         <div className="relative z-10">{children}</div>
       </div>
     );
@@ -222,24 +205,7 @@ function UsCard({ tileId, children }) {
 
   return (
     <div className={`relative overflow-hidden ${isHero ? 'app-card-strong p-5 md:p-6' : 'app-card p-5'}`}>
-      {artSrc && (
-        <img
-          src={artSrc}
-          alt=""
-          aria-hidden="true"
-          loading="lazy"
-          decoding="async"
-          className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover opacity-[0.22] saturate-[1.06]"
-        />
-      )}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-[1]"
-        style={{
-          background:
-            'linear-gradient(160deg, var(--surface-card-strong) 12%, transparent 62%, var(--surface-card) 100%)'
-        }}
-      />
+      <CardArtwork src={artSrc} opacity={0.22} />
       <div className="relative z-10">{children}</div>
     </div>
   );
@@ -249,9 +215,7 @@ function CardHeader({ Icon, eyebrow = '', title, right }) {
   return (
     <div className="mb-4 flex items-center justify-between gap-2.5">
       <div className="flex min-w-0 items-center gap-2.5">
-        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl app-well">
-          <Icon className="h-5 w-5" />
-        </span>
+        <Icon className="h-8 w-8 shrink-0" />
         <div className="min-w-0">
           {eyebrow && (
             <div className="type-label text-[var(--accent)] opacity-85 truncate">{eyebrow}</div>
@@ -447,11 +411,6 @@ export default function CoupleSpaceView({
   const upcomingOccasions = useMemo(
     () => getUpcomingOccasions(specialDates).slice(0, 6),
     [specialDates, istStatus.days]
-  );
-
-  const recentMemories = useMemo(
-    () => (Array.isArray(portraits) ? portraits.filter((p) => p?.src).slice(0, 3) : []),
-    [portraits]
   );
 
   const syncedDailyQuestion = coupleState?.customQuestions?.[dailyPrompt.dayKey] || '';
@@ -1151,14 +1110,12 @@ export default function CoupleSpaceView({
                   </button>
                 </div>
 
-                {/* Live Connection Strip + Mood + Recent Memories */}
-                <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-3">
+                {/* Live Connection Strip + Mood */}
+                <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
                   {/* Location & Distance */}
                   <div className="app-well flex items-center justify-between gap-3 px-3.5 py-3">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-card)] border border-[var(--border-subtle)]">
-                        <Pin3D className="h-5 w-5" />
-                      </span>
+                      <Pin3D className="h-7 w-7 shrink-0" />
                       <div className="min-w-0">
                         <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
                           {distanceLabel || (sharingLocation ? 'Locating…' : 'Distance off')}
@@ -1215,39 +1172,6 @@ export default function CoupleSpaceView({
                       </div>
                     </div>
                   </div>
-
-                  {/* Recent Memories Strip */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      haptic?.(6);
-                      onOpenAlbum?.();
-                    }}
-                    className="app-well flex items-center justify-between gap-3 px-3.5 py-2.5 text-left cursor-pointer hover:border-[var(--border-strong)]"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-[10.5px] font-medium text-[var(--text-muted)]">
-                        <Images className="h-3.5 w-3.5 text-[var(--accent)]" />
-                        <span>Recent memories</span>
-                      </div>
-                      <div className="truncate text-[12.5px] font-semibold text-[var(--text-primary)] mt-0.5">
-                        {recentMemories.length > 0
-                          ? `${portraits.length} saved portrait${portraits.length === 1 ? '' : 's'}`
-                          : 'Open shared album'}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center -space-x-2">
-                      {recentMemories.map((p) => (
-                        <img
-                          key={p.id}
-                          src={p.src}
-                          alt={p.caption || 'Recent memory'}
-                          loading="lazy"
-                          className="h-9 w-9 rounded-xl object-cover ring-2 ring-[var(--surface-well)]"
-                        />
-                      ))}
-                    </div>
-                  </button>
                 </div>
               </UsCard>
             );
@@ -1374,7 +1298,7 @@ export default function CoupleSpaceView({
                   ) : (
                     <div className="mb-3.5">
                       <EmptyState
-                        icon={<MusicNote3D className="h-6 w-6" />}
+                        icon={<MusicNote3D className="h-8 w-8" />}
                         title="No song picked today"
                         description="Drop a YouTube link for a song reminding you of us today."
                       />
@@ -1409,11 +1333,9 @@ export default function CoupleSpaceView({
 
             if (tileId === 'whisper') return wrapTile(
               <UsCard tileId="whisper">
-                <div className="mb-2.5 flex items-center gap-2">
-                  <span className="app-well inline-flex h-7 w-7 items-center justify-center rounded-lg">
-                    <ChatBubble3D className="h-4 w-4" />
-                  </span>
-                  <h2 className="m-0 text-[14px] font-semibold tracking-tight text-[var(--text-primary)]">
+                <div className="mb-2.5 flex items-center gap-2.5">
+                  <ChatBubble3D className="h-7 w-7 shrink-0" />
+                  <h2 className="m-0 text-[14.5px] font-semibold tracking-tight text-[var(--text-primary)]">
                     Whisper note
                   </h2>
                 </div>

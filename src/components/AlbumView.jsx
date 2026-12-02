@@ -6,9 +6,7 @@ import {
   CaretLeft,
   CaretRight,
   CircleNotch,
-  DownloadSimple,
   Heart,
-  Image as ImageIcon,
   Rows,
   Sparkle,
   SquaresFour,
@@ -17,7 +15,7 @@ import {
   WifiSlash,
   X
 } from '@phosphor-icons/react';
-import { SparkStar3D } from './Icons3D.jsx';
+import { Camera3D, SparkStar3D } from './Icons3D.jsx';
 import { cacheRemoteMedia, getCachedMediaUrl } from '../utils/imageCache.js';
 import {
   M3_EMPHASIZED_EASE,
@@ -32,6 +30,7 @@ import { PinchZoomViewer } from './gestures/PinchZoomViewer.jsx';
 import { PullToRefresh } from './gestures/PullToRefresh.jsx';
 import { SwipeCardDeck } from './gestures/SwipeCardDeck.jsx';
 import { Button } from './ui/Button.jsx';
+import { CardArtwork } from './ui/CardArtwork.jsx';
 import { ConfirmDialog } from './ui/Dialog.jsx';
 import { EmptyState } from './ui/EmptyState.jsx';
 import { StatusBadge } from './ui/StatusBadge.jsx';
@@ -473,63 +472,67 @@ export default function AlbumView({
         </div>
 
         {/* All Memories Header + Layout Switcher + Filter Chips */}
-        <div className="mx-auto mb-4 flex w-full max-w-6xl flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2">
-            <h2 className="font-editorial m-0 text-[19px] font-medium italic text-[var(--text-primary)]">
-              Timeline
-            </h2>
-            <StatusBadge tone="muted">{filteredPhotos.length}</StatusBadge>
-            <div className="ml-1 inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] p-0.5" role="group" aria-label="Gallery layout">
-              <button
-                type="button"
-                onClick={() => {
-                  haptic?.(5);
-                  setViewLayout('grid');
-                }}
-                aria-label="Grid layout"
-                className={`inline-flex h-6.5 w-7 items-center justify-center rounded-full text-[11px] transition-colors cursor-pointer ${
-                  viewLayout === 'grid' ? 'bg-[var(--accent)] text-[var(--accent-ink)]' : 'text-[var(--text-muted)]'
-                }`}
-              >
-                <SquaresFour className="h-3.5 w-3.5" weight={viewLayout === 'grid' ? 'fill' : 'regular'} />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  haptic?.(5);
-                  setViewLayout('stack');
-                }}
-                aria-label="Interactive swipe stack"
-                className={`inline-flex h-6.5 w-7 items-center justify-center rounded-full text-[11px] transition-colors cursor-pointer ${
-                  viewLayout === 'stack' ? 'bg-[var(--accent)] text-[var(--accent-ink)]' : 'text-[var(--text-muted)]'
-                }`}
-              >
-                <Rows className="h-3.5 w-3.5" weight={viewLayout === 'stack' ? 'fill' : 'regular'} />
-              </button>
-            </div>
-          </div>
-
-          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
-            {filters.map((item) => {
-              const active = filter === item.id;
-              return (
+        <div className="app-card relative overflow-hidden mx-auto mb-4 w-full max-w-6xl p-3.5">
+          <CardArtwork src="/us-cards/bucket.webp" opacity={0.18} />
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2">
+              <SparkStar3D className="h-7 w-7 shrink-0" />
+              <h2 className="font-editorial m-0 text-[19px] font-medium italic text-[var(--text-primary)]">
+                Timeline
+              </h2>
+              <StatusBadge tone="muted">{filteredPhotos.length}</StatusBadge>
+              <div className="ml-1 inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] p-0.5" role="group" aria-label="Gallery layout">
                 <button
-                  key={item.id}
                   type="button"
                   onClick={() => {
                     haptic?.(5);
-                    setFilter(item.id);
+                    setViewLayout('grid');
                   }}
-                  className={`shrink-0 rounded-full px-3 py-1 text-[11.5px] transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)]'
-                      : 'border border-[var(--border-subtle)] bg-[var(--surface-card)] font-medium text-[var(--text-muted)]'
+                  aria-label="Grid layout"
+                  className={`inline-flex h-6.5 w-7 items-center justify-center rounded-full text-[11px] transition-colors cursor-pointer ${
+                    viewLayout === 'grid' ? 'bg-[var(--accent)] text-[var(--accent-ink)]' : 'text-[var(--text-muted)]'
                   }`}
                 >
-                  {item.label} · {counts[item.id] ?? 0}
+                  <SquaresFour className="h-3.5 w-3.5" weight={viewLayout === 'grid' ? 'fill' : 'regular'} />
                 </button>
-              );
-            })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic?.(5);
+                    setViewLayout('stack');
+                  }}
+                  aria-label="Interactive swipe stack"
+                  className={`inline-flex h-6.5 w-7 items-center justify-center rounded-full text-[11px] transition-colors cursor-pointer ${
+                    viewLayout === 'stack' ? 'bg-[var(--accent)] text-[var(--accent-ink)]' : 'text-[var(--text-muted)]'
+                  }`}
+                >
+                  <Rows className="h-3.5 w-3.5" weight={viewLayout === 'stack' ? 'fill' : 'regular'} />
+                </button>
+              </div>
+            </div>
+
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+              {filters.map((item) => {
+                const active = filter === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      haptic?.(5);
+                      setFilter(item.id);
+                    }}
+                    className={`shrink-0 rounded-full px-3 py-1 text-[11.5px] transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)]'
+                        : 'border border-[var(--border-subtle)] bg-[var(--surface-card)] font-medium text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {item.label} · {counts[item.id] ?? 0}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -545,7 +548,7 @@ export default function AlbumView({
         ) : filteredPhotos.length === 0 ? (
           <div className="mx-auto max-w-md">
             <EmptyState
-              icon={<ImageIcon className="h-6 w-6" />}
+              icon={<Camera3D className="h-9 w-9" active />}
               title="No memories in this filter"
               description="Tap Add photo above — daily check-in photos also save here automatically."
               actionLabel="Add a photo"
