@@ -10,8 +10,6 @@ import {
   CaretUp,
   Check,
   DotsSixVertical,
-  Eye,
-  EyeSlash,
   Heart,
   Images,
   MusicNotes,
@@ -33,7 +31,6 @@ import {
   ChatBubble3D,
   EnvelopeLove3D,
   HeartSpark3D,
-  LockHeart3D,
   Pin3D,
   SparkStar3D
 } from './Icons3D.jsx';
@@ -188,7 +185,7 @@ function UsCard({ tileId, children }) {
   if (isWhisper) {
     return (
       <div
-        className="relative overflow-hidden rounded-[var(--radius-card-strong)] border border-[var(--border-strong)] p-5 shadow-[var(--shadow-card)]"
+        className="relative overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-subtle)] p-4 shadow-[var(--shadow-card)]"
         style={{ background: 'var(--surface-whisper)', color: 'var(--text-whisper)' }}
       >
         {artSrc && (
@@ -198,14 +195,15 @@ function UsCard({ tileId, children }) {
             aria-hidden="true"
             loading="lazy"
             decoding="async"
-            className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover opacity-[0.22] saturate-[1.08]"
+            className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover opacity-[0.18] saturate-[1.05]"
           />
         )}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-[1]"
           style={{
-            background: 'linear-gradient(155deg, rgba(22, 12, 18, 0.72), rgba(34, 15, 24, 0.6))'
+            background:
+              'linear-gradient(160deg, var(--surface-card-strong) 12%, transparent 65%, var(--surface-card) 100%)'
           }}
         />
         <div className="relative z-10">{children}</div>
@@ -350,7 +348,6 @@ export default function CoupleSpaceView({
   const [occTitle, setOccTitle] = useState('');
   const [occDate, setOccDate] = useState('');
   const [whisperDraft, setWhisperDraft] = useState('');
-  const [whisperRevealed, setWhisperRevealed] = useState(false);
   const [alarmMode, setAlarmMode] = useState(getSavedAlarmMode);
   const [alarmDraft, setAlarmDraft] = useState('');
   const [alarmStatus, setAlarmStatus] = useState('');
@@ -1317,65 +1314,28 @@ export default function CoupleSpaceView({
 
             if (tileId === 'whisper') return wrapTile(
               <UsCard tileId="whisper">
-                <div className="mb-3.5 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-black/15">
-                      <LockHeart3D className="h-5 w-5" />
-                    </span>
-                    <div>
-                      <div className="type-label text-[var(--accent)]">Private seal</div>
-                      <h2 className="m-0 text-[15px] font-semibold tracking-tight">Secret whisper</h2>
-                    </div>
-                  </div>
-                  {secretWhisper?.text && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        haptic?.(6);
-                        setWhisperRevealed((v) => {
-                          if (!v) onTrackActivity?.('viewed_whisper', 'unsealed your Secret Whisper 💌');
-                          return !v;
-                        });
-                      }}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-black/15 px-3 text-[11.5px] font-semibold cursor-pointer"
-                    >
-                      {whisperRevealed ? <EyeSlash className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                      <span>{whisperRevealed ? 'Hide' : 'Unseal'}</span>
-                    </button>
-                  )}
+                <div className="mb-2.5 flex items-center gap-2">
+                  <span className="app-well inline-flex h-7 w-7 items-center justify-center rounded-lg">
+                    <ChatBubble3D className="h-4 w-4" />
+                  </span>
+                  <h2 className="m-0 text-[14px] font-semibold tracking-tight text-[var(--text-primary)]">
+                    Whisper note
+                  </h2>
                 </div>
 
                 {secretWhisper?.text ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      haptic?.(8);
-                      setWhisperRevealed((v) => {
-                        if (!v) onTrackActivity?.('viewed_whisper', 'unsealed your Secret Whisper 💌');
-                        return !v;
-                      });
-                    }}
-                    className="mb-3 block w-full rounded-2xl border border-[var(--border-subtle)] bg-black/15 p-3.5 text-left cursor-pointer"
-                  >
-                    <p
-                      className={`font-editorial m-0 text-[15.5px] italic leading-relaxed transition-all duration-300 ${
-                        whisperRevealed ? 'blur-none select-text' : 'blur-[5px] select-none'
-                      }`}
-                    >
+                  <div className="mb-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3.5 py-2.5">
+                    <p className="font-editorial m-0 text-[14.5px] italic leading-snug text-[var(--text-primary)] select-text">
                       “{secretWhisper.text}”
                     </p>
-                    <div className="mt-2.5 flex items-center justify-between text-[11px] opacity-75">
-                      <span>
-                        {whisperRevealed
-                          ? `— ${secretWhisper.from === 'anuj' ? 'Anuj' : 'Anvesha'}`
-                          : `From ${secretWhisper.from === 'anuj' ? 'Anuj' : 'Anvesha'} · Tap to unseal`}
-                      </span>
+                    <div className="mt-1 flex items-center justify-between text-[10.5px] text-[var(--text-muted)]">
+                      <span>— {secretWhisper.from === 'anuj' ? 'Anuj' : 'Anvesha'}</span>
                       <span>{formatRelative(secretWhisper.at || secretWhisper.createdAt)}</span>
                     </div>
-                  </button>
+                  </div>
                 ) : (
-                  <p className="m-0 mb-3 text-[12.5px] italic opacity-75">
-                    Seal a quiet thought only you two can open.
+                  <p className="m-0 mb-2.5 text-[12px] italic text-[var(--text-muted)]">
+                    Leave a sweet short line for your partner.
                   </p>
                 )}
 
@@ -1395,21 +1355,21 @@ export default function CoupleSpaceView({
                       else whisperTyping.stopTyping();
                     }}
                     onBlur={whisperTyping.stopTyping}
-                    placeholder="Write a secret whisper…"
-                    className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-black/15 px-3.5 text-[13px] placeholder:opacity-55 focus:outline-none select-text"
+                    placeholder="Write a small sweet note…"
+                    className="app-input h-9 min-w-0 flex-1 px-3 text-[12.5px] focus:outline-none select-text"
                   />
                   <button
                     type="button"
                     disabled={whisperInspireBusy}
                     onClick={handleInspireWhisper}
-                    title="Craft a fresh romantic whisper"
-                    aria-label="Generate whisper idea"
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-black/15 text-[var(--accent)] cursor-pointer disabled:opacity-50"
+                    title="Craft a fresh romantic message"
+                    aria-label="Generate message idea"
+                    className="app-well inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[var(--accent)] cursor-pointer disabled:opacity-50"
                   >
                     <Sparkle className={`h-4 w-4 ${whisperInspireBusy ? 'animate-spin' : ''}`} weight="fill" />
                   </button>
-                  <Button type="submit" size="sm" disabled={!whisperDraft.trim()} className="h-10 px-4">
-                    Seal
+                  <Button type="submit" size="sm" disabled={!whisperDraft.trim()} className="h-9 px-3.5">
+                    Send
                   </Button>
                 </form>
               </UsCard>
