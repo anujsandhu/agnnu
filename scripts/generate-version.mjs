@@ -19,7 +19,7 @@ if (existsSync(gradlePath)) {
 const repo = (process.env.VITE_GITHUB_REPO || 'anujsandhu/anvesha').trim();
 const version = pkg.version || '2.1.0';
 const notes =
-  'Faster startup, editorial UI redesign, seamless old-version partner sync, and persistent pairing across updates.';
+  'Agnnu V4 gesture & motion upgrade, Song of the Day, shared wallpapers, mandatory exact alarms, and camera fixes.';
 const apkUrl =
   (process.env.VITE_ANDROID_APK_URL || '').trim() ||
   `https://github.com/${repo}/releases/latest`;
