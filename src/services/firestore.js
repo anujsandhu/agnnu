@@ -790,3 +790,14 @@ export function subscribeAppRelease(cb) {
     () => {}
   );
 }
+
+export async function fetchAppReleaseDoc() {
+  const db = getDb();
+  if (!db) return null;
+  try {
+    const snap = await getDoc(doc(db, ...APP_RELEASE_DOC_PATH));
+    return snap.exists() ? snap.data() : null;
+  } catch {
+    return null;
+  }
+}

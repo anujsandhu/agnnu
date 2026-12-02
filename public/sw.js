@@ -1,4 +1,4 @@
-const CACHE_NAME = 'iloveyou-app-v4';
+const CACHE_NAME = 'iloveyou-app-v5';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -32,8 +32,14 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never serve cached update manifest or service worker script
-  if (url.pathname === '/version.json' || url.pathname === '/sw.js') {
+  // Never intercept update manifest, service worker script, or Vite dev/HMR endpoints
+  if (
+    url.pathname === '/version.json' ||
+    url.pathname === '/sw.js' ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.startsWith('/@')
+  ) {
     return;
   }
 

@@ -168,25 +168,15 @@ export async function fetchRemoteVersionManifest() {
   }
 
   const customUrl = (import.meta.env?.VITE_VERSION_CHECK_URL || '').trim();
-  const [customManifest, rawGhManifest, ghReleaseRaw] = await Promise.all([
-    customUrl ? fetchJsonNoStore(customUrl) : Promise.resolve(null),
-    fetchJsonNoStore(GITHUB_RAW_VERSION_URL),
-    fetchJsonNoStore(GITHUB_RELEASES_LATEST_API, { Accept: 'application/vnd.github+json' })
-  ]);
+  if (!customUrl) return null;
 
-  const ghRelease = parseGitHubRelease(ghReleaseRaw);
-  const best = pickNewestCandidate([
-    customManifest ? { ...customManifest, source: 'custom' } : null,
-    rawGhManifest ? { ...rawGhManifest, source: 'github-raw' } : null,
-    ghRelease
-  ]);
+  const customManifest = await fetchJsonNoStore(customUrl);
+  if (!customManifest) return null;
 
-  if (!best) return null;
   return {
-    ...best,
-    playUrl: best.playUrl || PLAY_STORE_URL,
-    apkUrl: best.apkUrl || ghRelease?.apkUrl || PLAY_STORE_URL,
-    webUrl: best.webUrl || ghRelease?.webUrl || PLAY_STORE_URL
+    ...customManifest,
+    source: 'custom',
+    playUrl: customManifest.playUrl || PLAY_STORE_URL
   };
 }
 

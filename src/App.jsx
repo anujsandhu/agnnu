@@ -56,6 +56,7 @@ import { isCloudinaryConfigured, uploadToCloudinary } from './services/cloudinar
 import {
   clearCoupleAlarm,
   deleteFirestorePortrait,
+  fetchAppReleaseDoc,
   fetchRemoteLockHash,
   isFirebaseConfigured,
   normalizeUsername,
@@ -788,15 +789,19 @@ export default function App() {
       if (!isNativeAppPlatform()) {
         return { available: false, info: null };
       }
-      const manifest = await fetchRemoteVersionManifest();
-      if (manifest && surfaceAvailableUpdate(manifest, { manual })) {
-        return { available: true, info: manifest };
+      const [manifest, releaseDoc] = await Promise.all([
+        fetchRemoteVersionManifest(),
+        fetchAppReleaseDoc()
+      ]);
+      const candidate = manifest || releaseDoc;
+      if (candidate && surfaceAvailableUpdate(candidate, { manual })) {
+        return { available: true, info: candidate };
       }
       if (availableUpdate && isUpdateNewer(availableUpdate)) {
         if (manual) setUpdateModalOpen(true);
         return { available: true, info: availableUpdate };
       }
-      return { available: false, info: manifest };
+      return { available: false, info: candidate };
     },
     [availableUpdate, surfaceAvailableUpdate]
   );

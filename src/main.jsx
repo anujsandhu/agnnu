@@ -4,9 +4,16 @@ import App from './App.jsx';
 import './index.css';
 
 const isNativeCapacitor = Boolean(window.Capacitor?.isNativePlatform?.());
-if (!isNativeCapacitor && 'serviceWorker' in navigator) {
+if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    if (import.meta.env.DEV || isNativeCapacitor) {
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+        .catch(() => {});
+    } else {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
   });
 }
 
