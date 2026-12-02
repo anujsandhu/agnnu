@@ -6,14 +6,18 @@ import {
   Bell,
   BellSlash,
   Camera,
+  Check,
   CheckCircle,
   CircleNotch,
+  Copy,
   Images,
+  Key,
   LockSimple,
   NavigationArrow,
   ShareNetwork,
   Sparkle,
   UserSwitch,
+  WifiSlash,
   X
 } from '@phosphor-icons/react';
 import {
@@ -22,6 +26,7 @@ import {
 } from '../data/themesAndWallpapers.js';
 import { getCloudinaryInfo, isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
 import {
+  createSecretPairingCode,
   getFirebaseProjectId,
   normalizeUsername,
   subscribeFirestoreStatus,
@@ -48,8 +53,11 @@ async function prepareUploadUrl(file, { maxDim, quality, label }) {
 export default function ProfileSettingsView({
   open,
   me,
+  deviceId = '',
   coupleState,
   portraits = [],
+  isOnline = true,
+  onRequireInternet,
   sharingLocation,
   locationError,
   onToggleLocation,
@@ -82,6 +90,8 @@ export default function ProfileSettingsView({
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [uploadingWallpaper, setUploadingWallpaper] = useState(false);
   const [camTarget, setCamTarget] = useState(null); // 'avatar' | 'wallpaper' | null
+  const [codeBusy, setCodeBusy] = useState(false);
+  const [codeCopied, setCodeCopied] = useState(false);
   const [cloudStatus, setCloudStatus] = useState({ status: 'connecting', error: '' });
   const cloudinaryInfo = getCloudinaryInfo();
   const firebaseProjectId = getFirebaseProjectId();
@@ -127,6 +137,10 @@ export default function ProfileSettingsView({
 
   const uploadAvatarFile = async (file) => {
     if (!file) return;
+    if (!isOnline) {
+      onRequireInternet?.('upload and sync your profile photo');
+      return;
+    }
     haptic?.(10);
     setUploadingAvatar(true);
     try {
@@ -140,6 +154,10 @@ export default function ProfileSettingsView({
 
   const uploadWallpaperFile = async (file) => {
     if (!file) return;
+    if (!isOnline) {
+      onRequireInternet?.('upload custom cloud wallpapers');
+      return;
+    }
     haptic?.(10);
     setUploadingWallpaper(true);
     try {
@@ -153,6 +171,10 @@ export default function ProfileSettingsView({
 
   const handleSaveMyProfile = async (e) => {
     e.preventDefault();
+    if (!isOnline) {
+      onRequireInternet?.('sync your name and @username with your partner');
+      return;
+    }
     setProfileError('');
     const cleanName = profileNameDraft.trim() || (me === 'anuj' ? 'Anuj' : 'Anvesha');
     const cleanUser = normalizeUsername(profileUserDraft);
@@ -170,6 +192,10 @@ export default function ProfileSettingsView({
   };
 
   const handleSharePartnerInvite = async () => {
+    if (!isOnline) {
+      onRequireInternet?.('send or update a partner invite');
+      return;
+    }
     setProfileError('');
     const cleanPartnerUser = normalizeUsername(partnerUserDraft || partnerProfile.username);
     if (cleanPartnerUser.length < 3) {
@@ -265,6 +291,15 @@ export default function ProfileSettingsView({
 
             {/* Scrollable Settings Body */}
             <div className="flex-1 space-y-4 overflow-y-auto px-4.5 py-4 pb-[calc(env(safe-area-inset-bottom,12px)+18px)]">
+              {!isOnline && (
+                <div className="flex items-start gap-2.5 rounded-2xl border border-amber-400/35 bg-amber-500/10 p-3 text-[11.5px] leading-snug text-[var(--text-primary)]">
+                  <WifiSlash className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" weight="bold" />
+                  <div>
+                    <span className="font-semibold">Offline mode:</span> Theme, preset wallpapers, notifications &amp; PIN lock work offline. You have to turn on your internet for Profile sync, Secret Code, GPS, and cloud photos.
+                  </div>
+                </div>
+              )}
+
               {/* Profile Photo, Name & @username */}
               <div className="app-card p-4.5">
                 <div className="mb-3 flex items-center justify-between gap-2">
@@ -288,6 +323,10 @@ export default function ProfileSettingsView({
                         type="button"
                         disabled={uploadingAvatar}
                         onClick={() => {
+                          if (!isOnline) {
+                            onRequireInternet?.('upload and sync a new avatar photo');
+                            return;
+                          }
                           haptic?.(8);
                           setCamTarget('avatar');
                         }}
@@ -296,7 +335,15 @@ export default function ProfileSettingsView({
                         <Camera className="h-3 w-3 text-[var(--accent)]" />
                         <span>Click photo</span>
                       </button>
-                      <label className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-1 text-[10.5px] font-medium">
+                      <label
+                        onClick={(e) => {
+                          if (!isOnline) {
+                            e.preventDefault();
+                            onRequireInternet?.('upload a gallery avatar photo');
+                          }
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 py-1 text-[10.5px] font-medium"
+                      >
                         {uploadingAvatar ? (
                           <CircleNotch className="h-3 w-3 animate-spin" />
                         ) : (
@@ -352,6 +399,77 @@ export default function ProfileSettingsView({
                     Save my profile
                   </button>
                 </form>
+
+                {/* Real-Time One-Time Secret Code */}
+                <div className="mt-3.5 border-t border-[var(--border-subtle)] pt-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[11.5px] font-semibold">
+                      <Key className="h-3.5 w-3.5 text-[var(--accent)]" weight="duotone" />
+                      <span>Real-time secret code</span>
+                    </div>
+                    <span className="text-[10.5px] text-[var(--text-muted)]">
+                      Entered once per device
+                    </span>
+                  </div>
+
+                  <div className="app-well flex items-center justify-between gap-2 px-3 py-2">
+                    <div className="min-w-0">
+                      <div className="font-mono-num text-[16px] font-bold tracking-[0.2em] text-[var(--text-primary)]">
+                        {coupleState?.pairing?.code || 'Not set'}
+                      </div>
+                      <div className="text-[10px] text-[var(--text-muted)]">
+                        {coupleState?.pairing?.pairedAt
+                          ? 'Paired & saved · live synced'
+                          : coupleState?.pairing?.code
+                            ? 'Live · Share once with partner'
+                            : 'Tap New code to generate'}
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {coupleState?.pairing?.code && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            haptic?.(6);
+                            try {
+                              await navigator.clipboard?.writeText(coupleState.pairing.code);
+                              setCodeCopied(true);
+                              setTimeout(() => setCodeCopied(false), 1800);
+                            } catch {
+                              // Ignore clipboard restrictions
+                            }
+                          }}
+                          className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[11px] font-medium"
+                        >
+                          {codeCopied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                          <span>{codeCopied ? 'Copied' : 'Copy'}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={codeBusy}
+                        onClick={async () => {
+                          if (!isOnline) {
+                            onRequireInternet?.('generate a new secret pairing code');
+                            return;
+                          }
+                          haptic?.(8);
+                          setCodeBusy(true);
+                          try {
+                            await createSecretPairingCode({ hostId: me, deviceId });
+                            flashProfile('New secret code created');
+                          } finally {
+                            setCodeBusy(false);
+                          }
+                        }}
+                        className="inline-flex h-8 items-center gap-1 rounded-full bg-[var(--accent)] px-3 text-[11px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
+                      >
+                        {codeBusy ? 'Wait…' : 'New code'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
 
                 {/* Partner Invite */}
                 <div className="mt-3.5 border-t border-[var(--border-subtle)] pt-3">
@@ -419,7 +537,13 @@ export default function ProfileSettingsView({
                     </div>
                     <button
                       type="button"
-                      onClick={onToggleLocation}
+                      onClick={() => {
+                        if (!isOnline && !sharingLocation) {
+                          onRequireInternet?.('share live GPS distance with your partner');
+                          return;
+                        }
+                        onToggleLocation();
+                      }}
                       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
                         sharingLocation
                           ? 'bg-emerald-600 text-white'
@@ -517,6 +641,10 @@ export default function ProfileSettingsView({
                             type="button"
                             disabled={checkingUpdate}
                             onClick={async () => {
+                              if (!isOnline) {
+                                onRequireInternet?.('check for Google Play updates');
+                                return;
+                              }
                               haptic?.(6);
                               setCheckingUpdate(true);
                               setUpdateCheckStatus('Checking…');
@@ -722,6 +850,10 @@ export default function ProfileSettingsView({
                     type="button"
                     disabled={uploadingWallpaper}
                     onClick={() => {
+                      if (!isOnline) {
+                        onRequireInternet?.('upload a camera photo as cloud wallpaper');
+                        return;
+                      }
                       haptic?.(8);
                       setCamTarget('wallpaper');
                     }}
@@ -732,6 +864,12 @@ export default function ProfileSettingsView({
                   </button>
 
                   <label
+                    onClick={(e) => {
+                      if (!isOnline) {
+                        e.preventDefault();
+                        onRequireInternet?.('upload a gallery photo as cloud wallpaper');
+                      }
+                    }}
                     className={`relative flex aspect-[4/3] cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--input-bg)] p-1 text-center ${
                       safeCustomWallpaperUrl && !customAlbumPhotos.some((p) => sanitizeImageUrl(p.src) === safeCustomWallpaperUrl)
                         ? 'ring-2 ring-[var(--accent)]'

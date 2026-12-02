@@ -43,6 +43,8 @@ import {
   deleteBucketItem,
   deleteLoveNote,
   deleteSpecialDate,
+  getCachedBucketList,
+  getCachedLoveNotes,
   isFirebaseConfigured,
   saveDailyAnswer,
   saveSecretWhisper,
@@ -120,12 +122,14 @@ export default function CoupleSpaceView({
   currentSlot,
   onOpenDaily,
   resolvedTheme,
+  isOnline = true,
+  onRequireInternet,
   haptic
 }) {
-  const [bucketList, setBucketList] = useState([]);
-  const [bucketLoading, setBucketLoading] = useState(true);
-  const [loveNotes, setLoveNotes] = useState([]);
-  const [notesLoading, setNotesLoading] = useState(true);
+  const [bucketList, setBucketList] = useState(getCachedBucketList);
+  const [bucketLoading, setBucketLoading] = useState(false);
+  const [loveNotes, setLoveNotes] = useState(getCachedLoveNotes);
+  const [notesLoading, setNotesLoading] = useState(false);
   const [newDateText, setNewDateText] = useState('');
   const [newNoteText, setNewNoteText] = useState('');
   const [dailyDraft, setDailyDraft] = useState('');
@@ -244,7 +248,14 @@ export default function CoupleSpaceView({
     setTimeout(() => setSentBadge(''), 2000);
   };
 
+  const ensureOnline = (actionLabel) => {
+    if (isOnline) return true;
+    onRequireInternet?.(actionLabel);
+    return false;
+  };
+
   const handleSendPing = async (ping) => {
+    if (!ensureOnline('send live touches & pings to your partner')) return;
     haptic?.(12);
     flashSent(`Sent ${ping.emoji}`);
     launchConfetti({
@@ -259,6 +270,7 @@ export default function CoupleSpaceView({
   };
 
   const handleQuickMessage = async (label, text) => {
+    if (!ensureOnline('send live alerts to your partner')) return;
     haptic?.(10);
     flashSent('Alert sent');
     await sendCouplePing(me, text || label);
@@ -267,6 +279,7 @@ export default function CoupleSpaceView({
   const handleSaveWhisper = async (e) => {
     e.preventDefault();
     if (!whisperDraft.trim()) return;
+    if (!ensureOnline('seal and send a secret whisper')) return;
     haptic?.(10);
     const text = whisperDraft;
     setWhisperDraft('');
@@ -284,6 +297,7 @@ export default function CoupleSpaceView({
   const handleAddBucket = async (e) => {
     e.preventDefault();
     if (!newDateText.trim()) return;
+    if (!ensureOnline('update your shared bucket list')) return;
     haptic?.(8);
     const text = newDateText;
     setNewDateText('');
@@ -293,6 +307,7 @@ export default function CoupleSpaceView({
   const handleAddNote = async (e) => {
     e.preventDefault();
     if (!newNoteText.trim()) return;
+    if (!ensureOnline('post a love note for your partner')) return;
     haptic?.(8);
     const text = newNoteText;
     setNewNoteText('');
@@ -302,6 +317,7 @@ export default function CoupleSpaceView({
   const handleSaveDaily = async (e) => {
     e.preventDefault();
     if (!dailyDraft.trim()) return;
+    if (!ensureOnline('save your daily question answer')) return;
     haptic?.(8);
     const text = dailyDraft;
     setDailyDraft('');
@@ -309,6 +325,7 @@ export default function CoupleSpaceView({
   };
 
   const handleSendAlarm = async (messageText) => {
+    if (!ensureOnline('ring your partner’s phone alarm')) return;
     const clean = (messageText ?? alarmDraft).trim() || 'Check your phone!';
     primeAlarmAudio();
     haptic?.(16);
@@ -344,6 +361,7 @@ export default function CoupleSpaceView({
   const handleAddOccasion = async (e) => {
     e.preventDefault();
     if (!occTitle.trim() || !occDate) return;
+    if (!ensureOnline('save a new special date')) return;
     const [, m, d] = occDate.split('-').map(Number);
     if (!m || !d) return;
     haptic?.(8);
@@ -949,6 +967,7 @@ export default function CoupleSpaceView({
                     key={mood}
                     type="button"
                     onClick={() => {
+                      if (!ensureOnline('update and sync your live mood')) return;
                       haptic?.(6);
                       updatePartnerMood(me, mood);
                     }}
@@ -1073,6 +1092,7 @@ export default function CoupleSpaceView({
                       <button
                         type="button"
                         onClick={() => {
+                          if (!ensureOnline('remove a synced special date')) return;
                           haptic?.(6);
                           deleteSpecialDate(occ.id);
                         }}
@@ -1143,6 +1163,7 @@ export default function CoupleSpaceView({
                     <button
                       type="button"
                       onClick={() => {
+                        if (!ensureOnline('update your shared bucket list')) return;
                         haptic?.(6);
                         toggleBucketItem(item.id, !item.done);
                       }}
@@ -1168,6 +1189,7 @@ export default function CoupleSpaceView({
                     <button
                       type="button"
                       onClick={() => {
+                        if (!ensureOnline('delete a shared bucket list item')) return;
                         haptic?.(6);
                         deleteBucketItem(item.id);
                       }}
@@ -1256,6 +1278,7 @@ export default function CoupleSpaceView({
                       <button
                         type="button"
                         onClick={() => {
+                          if (!ensureOnline('delete a shared love note')) return;
                           haptic?.(6);
                           deleteLoveNote(note.id);
                         }}

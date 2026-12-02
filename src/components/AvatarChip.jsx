@@ -1,13 +1,36 @@
+import { useEffect, useState } from 'react';
+import { cacheRemoteMedia, getCachedMediaUrl } from '../utils/imageCache.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
 
 export default function AvatarChip({ src, name = 'A', size = 'h-7 w-7', textSize = 'text-[11px]', isPartner = false }) {
   const safeSrc = sanitizeImageUrl(src);
+  const [resolvedSrc, setResolvedSrc] = useState(safeSrc);
   const initial = (name || 'A').trim()[0]?.toUpperCase() || 'A';
 
-  if (safeSrc) {
+  useEffect(() => {
+    let alive = true;
+    if (!safeSrc) {
+      setResolvedSrc(null);
+      return undefined;
+    }
+    setResolvedSrc(safeSrc);
+    getCachedMediaUrl(safeSrc).then((cached) => {
+      if (!alive) return;
+      if (cached) {
+        setResolvedSrc(cached);
+      } else if (/^https?:\/\//i.test(safeSrc)) {
+        cacheRemoteMedia(safeSrc).catch(() => {});
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [safeSrc]);
+
+  if (resolvedSrc) {
     return (
       <img
-        src={safeSrc}
+        src={resolvedSrc}
         alt={name}
         className={`${size} shrink-0 rounded-full object-cover border border-[var(--border-subtle)]`}
       />

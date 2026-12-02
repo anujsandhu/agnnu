@@ -4,6 +4,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   getFirestore,
   initializeFirestore,
@@ -95,8 +96,17 @@ const LOCAL_KEYS = {
   bucket: 'anvesha_bucket_list_v1',
   notes: 'anvesha_love_notes_v1',
   occasions: 'anvesha_special_dates_v1',
-  couple: 'anvesha_couple_state_v1'
+  couple: 'anvesha_couple_state_v1',
+  portraits: 'anvesha_remote_portraits_v1'
 };
+
+function saveLocalQuiet(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota
+  }
+}
 
 const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('anvesha_couple_live') : null;
 const localListeners = new Map();
@@ -147,17 +157,25 @@ export async function fetchFirestorePortraits() {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
+export function getCachedPortraitsMeta() {
+  return readLocal(LOCAL_KEYS.portraits, []);
+}
+
 export function subscribeFirestorePortraits(cb) {
   const db = getDb();
   if (!db) {
-    cb([]);
+    cb(readLocal(LOCAL_KEYS.portraits, []));
     return () => {};
   }
   const q = query(collection(db, PORTRAITS_COL), orderBy('createdAt', 'asc'));
   return onSnapshot(
     q,
-    (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-    () => cb([])
+    (snap) => {
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      saveLocalQuiet(LOCAL_KEYS.portraits, list);
+      cb(list);
+    },
+    () => cb(readLocal(LOCAL_KEYS.portraits, []))
   );
 }
 
@@ -208,6 +226,10 @@ export async function saveRemoteLockHash(pinHash) {
 }
 
 // ---------- Mandatory Daily Morning & Evening Photo Check-Ins ----------
+export function getCachedCheckins() {
+  return readLocal(LOCAL_KEYS.checkins, []);
+}
+
 export function subscribeDailyCheckins(cb) {
   const db = getDb();
   if (!db) return subscribeLocal(LOCAL_KEYS.checkins, [], cb);
@@ -216,7 +238,9 @@ export function subscribeDailyCheckins(cb) {
   return onSnapshot(
     q,
     (snap) => {
-      cb(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      saveLocalQuiet(LOCAL_KEYS.checkins, list);
+      cb(list);
     },
     () => cb(readLocal(LOCAL_KEYS.checkins, []))
   );
@@ -308,6 +332,7 @@ const DEFAULT_COUPLE_STATE = {
   },
   lastPing: null,
   activeAlarm: null,
+  pairing: null,
   typing: {
     anuj: null,
     anvesha: null
@@ -346,11 +371,16 @@ function mergeCoupleState(liveData, signalData) {
     typing: pickNewerPartnerMap(safeSig.typing, safeLive.typing, 'at'),
     lastPing: pickNewerEntry(safeSig.lastPing, safeLive.lastPing, 'at'),
     activeAlarm,
+    pairing: pickNewerEntry(safeSig.pairing, safeLive.pairing, 'pairedAt') || pickNewerEntry(safeSig.pairing, safeLive.pairing, 'createdAt'),
     profiles: {
       anuj: { ...DEFAULT_COUPLE_STATE.profiles.anuj, ...(safeLive.profiles?.anuj || {}) },
       anvesha: { ...DEFAULT_COUPLE_STATE.profiles.anvesha, ...(safeLive.profiles?.anvesha || {}) }
     }
   };
+}
+
+export function getCachedCoupleState() {
+  return mergeCoupleState(readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE));
 }
 
 function mirrorSignalToLegacy(db, patch) {
@@ -382,7 +412,9 @@ export function subscribeCoupleState(cb) {
 
   const emit = () => {
     if (!gotLive || !gotSignals) return;
-    cb(mergeCoupleState(latestLive, latestSignals));
+    const merged = mergeCoupleState(latestLive, latestSignals);
+    saveLocalQuiet(LOCAL_KEYS.couple, merged);
+    cb(merged);
   };
 
   const unsubLive = onSnapshot(
@@ -629,6 +661,10 @@ const DEFAULT_BUCKET_LIST = [
   { id: 'b-3', title: 'Take 100 cute photos in matching outfits', addedBy: 'anvesha', done: false, createdAt: 3 }
 ];
 
+export function getCachedBucketList() {
+  return readLocal(LOCAL_KEYS.bucket, DEFAULT_BUCKET_LIST);
+}
+
 export function subscribeBucketList(cb) {
   const db = getDb();
   if (!db) return subscribeLocal(LOCAL_KEYS.bucket, DEFAULT_BUCKET_LIST, cb);
@@ -638,7 +674,9 @@ export function subscribeBucketList(cb) {
     q,
     (snap) => {
       const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      cb(items.length ? items : DEFAULT_BUCKET_LIST);
+      const resolved = items.length ? items : DEFAULT_BUCKET_LIST;
+      saveLocalQuiet(LOCAL_KEYS.bucket, resolved);
+      cb(resolved);
     },
     () => cb(readLocal(LOCAL_KEYS.bucket, DEFAULT_BUCKET_LIST))
   );
@@ -694,6 +732,10 @@ const DEFAULT_LOVE_NOTES = [
   }
 ];
 
+export function getCachedLoveNotes() {
+  return readLocal(LOCAL_KEYS.notes, DEFAULT_LOVE_NOTES);
+}
+
 export function subscribeLoveNotes(cb) {
   const db = getDb();
   if (!db) return subscribeLocal(LOCAL_KEYS.notes, DEFAULT_LOVE_NOTES, cb);
@@ -703,7 +745,9 @@ export function subscribeLoveNotes(cb) {
     q,
     (snap) => {
       const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      cb(items.length ? items : DEFAULT_LOVE_NOTES);
+      const resolved = items.length ? items : DEFAULT_LOVE_NOTES;
+      saveLocalQuiet(LOCAL_KEYS.notes, resolved);
+      cb(resolved);
     },
     () => cb(readLocal(LOCAL_KEYS.notes, DEFAULT_LOVE_NOTES))
   );
@@ -737,6 +781,10 @@ export async function deleteLoveNote(id) {
 }
 
 // ---------- Custom Special Occasions ----------
+export function getCachedSpecialDates() {
+  return readLocal(LOCAL_KEYS.occasions, []);
+}
+
 export function subscribeSpecialDates(cb) {
   const db = getDb();
   if (!db) return subscribeLocal(LOCAL_KEYS.occasions, [], cb);
@@ -744,9 +792,114 @@ export function subscribeSpecialDates(cb) {
   const q = query(collection(db, OCCASIONS_COL), orderBy('createdAt', 'asc'));
   return onSnapshot(
     q,
-    (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+    (snap) => {
+      const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      saveLocalQuiet(LOCAL_KEYS.occasions, items);
+      cb(items);
+    },
     () => cb(readLocal(LOCAL_KEYS.occasions, []))
   );
+}
+
+// ---------- Real-Time One-Time Secret Code Pairing ----------
+const SECRET_CODE_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+export function normalizeSecretCode(raw = '') {
+  return String(raw)
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 12);
+}
+
+export function generateSecretCode(length = 6) {
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += SECRET_CODE_CHARS[Math.floor(Math.random() * SECRET_CODE_CHARS.length)];
+  }
+  return out;
+}
+
+export async function createSecretPairingCode({ hostId = 'anuj', deviceId = '' } = {}) {
+  const pairing = {
+    code: generateSecretCode(6),
+    hostId,
+    hostDeviceId: deviceId || null,
+    createdAt: Date.now(),
+    pairedAt: null,
+    partnerId: null,
+    partnerDeviceId: null
+  };
+
+  const db = getDb();
+  if (!db) {
+    const cur = mergeCoupleState(readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE));
+    writeLocal(LOCAL_KEYS.couple, { ...cur, pairing });
+    return pairing;
+  }
+
+  const patch = { pairing };
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+  mirrorSignalToLegacy(db, patch);
+  return pairing;
+}
+
+export async function joinBySecretCode({ code, deviceId = '', preferredId = null } = {}) {
+  const cleanCode = normalizeSecretCode(code);
+  if (!cleanCode || cleanCode.length < 4) {
+    return { ok: false, error: 'Enter the 6-character secret code shared by your partner.' };
+  }
+
+  const db = getDb();
+  let state = null;
+  if (!db) {
+    state = mergeCoupleState(readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE));
+  } else {
+    const readDocFresh = (ref) => getDocFromServer(ref).catch(() => getDoc(ref));
+    const [sigSnap, liveSnap] = await Promise.all([
+      readDocFresh(doc(db, ...COUPLE_SIGNAL_DOC_PATH)),
+      readDocFresh(doc(db, ...COUPLE_DOC_PATH))
+    ]);
+    state = mergeCoupleState(
+      liveSnap.exists() ? liveSnap.data() : {},
+      sigSnap.exists() ? sigSnap.data() : {}
+    );
+  }
+
+  const activePairing = state?.pairing;
+  const activeCode = normalizeSecretCode(activePairing?.code || '');
+  if (!activeCode) {
+    return {
+      ok: false,
+      error: 'No active secret code found yet. Ask your partner to tap Create Secret Code first.'
+    };
+  }
+
+  if (cleanCode !== activeCode) {
+    return {
+      ok: false,
+      error: 'Secret code does not match. Double-check with your partner.'
+    };
+  }
+
+  const hostId = activePairing?.hostId === 'anvesha' ? 'anvesha' : 'anuj';
+  const assignedId = preferredId || (hostId === 'anuj' ? 'anvesha' : 'anuj');
+  const nextPairing = {
+    ...activePairing,
+    pairedAt: Date.now(),
+    partnerId: assignedId,
+    partnerDeviceId: deviceId || null
+  };
+
+  if (!db) {
+    writeLocal(LOCAL_KEYS.couple, { ...state, pairing: nextPairing });
+  } else {
+    const patch = { pairing: nextPairing };
+    await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+    mirrorSignalToLegacy(db, patch);
+  }
+
+  return { ok: true, assignedId, pairing: nextPairing };
 }
 
 export async function addSpecialDate({ title, month, day, emoji = '💝' }) {

@@ -55,6 +55,8 @@ export default function DailyCheckinView({
   onSwitchMe,
   checkins,
   loading = false,
+  isOnline = true,
+  onRequireInternet,
   onSaveDailyToAlbum,
   haptic
 }) {
@@ -105,6 +107,10 @@ export default function DailyCheckinView({
 
   const handleUploadPhoto = async (slot, file) => {
     if (!file || uploadingSlot) return;
+    if (!isOnline) {
+      onRequireInternet?.('upload your mandatory daily photo check-in');
+      return;
+    }
     haptic?.(12);
     setUploadingSlot(slot);
     try {
@@ -153,6 +159,15 @@ export default function DailyCheckinView({
     }
   };
 
+  const openCameraForSlot = (slot) => {
+    haptic?.(8);
+    if (!isOnline) {
+      onRequireInternet?.('click and send your mandatory daily photo check-in');
+      return;
+    }
+    setCameraSlot(slot);
+  };
+
   const handleGalleryUpload = (slot) => async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -160,6 +175,10 @@ export default function DailyCheckinView({
   };
 
   const handleNudgePartner = async () => {
+    if (!isOnline) {
+      onRequireInternet?.('send a daily photo reminder to your partner');
+      return;
+    }
     haptic?.(12);
     const label = activeSlot === 'morning'
       ? 'Mandatory Morning photo reminder 📸'
@@ -283,10 +302,7 @@ export default function DailyCheckinView({
               <button
                 type="button"
                 disabled={Boolean(uploadingSlot)}
-                onClick={() => {
-                  haptic?.(8);
-                  setCameraSlot(activeSlot);
-                }}
+                onClick={() => openCameraForSlot(activeSlot)}
                 className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-2xl bg-[var(--accent)] px-4.5 text-[13px] font-semibold text-[var(--accent-ink)] shadow-sm active:scale-95 disabled:opacity-50"
               >
                 {uploadingSlot === activeSlot ? (
@@ -355,10 +371,7 @@ export default function DailyCheckinView({
                     <button
                       type="button"
                       disabled={Boolean(uploadingSlot)}
-                      onClick={() => {
-                        haptic?.(8);
-                        setCameraSlot(slot.id);
-                      }}
+                      onClick={() => openCameraForSlot(slot.id)}
                       className="inline-flex h-8.5 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 text-[11.5px] font-semibold text-[var(--text-primary)] active:scale-95"
                     >
                       <Camera className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
@@ -406,10 +419,7 @@ export default function DailyCheckinView({
                           ) : card.isSelf ? (
                             <button
                               type="button"
-                              onClick={() => {
-                                haptic?.(8);
-                                setCameraSlot(slot.id);
-                              }}
+                              onClick={() => openCameraForSlot(slot.id)}
                               className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-2 p-3 text-center text-[var(--text-muted)]"
                             >
                               <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent)]/15 text-[var(--accent)]">

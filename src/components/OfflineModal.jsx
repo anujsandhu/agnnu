@@ -2,7 +2,13 @@ import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowsClockwise, WifiSlash, X } from '@phosphor-icons/react';
 
-export default function OfflineModal({ open, onRetry, onDismiss, haptic }) {
+export default function OfflineModal({
+  open,
+  featureMessage = '',
+  onRetry,
+  onDismiss,
+  haptic
+}) {
   const [checking, setChecking] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
 
@@ -28,6 +34,12 @@ export default function OfflineModal({ open, onRetry, onDismiss, haptic }) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
+          onClick={() => {
+            if (onDismiss) {
+              haptic?.(6);
+              onDismiss();
+            }
+          }}
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4"
         >
           <motion.section
@@ -35,6 +47,7 @@ export default function OfflineModal({ open, onRetry, onDismiss, haptic }) {
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.95, opacity: 0, y: 6 }}
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            onClick={(e) => e.stopPropagation()}
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="offline-modal-title"
@@ -47,7 +60,7 @@ export default function OfflineModal({ open, onRetry, onDismiss, haptic }) {
                   haptic?.(6);
                   onDismiss();
                 }}
-                aria-label="Continue offline"
+                aria-label="Stay offline"
                 className="absolute top-3.5 right-3.5 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-muted)] active:scale-95"
               >
                 <X className="h-4 w-4" />
@@ -62,10 +75,11 @@ export default function OfflineModal({ open, onRetry, onDismiss, haptic }) {
               id="offline-modal-title"
               className="font-editorial m-0 text-[22px] font-medium italic tracking-tight text-[var(--text-primary)]"
             >
-              Please connect the internet
+              Turn on your internet
             </h2>
             <p className="m-0 mt-1.5 text-[13px] leading-relaxed text-[var(--text-muted)]">
-              Turn on Wi-Fi or mobile data to sync live messages, daily photos, and alarms with each other.
+              {featureMessage ||
+                'You have to turn on your internet (Wi-Fi or mobile data) for albums, cloud settings, and live partner sync.'}
             </p>
 
             {statusMsg && (
@@ -94,7 +108,7 @@ export default function OfflineModal({ open, onRetry, onDismiss, haptic }) {
                   }}
                   className="app-well flex h-10 w-full items-center justify-center text-[12.5px] font-medium text-[var(--text-muted)] active:scale-[0.985]"
                 >
-                  Continue offline
+                  Stay in offline mode
                 </button>
               )}
             </div>

@@ -1,16 +1,151 @@
 const DB_NAME = 'living_portrait_cache_v1';
+const DB_VERSION = 2;
 const STORE_NAME = 'portraits';
+const MEDIA_STORE_NAME = 'mediaBlobs';
+const MAX_CACHED_MEDIA = 60;
 const LS_FALLBACK_KEY = 'living_portrait_cache_fallback_v1';
+
+const blobUrlCache = new Map();
+const inflightMediaCache = new Map();
+
+function isRemoteHttpUrl(url) {
+  return typeof url === 'string' && /^https?:\/\//i.test(url);
+}
+
+function openCacheDb() {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined' || !window.indexedDB) {
+      reject(new Error('IndexedDB unavailable'));
+      return;
+    }
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(MEDIA_STORE_NAME)) {
+        db.createObjectStore(MEDIA_STORE_NAME, { keyPath: 'url' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function getCachedMediaUrl(url) {
+  if (!isRemoteHttpUrl(url)) return url || null;
+  if (blobUrlCache.has(url)) return blobUrlCache.get(url);
+
+  try {
+    const db = await openCacheDb();
+    const record = await new Promise((resolve, reject) => {
+      const tx = db.transaction(MEDIA_STORE_NAME, 'readonly');
+      const req = tx.objectStore(MEDIA_STORE_NAME).get(url);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+    if (record?.blob) {
+      const objectUrl = URL.createObjectURL(record.blob);
+      blobUrlCache.set(url, objectUrl);
+      return objectUrl;
+    }
+  } catch {
+    // Ignore IndexedDB errors
+  }
+  return null;
+}
+
+export async function cacheRemoteMedia(url) {
+  if (!isRemoteHttpUrl(url)) return url || null;
+  if (blobUrlCache.has(url)) return blobUrlCache.get(url);
+  if (inflightMediaCache.has(url)) return inflightMediaCache.get(url);
+
+  const task = (async () => {
+    const existing = await getCachedMediaUrl(url);
+    if (existing) return existing;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+
+    try {
+      const res = await fetch(url, { mode: 'cors' });
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      if (!blob || !blob.size || blob.size > 12 * 1024 * 1024) return null;
+
+      const db = await openCacheDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(MEDIA_STORE_NAME, 'readwrite');
+        const store = tx.objectStore(MEDIA_STORE_NAME);
+        store.put({ url, blob, cachedAt: Date.now() });
+
+        const allReq = store.getAllKeys();
+        allReq.onsuccess = () => {
+          const keys = allReq.result || [];
+          if (keys.length > MAX_CACHED_MEDIA) {
+            const getAllReq = store.getAll();
+            getAllReq.onsuccess = () => {
+              const sorted = (getAllReq.result || []).sort((a, b) => (a.cachedAt || 0) - (b.cachedAt || 0));
+              const excess = sorted.length - MAX_CACHED_MEDIA;
+              for (let i = 0; i < excess; i++) {
+                store.delete(sorted[i].url);
+              }
+            };
+          }
+        };
+
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      }).catch(() => {});
+
+      const objectUrl = URL.createObjectURL(blob);
+      blobUrlCache.set(url, objectUrl);
+      return objectUrl;
+    } catch {
+      return null;
+    } finally {
+      inflightMediaCache.delete(url);
+    }
+  })();
+
+  inflightMediaCache.set(url, task);
+  return task;
+}
 
 export function loadImage(src) {
   return new Promise((resolve, reject) => {
-    const img = new Image();
-    if (/^https?:\/\//i.test(src)) {
-      img.crossOrigin = 'anonymous';
-    }
-    img.onload = () => resolve(img);
-    img.onerror = reject;
-    img.src = src;
+    const run = async () => {
+      let resolvedSrc = src;
+      if (isRemoteHttpUrl(src)) {
+        const cachedUrl = await getCachedMediaUrl(src);
+        if (cachedUrl) resolvedSrc = cachedUrl;
+      }
+
+      const img = new Image();
+      if (isRemoteHttpUrl(resolvedSrc)) {
+        img.crossOrigin = 'anonymous';
+      }
+      img.onload = () => {
+        if (isRemoteHttpUrl(src) && !blobUrlCache.has(src)) {
+          cacheRemoteMedia(src).catch(() => {});
+        }
+        resolve(img);
+      };
+      img.onerror = (err) => {
+        if (resolvedSrc !== src) {
+          // Retry original URL if object URL failed
+          const fallbackImg = new Image();
+          if (isRemoteHttpUrl(src)) fallbackImg.crossOrigin = 'anonymous';
+          fallbackImg.onload = () => resolve(fallbackImg);
+          fallbackImg.onerror = reject;
+          fallbackImg.src = src;
+          return;
+        }
+        reject(err);
+      };
+      img.src = resolvedSrc;
+    };
+
+    run().catch(reject);
   });
 }
 
@@ -44,24 +179,6 @@ export async function compressImageForCache(file, { maxDim = 1600, quality = 0.9
   const compressedUrl = off.toDataURL('image/jpeg', quality);
   const compressedImg = await loadImage(compressedUrl);
   return { src: compressedUrl, img: compressedImg };
-}
-
-function openCacheDb() {
-  return new Promise((resolve, reject) => {
-    if (!window.indexedDB) {
-      reject(new Error('IndexedDB unavailable'));
-      return;
-    }
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'id' });
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
 }
 
 export async function loadCachedPortraits() {

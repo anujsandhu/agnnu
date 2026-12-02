@@ -14,8 +14,10 @@ import {
   Sparkle,
   TextT,
   Trash,
+  WifiSlash,
   X
 } from '@phosphor-icons/react';
+import { cacheRemoteMedia, getCachedMediaUrl } from '../utils/imageCache.js';
 import { getIstDateKey } from '../utils/istTime.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
 import AvatarChip from './AvatarChip.jsx';
@@ -24,7 +26,26 @@ import { SkeletonBlock } from './Skeletons.jsx';
 const PortraitCanvas = lazy(() => import('./PortraitCanvas.jsx'));
 
 function AlbumPhotoTile({ photo, safeSrc, onClick }) {
+  const [resolvedSrc, setResolvedSrc] = useState(safeSrc);
   const [loaded, setLoaded] = useState(() => Boolean(photo.img?.complete));
+
+  useEffect(() => {
+    let alive = true;
+    setResolvedSrc(safeSrc);
+    if (!safeSrc) return undefined;
+    getCachedMediaUrl(safeSrc).then((cached) => {
+      if (!alive) return;
+      if (cached) {
+        setResolvedSrc(cached);
+        setLoaded(true);
+      } else if (/^https?:\/\//i.test(safeSrc)) {
+        cacheRemoteMedia(safeSrc).catch(() => {});
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [safeSrc]);
 
   return (
     <button
@@ -36,7 +57,7 @@ function AlbumPhotoTile({ photo, safeSrc, onClick }) {
         <SkeletonBlock className="h-48 w-full rounded-none" />
       )}
       <img
-        src={safeSrc}
+        src={resolvedSrc}
         alt={photo.label || 'Our photo'}
         loading="lazy"
         onLoad={() => setLoaded(true)}
@@ -54,6 +75,8 @@ export default function AlbumView({
   loadingPortraits = false,
   me,
   profiles,
+  isOnline = true,
+  onRequireInternet,
   onOpenSettings,
   onSwitchMe,
   onChangeHomeMode,
@@ -139,6 +162,10 @@ export default function AlbumView({
     const files = Array.from(e.target.files || []);
     e.target.value = '';
     if (!files.length) return;
+    if (!isOnline) {
+      onRequireInternet?.('upload photos to your shared Album');
+      return;
+    }
     await onUploadFiles(files);
     showToast(`Added ${files.length} photo${files.length > 1 ? 's' : ''}`);
   };
@@ -193,6 +220,10 @@ export default function AlbumView({
               disabled={uploading}
               onClick={() => {
                 haptic?.(8);
+                if (!isOnline) {
+                  onRequireInternet?.('take and upload new photos to your shared Album');
+                  return;
+                }
                 onOpenCamera('');
               }}
               title="Click photo inside app"
@@ -205,6 +236,13 @@ export default function AlbumView({
             <label
               title="Upload photos"
               aria-label="Upload photos"
+              onClick={(e) => {
+                if (!isOnline) {
+                  e.preventDefault();
+                  haptic?.(8);
+                  onRequireInternet?.('upload and sync photos in your Album');
+                }
+              }}
               className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-[12px] font-semibold text-[var(--accent-ink)] shadow-sm active:scale-95 ${
                 uploading ? 'pointer-events-none opacity-65' : ''
               }`}
@@ -274,7 +312,45 @@ export default function AlbumView({
         )}
       </AnimatePresence>
 
-      {/* Scrollable Album Feed: Featured Picture of the Day + Masonry Gallery */}
+      {/* Scrollable Album Feed: Requires Internet for Cloud Albums; Cached Living Portrait stays offline */}
+      {!isOnline ? (
+        <div className="flex flex-1 items-center justify-center px-4 py-6">
+          <div className="app-card-strong w-full max-w-sm p-6 text-center">
+            <div className="mx-auto mb-3.5 flex h-13 w-13 items-center justify-center rounded-2xl bg-[var(--accent)]/15 text-[var(--accent)]">
+              <WifiSlash className="h-7 w-7" weight="duotone" />
+            </div>
+            <h2 className="font-editorial m-0 text-[21px] font-medium italic text-[var(--text-primary)]">
+              Turn on your internet
+            </h2>
+            <p className="m-0 mt-1.5 text-[12.5px] leading-relaxed text-[var(--text-muted)]">
+              You have to turn on your internet (Wi-Fi or mobile data) to open, upload, and sync shared cloud Albums.
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  haptic?.(8);
+                  onRequireInternet?.('open and sync shared cloud Albums');
+                }}
+                className="flex h-10 w-full items-center justify-center rounded-xl bg-[var(--accent)] text-[12.5px] font-semibold text-[var(--accent-ink)] active:scale-[0.985]"
+              >
+                Connect internet
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  haptic?.(6);
+                  onChangeHomeMode('living');
+                }}
+                className="app-well flex h-10 w-full items-center justify-center gap-1.5 text-[12px] font-medium text-[var(--text-primary)] active:scale-[0.985]"
+              >
+                <Sparkle className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
+                <span>Open offline Living Portrait</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
       <div
         className="flex-1 overflow-y-auto px-3.5 py-4 md:px-6 md:py-5"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
@@ -442,6 +518,7 @@ export default function AlbumView({
           </div>
         )}
       </div>
+      )}
 
       {/* Clean Full-Screen Photo Lightbox */}
       <AnimatePresence>
@@ -544,6 +621,10 @@ export default function AlbumView({
                 <button
                   type="button"
                   onClick={async () => {
+                    if (!isOnline) {
+                      onRequireInternet?.('delete synced photos from your cloud Album');
+                      return;
+                    }
                     const target = activePhoto;
                     setLightboxId(null);
                     await onDeletePhoto(target);

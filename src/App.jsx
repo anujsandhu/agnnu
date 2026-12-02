@@ -46,6 +46,7 @@ import { BUILT_IN_PORTRAITS, ROMANTIC_LINES } from './data/portraits.js';
 import { BUILT_IN_WALLPAPERS, DARK_ROMANCE_LINES, DEFAULT_WALLPAPER } from './data/themesAndWallpapers.js';
 import { getIstStatus } from './utils/istTime.js';
 import {
+  cacheRemoteMedia,
   compressImageForCache,
   deletePortraitFromCache,
   loadCachedPortraits,
@@ -58,6 +59,10 @@ import {
   deleteFirestorePortrait,
   fetchAppReleaseDoc,
   fetchRemoteLockHash,
+  getCachedCheckins,
+  getCachedCoupleState,
+  getCachedPortraitsMeta,
+  getCachedSpecialDates,
   isFirebaseConfigured,
   normalizeUsername,
   saveFirestorePortrait,
@@ -119,6 +124,8 @@ const TAB_SLIDE_VARIANTS = {
 };
 
 const ME_STORAGE_KEY = 'anvesha_active_partner_v1';
+const PAIRED_ONCE_KEY = 'anvesha_paired_once_v1';
+const PAIRED_CODE_KEY = 'anvesha_paired_code_v1';
 const DEVICE_ID_STORAGE_KEY = 'anvesha_device_id_v1';
 const THEME_STORAGE_KEY = 'anvesha_theme_pref_v1';
 const WALLPAPER_STORAGE_KEY = 'anvesha_device_wallpaper_v1';
@@ -273,23 +280,20 @@ export default function App() {
   meRef.current = me;
   const [identityChosen, setIdentityChosen] = useState(() => {
     try {
+      const pairedOnce = localStorage.getItem(PAIRED_ONCE_KEY) === '1';
       const saved = localStorage.getItem(ME_STORAGE_KEY);
-      return saved === 'anuj' || saved === 'anvesha';
+      const hasIdentity = saved === 'anuj' || saved === 'anvesha';
+      if (hasIdentity && !pairedOnce) {
+        localStorage.setItem(PAIRED_ONCE_KEY, '1');
+      }
+      return pairedOnce || hasIdentity;
     } catch {
       return false;
     }
   });
   const [identityPickerOpen, setIdentityPickerOpen] = useState(false);
   const [deviceId] = useState(getOrCreateDeviceId);
-  const [coupleState, setCoupleState] = useState({
-    moods: {},
-    locations: {},
-    presence: {},
-    dailyAnswers: {},
-    lastPing: null,
-    wallpaper: { id: BUILT_IN_WALLPAPERS[0].id, customUrl: null },
-    secretWhisper: null
-  });
+  const [coupleState, setCoupleState] = useState(getCachedCoupleState);
   const [themePref, setThemePref] = useState(() => {
     try {
       const saved = localStorage.getItem(THEME_STORAGE_KEY);
@@ -314,15 +318,15 @@ export default function App() {
     }
   });
   const [systemDark, setSystemDark] = useState(getSystemPrefersDark);
-  const [specialDates, setSpecialDates] = useState([]);
+  const [specialDates, setSpecialDates] = useState(getCachedSpecialDates);
   const [sharingLocation, setSharingLocation] = useState(false);
   const [locationError, setLocationError] = useState('');
   const [notifEnabled, setNotifEnabled] = useState(() => getNotificationsPref());
   const [pingToast, setPingToast] = useState(null);
   const [partnerTyping, setPartnerTyping] = useState(null);
   const [incomingAlarm, setIncomingAlarm] = useState(null);
-  const [checkins, setCheckins] = useState([]);
-  const [checkinsLoading, setCheckinsLoading] = useState(true);
+  const [checkins, setCheckins] = useState(getCachedCheckins);
+  const [checkinsLoading, setCheckinsLoading] = useState(() => getCachedCheckins().length === 0);
   const [unreadCheckin, setUnreadCheckin] = useState(false);
   const [permStatus, setPermStatus] = useState({
     camera: 'prompt',
@@ -332,7 +336,8 @@ export default function App() {
   const [permsChecked, setPermsChecked] = useState(false);
 
   const [isOnline, setIsOnline] = useState(getNavigatorOnline);
-  const [offlineDismissed, setOfflineDismissed] = useState(false);
+  const [offlinePromptMsg, setOfflinePromptMsg] = useState('');
+  const [offlineModalOpen, setOfflineModalOpen] = useState(false);
   const [availableUpdate, setAvailableUpdate] = useState(null);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
 
@@ -344,7 +349,7 @@ export default function App() {
     uploadedBy: 'featured'
   }));
   const [portraits, setPortraits] = useState(builtInInitial);
-  const [portraitsLoading, setPortraitsLoading] = useState(true);
+  const [portraitsLoading, setPortraitsLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [portraitCamOpen, setPortraitCamOpen] = useState(false);
   const pendingCamCaptionRef = useRef('');
@@ -428,12 +433,16 @@ export default function App() {
     setIdentityPickerOpen(true);
   }, []);
 
-  const handleSelectIdentity = (nextMe) => {
+  const handleSelectIdentity = useCallback((nextMe, { pairingCode } = {}) => {
     setMe(nextMe);
     setIdentityChosen(true);
     setIdentityPickerOpen(false);
     try {
       localStorage.setItem(ME_STORAGE_KEY, nextMe);
+      localStorage.setItem(PAIRED_ONCE_KEY, '1');
+      if (pairingCode) {
+        localStorage.setItem(PAIRED_CODE_KEY, pairingCode);
+      }
     } catch {
       // Ignore
     }
@@ -443,7 +452,7 @@ export default function App() {
       online: true,
       lastSeenAt: Date.now()
     }).catch(() => {});
-  };
+  }, [deviceId]);
 
   // Auto-pair device when opened from an invite link (?u=username)
   useEffect(() => {
@@ -619,6 +628,15 @@ export default function App() {
     const unsubCheckins = subscribeDailyCheckins((days) => {
       setCheckins(days);
       setCheckinsLoading(false);
+      // Warm recent daily check-in photos in phone storage for fast offline viewing
+      days.slice(0, 5).forEach((day) => {
+        ['morning', 'evening'].forEach((slot) => {
+          ['anuj', 'anvesha'].forEach((who) => {
+            const url = day?.[slot]?.[who]?.imageUrl;
+            if (url) cacheRemoteMedia(url).catch(() => {});
+          });
+        });
+      });
       const currentMe = meRef.current;
       const partner = currentMe === 'anuj' ? 'anvesha' : 'anuj';
       const partnerName = partner === 'anuj' ? 'Anuj' : 'Anvesha';
@@ -742,16 +760,15 @@ export default function App() {
     syncScheduledReminders(occasions);
   }, [notifEnabled, specialDates]);
 
-  // Track real online / offline state so the offline modal prompts right away when disconnected
+  // Track real online / offline state silently; only prompt modal on online-only actions
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const handleOnline = () => {
       setIsOnline(true);
-      setOfflineDismissed(false);
+      setOfflineModalOpen(false);
     };
     const handleOffline = () => {
       setIsOnline(false);
-      setOfflineDismissed(false);
     };
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -764,11 +781,16 @@ export default function App() {
     };
   }, []);
 
+  const requireInternetFor = useCallback((featureText = 'use this online feature') => {
+    setOfflinePromptMsg(`You have to turn on your internet to ${featureText}.`);
+    setOfflineModalOpen(true);
+  }, []);
+
   const handleRetryInternet = useCallback(async () => {
     const ok = await probeInternetConnection();
     if (ok) {
       setIsOnline(true);
-      setOfflineDismissed(false);
+      setOfflineModalOpen(false);
     }
     return ok;
   }, []);
@@ -938,10 +960,16 @@ export default function App() {
       }
     };
 
-    syncMergedPortraits([]).then(() => {
+    // Load instantly from phone storage (IndexedDB + cached metadata) before cloud sync
+    const cachedRemoteMeta = getCachedPortraitsMeta();
+    syncMergedPortraits(cachedRemoteMeta).then(() => {
       if (!alive) return;
       unsubPortraits = subscribeFirestorePortraits((remoteRaw) => {
         syncMergedPortraits(remoteRaw);
+        // Warm phone storage cache in background so future loads need no download
+        remoteRaw.slice(-12).forEach((item) => {
+          if (item?.imageUrl) cacheRemoteMedia(item.imageUrl).catch(() => {});
+        });
       });
       idlePreloadTimer = setTimeout(() => {
         BUILT_IN_PORTRAITS.forEach((p) => {
@@ -1511,6 +1539,8 @@ export default function App() {
                   loadingPortraits={portraitsLoading}
                   me={me}
                   profiles={coupleState?.profiles}
+                  isOnline={isOnline}
+                  onRequireInternet={requireInternetFor}
                   onOpenSettings={() => setProfileSettingsOpen(true)}
                   onSwitchMe={openIdentityPicker}
                   onChangeHomeMode={handleChangeHomeMode}
@@ -1836,6 +1866,10 @@ export default function App() {
                   disabled={uploading}
                   onClick={() => {
                     haptic(8);
+                    if (!isOnline) {
+                      requireInternetFor('take and upload new living portrait photos');
+                      return;
+                    }
                     setPortraitCamOpen(true);
                   }}
                   title="Click a photo in-app to turn into a living portrait"
@@ -1847,6 +1881,13 @@ export default function App() {
 
                 <motion.label
                   whileTap={{ scale: 0.97 }}
+                  onClick={(e) => {
+                    if (!isOnline) {
+                      e.preventDefault();
+                      haptic(8);
+                      requireInternetFor('upload gallery photos to your shared portraits');
+                    }
+                  }}
                   title="Add photos from gallery to upload and save more living portraits"
                   className={`inline-flex h-[34px] w-full cursor-pointer items-center justify-center gap-1 rounded-[10px] bg-[#0b0b0e] px-2 text-[11.5px] font-semibold tracking-wide text-white whitespace-nowrap transition-colors active:bg-[#222228] ${
                     uploading ? 'pointer-events-none opacity-75' : ''
@@ -1880,6 +1921,8 @@ export default function App() {
                   onSwitchMe={openIdentityPicker}
                   checkins={checkins}
                   loading={checkinsLoading}
+                  isOnline={isOnline}
+                  onRequireInternet={requireInternetFor}
                   onSaveDailyToAlbum={handleSaveDailyToAlbum}
                   haptic={haptic}
                 />
@@ -1897,6 +1940,8 @@ export default function App() {
                   currentSlot={currentSlot}
                   onOpenDaily={() => switchToTab('checkin')}
                   resolvedTheme={resolvedTheme}
+                  isOnline={isOnline}
+                  onRequireInternet={requireInternetFor}
                   haptic={haptic}
                 />
               )}
@@ -1951,8 +1996,11 @@ export default function App() {
           <ProfileSettingsView
             open={profileSettingsOpen}
             me={me}
+            deviceId={deviceId}
             coupleState={coupleState}
             portraits={portraits}
+            isOnline={isOnline}
+            onRequireInternet={requireInternetFor}
             sharingLocation={sharingLocation}
             locationError={locationError}
             onToggleLocation={handleToggleLocation}
@@ -1987,6 +2035,9 @@ export default function App() {
             deviceId={deviceId}
             presence={coupleState?.presence}
             profiles={coupleState?.profiles}
+            pairing={coupleState?.pairing}
+            isOnline={isOnline}
+            onRequireInternet={requireInternetFor}
             onSelect={handleSelectIdentity}
             onClose={() => setIdentityPickerOpen(false)}
             haptic={haptic}
@@ -2017,31 +2068,32 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Offline / No-Internet Popup */}
-      {!isOnline && !offlineDismissed && (
+      {/* Contextual Offline / Turn-On-Internet Popup (for online-only Albums, Settings & Cloud Actions) */}
+      {offlineModalOpen && (
         <Suspense fallback={null}>
           <OfflineModal
             open
+            featureMessage={offlinePromptMsg}
             onRetry={handleRetryInternet}
-            onDismiss={() => setOfflineDismissed(true)}
+            onDismiss={() => setOfflineModalOpen(false)}
             haptic={haptic}
           />
         </Suspense>
       )}
 
-      {/* Persistent Offline Reminder Pill if Dismissed */}
-      {!isOnline && offlineDismissed && (
+      {/* Subtle Non-Blocking Offline Mode Indicator */}
+      {!isOnline && !offlineModalOpen && (
         <button
           type="button"
           onClick={() => {
             haptic(8);
-            setOfflineDismissed(false);
+            requireInternetFor('sync albums, partner updates, and cloud settings');
           }}
-          className="fixed left-1/2 z-40 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-rose-500/35 bg-[var(--surface-card-strong)] px-3.5 py-1.5 text-[11.5px] font-semibold text-rose-400 shadow-[var(--shadow-strong)] active:scale-95"
+          className="fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-amber-400/35 bg-[var(--surface-card-strong)] px-3.5 py-1 text-[11px] font-semibold text-amber-400 shadow-[var(--shadow-strong)] active:scale-95"
           style={{ top: 'calc(env(safe-area-inset-top, 10px) + 56px)' }}
         >
           <WifiSlash className="h-3.5 w-3.5 shrink-0" weight="bold" />
-          <span>Offline · Please connect the internet</span>
+          <span>Offline · Cached on phone</span>
         </button>
       )}
 
