@@ -266,7 +266,7 @@ export default function App() {
   const lastTypingPushAtRef = useRef(0);
   const stopAlarmRef = useRef(null);
   const lastCheckinAtRef = useRef(0);
-  const activeTabRef = useRef('portrait');
+  const activeTabRef = useRef('couple');
   const meRef = useRef('anuj');
   const lastLocSentRef = useRef({ lat: 0, lng: 0, at: 0 });
   const tabSwipeRef = useRef({ x: 0, y: 0, blocked: false });
@@ -278,7 +278,7 @@ export default function App() {
     locked: !isSessionUnlocked(getSavedAutoLockMins()),
     mode: 'unlock'
   }));
-  const [activeTab, setActiveTab] = useState('portrait');
+  const [activeTab, setActiveTab] = useState('couple');
   const [tabDirection, setTabDirection] = useState(0);
   const [quickTrayOpen, setQuickTrayOpen] = useState(false);
   const [profileSettingsOpen, setProfileSettingsOpen] = useState(false);

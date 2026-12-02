@@ -46,7 +46,7 @@
 [data-theme="light"] {
   --surface-card: #ffffff;
   --surface-card-strong: #ffffff;
-  --surface-well: #f7eef1;
+  --surface-well: rgba(255, 248, 251, 0.72);
   --surface-header: rgba(255, 250, 252, 0.96);
   --surface-nav: rgba(255, 252, 253, 0.78);
   --surface-whisper: linear-gradient(155deg, #fff1f5 0%, #fae2ea 100%);
@@ -109,6 +109,7 @@
   background: var(--surface-well);
   border: 1px solid var(--border-subtle);
   border-radius: 16px;
+  backdrop-filter: blur(6px);
   transition:
     transform 150ms cubic-bezier(0.2, 0, 0, 1),
     background-color 180ms cubic-bezier(0.2, 0, 0, 1);

@@ -81,6 +81,71 @@ const ALARM_MODES = ALARM_MODE_META.map((item) => ({
   Icon: ALARM_MODE_ICONS[item.id]
 }));
 
+const US_CARD_ART = {
+  hero: '/us-cards/hero.webp',
+  whisper: '/us-cards/whisper.webp',
+  alarm: '/us-cards/alarm.webp',
+  mood: '/us-cards/mood.webp',
+  question: '/us-cards/question.webp',
+  quickNotes: '/us-cards/quicknotes.webp',
+  specialDays: '/us-cards/specialdays.webp',
+  bucket: '/us-cards/bucket.webp',
+  loveNotes: '/us-cards/lovenotes.webp'
+};
+
+function UsCard({ tileId, resolvedTheme, children }) {
+  const artSrc = US_CARD_ART[tileId];
+  const isHero = tileId === 'hero';
+  const isWhisper = tileId === 'whisper';
+  const isLight = resolvedTheme === 'light';
+
+  const scrimStyle = isWhisper
+    ? isLight
+      ? 'linear-gradient(135deg, rgba(255, 242, 246, 0.86) 0%, rgba(250, 224, 234, 0.74) 55%, rgba(246, 206, 220, 0.62) 100%)'
+      : 'linear-gradient(135deg, rgba(26, 7, 15, 0.82) 0%, rgba(36, 9, 20, 0.64) 55%, rgba(18, 5, 10, 0.50) 100%)'
+    : isLight
+      ? 'linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 249, 251, 0.74) 55%, rgba(255, 242, 246, 0.56) 100%)'
+      : resolvedTheme === 'romance'
+        ? 'linear-gradient(135deg, rgba(27, 8, 16, 0.86) 0%, rgba(27, 8, 16, 0.68) 58%, rgba(42, 11, 22, 0.50) 100%)'
+        : 'linear-gradient(135deg, rgba(19, 19, 25, 0.86) 0%, rgba(19, 19, 25, 0.68) 58%, rgba(24, 24, 33, 0.50) 100%)';
+
+  const frameClass = isWhisper
+    ? 'relative overflow-hidden rounded-[24px] border border-[var(--border-strong)] p-4.5 shadow-[var(--shadow-card)] md:p-5'
+    : isHero
+      ? 'app-card-strong relative overflow-hidden p-4.5 md:p-5'
+      : 'app-card relative overflow-hidden p-4.5 md:p-5';
+
+  return (
+    <div
+      className={frameClass}
+      style={isWhisper ? { color: 'var(--text-whisper)' } : undefined}
+    >
+      {artSrc && (
+        <img
+          src={artSrc}
+          alt=""
+          aria-hidden="true"
+          loading={isHero || isWhisper ? 'eager' : 'lazy'}
+          decoding="async"
+          className={`pointer-events-none absolute inset-0 h-full w-full object-cover select-none transition-opacity duration-300 ${
+            isLight ? 'opacity-65' : 'opacity-80'
+          }`}
+        />
+      )}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{ background: scrimStyle }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-white/10"
+      />
+      <div className="relative z-10">{children}</div>
+    </div>
+  );
+}
+
 function CardHeader({ Icon, title, right, iconWeight = 'duotone' }) {
   return (
     <div className="mb-3.5 flex items-center justify-between gap-2.5">
@@ -489,7 +554,7 @@ export default function CoupleSpaceView({
 
             if (tileId === 'hero') return wrapTile(
               // Flagship Hero Card: Duo Presence, Moods & Live Distance
-              <div className="app-card-strong p-4.5 md:p-5">
+              <UsCard tileId="hero" resolvedTheme={resolvedTheme}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3.5">
                 {/* Interlocked Couple Avatars */}
@@ -657,16 +722,13 @@ export default function CoupleSpaceView({
                 ))}
               </div>
             </div>
-          </div>
+          </UsCard>
 
             );
 
             if (tileId === 'whisper') return wrapTile(
               // Secret Sealed Whisper
-              <div
-            className="rounded-[24px] border border-[var(--border-strong)] p-4.5 shadow-[var(--shadow-card)] md:p-5"
-            style={{ background: 'var(--surface-whisper)', color: 'var(--text-whisper)' }}
-          >
+              <UsCard tileId="whisper" resolvedTheme={resolvedTheme}>
             <div className="mb-3 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-[var(--accent)]">
@@ -753,13 +815,13 @@ export default function CoupleSpaceView({
                 Seal
               </button>
             </form>
-          </div>
+          </UsCard>
 
             );
 
             if (tileId === 'alarm') return wrapTile(
               // One-Click Couple Alarm / Buzzer
-              <div className="app-card p-4.5 md:p-5">
+              <UsCard tileId="alarm" resolvedTheme={resolvedTheme}>
             <CardHeader
               Icon={Alarm}
               title="One-click alarm"
@@ -844,13 +906,13 @@ export default function CoupleSpaceView({
                 <span>Buzz</span>
               </button>
             </form>
-          </div>
+          </UsCard>
 
             );
 
             if (tileId === 'mood') return wrapTile(
               // Moods & Pings
-              <div className="app-card p-4.5 md:p-5">
+              <UsCard tileId="mood" resolvedTheme={resolvedTheme}>
             <CardHeader
               Icon={Heart}
               iconWeight="fill"
@@ -926,13 +988,13 @@ export default function CoupleSpaceView({
                 );
               })}
             </div>
-          </div>
+          </UsCard>
 
             );
 
             if (tileId === 'question') return wrapTile(
               // Daily Question
-              <div className="app-card p-4.5 md:p-5">
+              <UsCard tileId="question" resolvedTheme={resolvedTheme}>
             <CardHeader Icon={ChatCircleDots} title="Daily question" />
 
             <p className="font-editorial m-0 mb-3.5 text-[16px] italic leading-snug text-[var(--text-primary)]">
@@ -970,13 +1032,13 @@ export default function CoupleSpaceView({
                 Save
               </button>
             </form>
-          </div>
+          </UsCard>
 
             );
 
             if (tileId === 'quickNotes') return wrapTile(
               // Quick Notes
-              <div className="app-card p-4.5 md:p-5">
+              <UsCard tileId="quickNotes" resolvedTheme={resolvedTheme}>
             <CardHeader Icon={Sparkle} iconWeight="fill" title="Quick notes" />
             <div className="grid grid-cols-2 gap-2">
               {QUICK_NOTES.map((item) => (
@@ -991,13 +1053,13 @@ export default function CoupleSpaceView({
                 </motion.button>
               ))}
             </div>
-          </div>
+          </UsCard>
 
             );
 
             if (tileId === 'specialDays') return wrapTile(
               // Special Days
-              <div className="app-card p-4.5 md:p-5">
+              <UsCard tileId="specialDays" resolvedTheme={resolvedTheme}>
             <CardHeader Icon={CalendarHeart} title="Special days" />
 
             <div className="space-y-2">
@@ -1075,13 +1137,13 @@ export default function CoupleSpaceView({
                 <Plus className="h-4.5 w-4.5" weight="bold" />
               </button>
             </form>
-          </div>
+          </UsCard>
 
             );
 
             if (tileId === 'bucket') return wrapTile(
               // Bucket List
-              <div className="app-card p-4.5 md:p-5">
+              <UsCard tileId="bucket" resolvedTheme={resolvedTheme}>
             <CardHeader
               Icon={ListChecks}
               title="Bucket list"
@@ -1168,13 +1230,13 @@ export default function CoupleSpaceView({
                 <Plus className="h-4.5 w-4.5" weight="bold" />
               </button>
             </form>
-          </div>
+          </UsCard>
 
             );
 
             if (tileId === 'loveNotes') return wrapTile(
               // Love Notes
-              <div className="app-card p-4.5 md:p-5">
+              <UsCard tileId="loveNotes" resolvedTheme={resolvedTheme}>
             <CardHeader Icon={NotePencil} title="Love notes" />
 
             <form
@@ -1244,7 +1306,7 @@ export default function CoupleSpaceView({
                 </AnimatePresence>
               )}
             </div>
-          </div>
+          </UsCard>
             );
             return null;
           });
