@@ -107,8 +107,11 @@ import {
 import {
   checkMandatoryPermissions,
   clearTypingNotification,
+  getNativeCurrentLocation,
   getNativeDeviceStatus,
   getNotificationsPref,
+  openNativeAppSettings,
+  requestLocationPermission,
   requestNotificationAccess,
   setNotificationsPref,
   showAlarmNotification,
@@ -150,6 +153,7 @@ const HOME_MODE_STORAGE_KEY = 'anvesha_home_mode_v1';
 const UNLOCK_SESSION_KEY = 'anvesha_unlock_session_v1';
 const PROC_UNLOCKED_KEY = 'anvesha_proc_unlocked_v1';
 const AUTO_LOCK_MINS_KEY = 'anvesha_auto_lock_mins_v1';
+const LOCATION_PAUSED_KEY = 'anvesha_location_paused_v1';
 
 const getSavedAutoLockMins = () => {
   try {
@@ -911,15 +915,51 @@ export default function App() {
     return () => clearInterval(id);
   }, [partnerTyping]);
 
+  const pushCoordinates = useCallback((rawLat, rawLng, updatedAt = Date.now(), force = false) => {
+    const lat = Number(Number(rawLat).toFixed(5));
+    const lng = Number(Number(rawLng).toFixed(5));
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return;
+    const now = updatedAt || Date.now();
+    const prev = lastLocSentRef.current;
+    const movedKm = prev.at ? haversineDistanceKm(prev.lat, prev.lng, lat, lng) : 999;
+    if (!force && prev.at && movedKm < 0.025 && Date.now() - prev.at < 25_000) return;
+    lastLocSentRef.current = { lat, lng, at: Date.now() };
+    updatePartnerLocation(meRef.current, { lat, lng, updatedAt: now }).catch(() => {});
+  }, []);
+
+  const syncCurrentLocationOnce = useCallback(async (force = false) => {
+    const res = await getNativeCurrentLocation();
+    if (res?.granted && typeof res.lat === 'number' && typeof res.lng === 'number') {
+      setLocationError('');
+      pushCoordinates(res.lat, res.lng, res.updatedAt || Date.now(), force);
+      return true;
+    }
+    return false;
+  }, [pushCoordinates]);
+
   // Check mandatory permissions (Camera, Location, Notifications) and auto-enable GPS & alerts
   const refreshPermissions = useCallback(async () => {
     const next = await checkMandatoryPermissions();
     setPermStatus(next);
     setPermsChecked(true);
-    if (next.location === 'granted') setSharingLocation(true);
+    if (next.location === 'granted') {
+      let paused = false;
+      try {
+        paused = localStorage.getItem(LOCATION_PAUSED_KEY) === '1';
+      } catch {
+        paused = false;
+      }
+      if (!paused) {
+        setSharingLocation(true);
+        setLocationError('');
+        syncCurrentLocationOnce(false);
+      }
+    } else if (next.location === 'denied') {
+      setSharingLocation(false);
+    }
     if (next.notifications === 'granted') setNotifEnabled(true);
     return next;
-  }, []);
+  }, [syncCurrentLocationOnce]);
 
   useEffect(() => {
     if (!lockState.locked && identityChosen) {
@@ -946,37 +986,42 @@ export default function App() {
     };
   }, [lockState.locked, identityChosen, refreshPermissions]);
 
-  // Live GPS location watcher when user toggles Share GPS on
+  // Live GPS location watcher + native bridge sync automatically when allowed
   useEffect(() => {
     if (!sharingLocation) return undefined;
-    if (!navigator.geolocation) {
-      setLocationError('GPS is not supported on this device');
-      setSharingLocation(false);
-      return undefined;
-    }
 
     setLocationError('');
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        setLocationError('');
-        const lat = Number(pos.coords.latitude.toFixed(5));
-        const lng = Number(pos.coords.longitude.toFixed(5));
-        const now = Date.now();
-        const prev = lastLocSentRef.current;
-        const movedKm = prev.at ? haversineDistanceKm(prev.lat, prev.lng, lat, lng) : 999;
-        if (movedKm < 0.025 && now - prev.at < 10_000) return;
-        lastLocSentRef.current = { lat, lng, at: now };
-        updatePartnerLocation(me, { lat, lng, updatedAt: now }).catch(() => {});
-      },
-      (err) => {
-        setLocationError(err?.message || 'Location permission denied');
-        setSharingLocation(false);
-      },
-      { enableHighAccuracy: true, maximumAge: 15000, timeout: 15000 }
-    );
+    syncCurrentLocationOnce(true);
 
-    return () => navigator.geolocation.clearWatch(watchId);
-  }, [sharingLocation, me]);
+    const pollId = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        syncCurrentLocationOnce(false);
+      }
+    }, 35_000);
+
+    let watchId = null;
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          setLocationError('');
+          pushCoordinates(pos.coords.latitude, pos.coords.longitude, Date.now(), false);
+        },
+        (err) => {
+          if (err?.code === 1 && !isNativeAppPlatform()) {
+            setLocationError('Location permission blocked in browser');
+          }
+        },
+        { enableHighAccuracy: false, maximumAge: 45_000, timeout: 25_000 }
+      );
+    }
+
+    return () => {
+      clearInterval(pollId);
+      if (watchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchId);
+      }
+    };
+  }, [sharingLocation, me, pushCoordinates, syncCurrentLocationOnce]);
 
   // Keep native scheduled daily Morning/Night & Special Occasion alarms synced
   useEffect(() => {
@@ -1487,10 +1532,42 @@ export default function App() {
     ? formatDistanceLabel(haversineDistanceKm(myLoc.lat, myLoc.lng, partnerLoc.lat, partnerLoc.lng))
     : null;
 
-  const handleToggleLocation = () => {
+  const handleRequestLocationPermission = useCallback(async () => {
     haptic(8);
     setLocationError('');
-    setSharingLocation((v) => !v);
+    if (permStatus.location === 'denied' && isNativeAppPlatform()) {
+      await openNativeAppSettings();
+      return;
+    }
+    const status = await requestLocationPermission();
+    try { localStorage.removeItem(LOCATION_PAUSED_KEY); } catch { /* Ignore */ }
+    await refreshPermissions();
+    if (status === 'granted') {
+      setSharingLocation(true);
+      await syncCurrentLocationOnce(true);
+    } else if (status === 'denied') {
+      setLocationError('Allow Location in phone settings');
+    }
+  }, [permStatus.location, refreshPermissions, syncCurrentLocationOnce, haptic]);
+
+  const handleToggleLocation = async () => {
+    haptic(8);
+    setLocationError('');
+    if (permStatus.location !== 'granted') {
+      await handleRequestLocationPermission();
+      return;
+    }
+    const next = !sharingLocation;
+    try {
+      if (next) localStorage.removeItem(LOCATION_PAUSED_KEY);
+      else localStorage.setItem(LOCATION_PAUSED_KEY, '1');
+    } catch {
+      // Ignore storage error
+    }
+    setSharingLocation(next);
+    if (next) {
+      await syncCurrentLocationOnce(true);
+    }
   };
 
   const handleToggleNotif = async () => {
@@ -2436,6 +2513,9 @@ export default function App() {
                   specialDates={specialDates}
                   istStatus={istStatus}
                   sharingLocation={sharingLocation}
+                  locationPermStatus={permStatus.location}
+                  onRequestLocation={handleRequestLocationPermission}
+                  onRefreshLocation={() => syncCurrentLocationOnce(true)}
                   myCurrentSlotMissing={myCurrentSlotMissing}
                   currentSlot={currentSlot}
                   portraits={portraits}
@@ -2497,6 +2577,7 @@ export default function App() {
             isOnline={isOnline}
             onRequireInternet={requireInternetFor}
             sharingLocation={sharingLocation}
+            locationPermStatus={permStatus.location}
             locationError={locationError}
             onToggleLocation={handleToggleLocation}
             notifEnabled={notifEnabled}

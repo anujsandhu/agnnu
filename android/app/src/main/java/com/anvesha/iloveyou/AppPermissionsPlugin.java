@@ -12,6 +12,9 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.media.AudioManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -19,7 +22,10 @@ import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import androidx.annotation.RequiresApi;
 import androidx.core.app.ActivityCompat;
@@ -549,5 +555,141 @@ public class AppPermissionsPlugin extends Plugin {
     @PluginMethod
     public void getDeviceStatus(PluginCall call) {
         call.resolve(readLocalDeviceStatus(getContext(), "on"));
+    }
+
+    public static Location readBestLastLocation(Context ctx) {
+        if (ctx == null) return null;
+        boolean fine = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
+            == PackageManager.PERMISSION_GRANTED;
+        boolean coarse = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION)
+            == PackageManager.PERMISSION_GRANTED;
+        if (!fine && !coarse) return null;
+
+        LocationManager lm = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
+        if (lm == null) return null;
+
+        String[] providers = new String[] {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? LocationManager.FUSED_PROVIDER : "fused",
+            LocationManager.GPS_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER
+        };
+        Location best = null;
+        for (String provider : providers) {
+            if (provider == null) continue;
+            try {
+                Location candidate = lm.getLastKnownLocation(provider);
+                if (candidate == null) continue;
+                if (candidate.getLatitude() == 0.0 && candidate.getLongitude() == 0.0) continue;
+                if (best == null || candidate.getTime() > best.getTime()) {
+                    best = candidate;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return best;
+    }
+
+    private static JSObject locationToJson(Location loc) {
+        JSObject ret = new JSObject();
+        ret.put("granted", loc != null);
+        if (loc != null) {
+            ret.put("lat", Math.round(loc.getLatitude() * 100000.0) / 100000.0);
+            ret.put("lng", Math.round(loc.getLongitude() * 100000.0) / 100000.0);
+            ret.put("accuracy", Math.round(loc.getAccuracy()));
+            ret.put("provider", loc.getProvider() != null ? loc.getProvider() : "native");
+            ret.put("updatedAt", loc.getTime() > 0 ? loc.getTime() : System.currentTimeMillis());
+        }
+        return ret;
+    }
+
+    @PluginMethod
+    public void getCurrentLocation(PluginCall call) {
+        if (!isLocationGranted()) {
+            JSObject ret = new JSObject();
+            ret.put("granted", false);
+            ret.put("status", buildStatus().getString("location", "prompt"));
+            call.resolve(ret);
+            return;
+        }
+
+        Context ctx = getContext();
+        Location cached = readBestLastLocation(ctx);
+        long now = System.currentTimeMillis();
+        if (cached != null && (now - cached.getTime()) < 90_000L) {
+            call.resolve(locationToJson(cached));
+            return;
+        }
+
+        LocationManager lm = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
+        if (lm == null) {
+            call.resolve(locationToJson(cached));
+            return;
+        }
+
+        String activeProvider = null;
+        String[] candidates = new String[] {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? LocationManager.FUSED_PROVIDER : null,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.GPS_PROVIDER
+        };
+        for (String provider : candidates) {
+            if (provider == null) continue;
+            try {
+                if (lm.isProviderEnabled(provider)) {
+                    activeProvider = provider;
+                    break;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        if (activeProvider == null) {
+            call.resolve(locationToJson(cached));
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                lm.getCurrentLocation(
+                    activeProvider,
+                    null,
+                    ContextCompat.getMainExecutor(ctx),
+                    (loc) -> call.resolve(locationToJson(loc != null ? loc : cached))
+                );
+                return;
+            } catch (Exception ignored) {
+                call.resolve(locationToJson(cached));
+                return;
+            }
+        }
+
+        AtomicBoolean done = new AtomicBoolean(false);
+        Handler mainHandler = new Handler(Looper.getMainLooper());
+        LocationListener listener = new LocationListener() {
+            @Override
+            public void onLocationChanged(Location loc) {
+                if (done.compareAndSet(false, true)) {
+                    try { lm.removeUpdates(this); } catch (Exception ignored) {}
+                    call.resolve(locationToJson(loc != null ? loc : cached));
+                }
+            }
+            @Override public void onStatusChanged(String p, int s, Bundle e) {}
+            @Override public void onProviderEnabled(String p) {}
+            @Override public void onProviderDisabled(String p) {}
+        };
+        try {
+            lm.requestSingleUpdate(activeProvider, listener, Looper.getMainLooper());
+            mainHandler.postDelayed(() -> {
+                if (done.compareAndSet(false, true)) {
+                    try { lm.removeUpdates(listener); } catch (Exception ignored) {}
+                    call.resolve(locationToJson(readBestLastLocation(ctx)));
+                }
+            }, 6000L);
+        } catch (Exception ignored) {
+            if (done.compareAndSet(false, true)) {
+                call.resolve(locationToJson(cached));
+            }
+        }
     }
 }

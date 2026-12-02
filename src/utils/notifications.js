@@ -147,7 +147,12 @@ export async function requestLocationPermission() {
   if (isCapacitorNative()) {
     try {
       const res = await AppPermissions.requestOne({ permission: 'location' });
-      if (res?.location) return res.location;
+      if (res?.location) {
+        if (res.location === 'granted') {
+          try { sessionStorage.setItem('anvesha_geo_granted', '1'); } catch { /* Ignore */ }
+        }
+        return res.location;
+      }
     } catch {
       // Fallback to geolocation prompt
     }
@@ -258,6 +263,53 @@ export async function getNativeDeviceStatus() {
   } catch {
     return null;
   }
+}
+
+export async function getNativeCurrentLocation() {
+  if (isCapacitorNative()) {
+    try {
+      const res = await AppPermissions.getCurrentLocation();
+      if (res && typeof res.lat === 'number' && typeof res.lng === 'number') {
+        return {
+          granted: true,
+          lat: res.lat,
+          lng: res.lng,
+          accuracy: res.accuracy,
+          updatedAt: res.updatedAt || Date.now()
+        };
+      }
+      if (res && res.granted === false) {
+        return { granted: false, status: res.status || 'prompt' };
+      }
+    } catch {
+      // Fall through to web geolocation fallback below
+    }
+  }
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    return { granted: false, status: 'unavailable' };
+  }
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        try { sessionStorage.setItem('anvesha_geo_granted', '1'); } catch { /* Ignore */ }
+        resolve({
+          granted: true,
+          lat: Number(pos.coords.latitude.toFixed(5)),
+          lng: Number(pos.coords.longitude.toFixed(5)),
+          accuracy: Math.round(pos.coords.accuracy || 0),
+          updatedAt: Date.now()
+        });
+      },
+      (err) => {
+        resolve({
+          granted: false,
+          code: err?.code,
+          message: err?.message || 'Location unavailable'
+        });
+      },
+      { enableHighAccuracy: false, maximumAge: 120_000, timeout: 10_000 }
+    );
+  });
 }
 
 export async function showInstantNotification(title, body) {

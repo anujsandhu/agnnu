@@ -362,40 +362,32 @@ public class PartnerSyncService extends Service implements LocationListener {
             }
             if (locationManager == null) return;
 
-            if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                locationManager.requestLocationUpdates(
-                    LocationManager.GPS_PROVIDER,
-                    20_000L,
-                    20f,
-                    this,
-                    Looper.getMainLooper()
-                );
-                locationUpdatesActive = true;
-            }
-            if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                locationManager.requestLocationUpdates(
-                    LocationManager.NETWORK_PROVIDER,
-                    25_000L,
-                    30f,
-                    this,
-                    Looper.getMainLooper()
-                );
-                locationUpdatesActive = true;
+            String[] providers = new String[] {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? LocationManager.FUSED_PROVIDER : null,
+                LocationManager.GPS_PROVIDER,
+                LocationManager.NETWORK_PROVIDER
+            };
+            for (String provider : providers) {
+                if (provider == null) continue;
+                try {
+                    if (locationManager.isProviderEnabled(provider)) {
+                        locationManager.requestLocationUpdates(
+                            provider,
+                            20_000L,
+                            20f,
+                            this,
+                            Looper.getMainLooper()
+                        );
+                        locationUpdatesActive = true;
+                    }
+                } catch (Exception ignored) {
+                }
             }
 
-            Location lastGps = null;
-            try {
-                lastGps = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
-                if (lastGps == null) {
-                    lastGps = locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
-                }
-            } catch (SecurityException ignored) {
-            }
-            if (lastGps != null) {
-                final Location initialLoc = lastGps;
-                if (executor != null && !executor.isShutdown()) {
-                    executor.execute(() -> pushLocationIfNeeded(initialLoc));
-                }
+            Location lastBest = AppPermissionsPlugin.readBestLastLocation(this);
+            if (lastBest != null && executor != null && !executor.isShutdown()) {
+                final Location initialLoc = lastBest;
+                executor.execute(() -> pushLocationIfNeeded(initialLoc));
             }
         } catch (SecurityException | IllegalArgumentException ignored) {
         }
@@ -491,6 +483,17 @@ public class PartnerSyncService extends Service implements LocationListener {
 
     private void pollCoupleSignalsSafely() {
         try {
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            ensureLocationUpdates(prefs);
+            if (prefs.getBoolean("sharingLocation", true) && hasLocationPermission()) {
+                long now = System.currentTimeMillis();
+                if (lastSentLocAt == 0 || (now - lastSentLocAt) >= 60_000L) {
+                    Location latest = AppPermissionsPlugin.readBestLastLocation(this);
+                    if (latest != null) {
+                        pushLocationIfNeeded(latest);
+                    }
+                }
+            }
             pushDeviceStatusIfChanged(false, "on");
             pollCoupleSignals();
         } catch (Exception ignored) {

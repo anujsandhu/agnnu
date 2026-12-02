@@ -66,6 +66,7 @@ export default function ProfileSettingsView({
   isOnline = true,
   onRequireInternet,
   sharingLocation,
+  locationPermStatus = 'prompt',
   locationError,
   onToggleLocation,
   notifEnabled,
@@ -572,6 +573,13 @@ export default function ProfileSettingsView({
                   <div className="flex items-center justify-between gap-2 py-2.5">
                     <div>
                       <div className="text-[12.5px]">Live GPS distance</div>
+                      <div className="text-[10.5px] text-[var(--text-muted)]">
+                        {locationPermStatus === 'granted'
+                          ? sharingLocation
+                            ? 'Starts automatically whenever Location is allowed'
+                            : 'Paused on this device'
+                          : 'Allow Location once to share automatically'}
+                      </div>
                       {locationError && <div className="text-[10.5px] text-red-400">{locationError}</div>}
                     </div>
                     <button
@@ -583,14 +591,20 @@ export default function ProfileSettingsView({
                         }
                         onToggleLocation();
                       }}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
                         sharingLocation
                           ? 'bg-emerald-600 text-white'
                           : 'border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)]'
                       }`}
                     >
                       <NavigationArrow className="h-3.5 w-3.5" weight={sharingLocation ? 'fill' : 'regular'} />
-                      <span>{sharingLocation ? 'Sharing' : 'Off'}</span>
+                      <span>
+                        {locationPermStatus !== 'granted'
+                          ? 'Allow GPS'
+                          : sharingLocation
+                            ? 'Auto · On'
+                            : 'Paused'}
+                      </span>
                     </button>
                   </div>
 

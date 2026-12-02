@@ -289,6 +289,9 @@ export default function CoupleSpaceView({
   specialDates,
   istStatus,
   sharingLocation,
+  locationPermStatus = 'prompt',
+  onRequestLocation,
+  onRefreshLocation,
   myCurrentSlotMissing,
   currentSlot,
   portraits = [],
@@ -1241,12 +1244,21 @@ export default function CoupleSpaceView({
                       <Pin3D className="h-7 w-7 shrink-0" />
                       <div className="min-w-0">
                         <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
-                          {distanceLabel || (sharingLocation ? 'Locating…' : 'Distance off')}
+                          {distanceLabel ||
+                            (locationPermStatus !== 'granted' && !sharingLocation
+                              ? 'Location off'
+                              : myLoc?.lat
+                                ? 'GPS active'
+                                : 'Locating…')}
                         </div>
                         <div className="truncate text-[11px] text-[var(--text-muted)]">
-                          {partnerLoc?.updatedAt
+                          {partnerLoc?.lat && partnerLoc?.updatedAt
                             ? `${partnerName} · ${formatRelative(partnerLoc.updatedAt)}`
-                            : `${partnerName} hasn't shared`}
+                            : myLoc?.updatedAt
+                              ? `You · ${formatRelative(myLoc.updatedAt)} · Waiting for ${partnerName}`
+                              : locationPermStatus === 'granted' && sharingLocation
+                                ? 'Getting your GPS pin…'
+                                : `${partnerName} hasn't shared yet`}
                         </div>
                       </div>
                     </div>
@@ -1261,16 +1273,37 @@ export default function CoupleSpaceView({
                         <span>Maps</span>
                         <ArrowSquareOut className="h-3 w-3" />
                       </a>
+                    ) : locationPermStatus !== 'granted' ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          haptic?.(6);
+                          onRequestLocation?.();
+                        }}
+                        className="inline-flex h-8 shrink-0 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[11px] font-semibold text-[var(--accent)] cursor-pointer"
+                      >
+                        Allow
+                      </button>
+                    ) : myLoc?.lat && myLoc?.lng ? (
+                      <a
+                        href={`https://maps.google.com/?q=${myLoc.lat},${myLoc.lng}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[11px] font-semibold text-[var(--accent)]"
+                      >
+                        <span>Maps</span>
+                        <ArrowSquareOut className="h-3 w-3" />
+                      </a>
                     ) : (
                       <button
                         type="button"
                         onClick={() => {
                           haptic?.(6);
-                          onOpenSettings?.();
+                          onRefreshLocation?.();
                         }}
                         className="inline-flex h-8 shrink-0 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[11px] font-semibold text-[var(--accent)] cursor-pointer"
                       >
-                        Enable
+                        Refresh
                       </button>
                     )}
                   </div>
