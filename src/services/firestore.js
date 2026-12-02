@@ -377,6 +377,7 @@ const DEFAULT_COUPLE_STATE = {
     text: 'No matter how late it gets, you are always my favorite thought.',
     createdAt: Date.parse('2026-11-18T23:30:00+05:30')
   },
+  whisperHistory: [],
   lastPing: null,
   lastActivity: null,
   activeAlarm: null,
@@ -425,6 +426,47 @@ function pickNewerPartnerMap(sigMap, liveMap, tsKey) {
   return out;
 }
 
+function normalizeWhisperEntry(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  const text = typeof entry.text === 'string' ? entry.text.trim() : '';
+  if (!text) return null;
+  const ts = getEntryTs(entry);
+  const from = entry.from || 'anuj';
+  const id = entry.id || `w-${ts || 0}-${from}`;
+  return {
+    ...entry,
+    id,
+    from,
+    text,
+    at: entry.at || ts || 0,
+    createdAt: entry.createdAt || ts || 0
+  };
+}
+
+export function mergeWhisperHistory(liveData = {}, signalData = {}) {
+  const candidates = [
+    ...(Array.isArray(liveData?.whisperHistory) ? liveData.whisperHistory : []),
+    ...(Array.isArray(signalData?.whisperHistory) ? signalData.whisperHistory : []),
+    liveData?.secretWhisper,
+    signalData?.secretWhisper
+  ];
+  const byId = new Map();
+  for (const raw of candidates) {
+    const item = normalizeWhisperEntry(raw);
+    if (!item) continue;
+    const prev = byId.get(item.id);
+    if (!prev || getEntryTs(item) >= getEntryTs(prev)) {
+      byId.set(item.id, item);
+    }
+  }
+  let items = Array.from(byId.values());
+  if (items.some((w) => w.id !== 'w-default')) {
+    items = items.filter((w) => w.id !== 'w-default');
+  }
+  items.sort((a, b) => getEntryTs(a) - getEntryTs(b));
+  return items.slice(-10);
+}
+
 export function mergeCoupleState(liveData, signalData) {
   const safeLive = liveData || {};
   const safeSig = signalData || {};
@@ -432,6 +474,10 @@ export function mergeCoupleState(liveData, signalData) {
   const activeAlarm = sigAlarmCleared
     ? null
     : pickNewerEntry(safeSig.activeAlarm, safeLive.activeAlarm, 'at');
+  const whisperHistory = mergeWhisperHistory(safeLive, safeSig);
+  const latestWhisper = whisperHistory[whisperHistory.length - 1]
+    || pickNewerByAnyTs(safeSig.secretWhisper, safeLive.secretWhisper)
+    || DEFAULT_COUPLE_STATE.secretWhisper;
 
   return {
     ...DEFAULT_COUPLE_STATE,
@@ -445,7 +491,8 @@ export function mergeCoupleState(liveData, signalData) {
     lastActivity: pickNewerEntry(safeSig.lastActivity, safeLive.lastActivity, 'at'),
     activeAlarm,
     songOfTheDay: pickNewerEntry(safeSig.songOfTheDay, safeLive.songOfTheDay, 'updatedAt') || null,
-    secretWhisper: pickNewerByAnyTs(safeSig.secretWhisper, safeLive.secretWhisper) || DEFAULT_COUPLE_STATE.secretWhisper,
+    secretWhisper: latestWhisper,
+    whisperHistory,
     wallpaper: pickNewerEntry(safeSig.wallpaper, safeLive.wallpaper, 'updatedAt') || DEFAULT_COUPLE_STATE.wallpaper,
     dailyAnswers: mergeDailyAnswers(safeLive.dailyAnswers, safeSig.dailyAnswers),
     customQuestions: { ...(safeLive.customQuestions || {}), ...(safeSig.customQuestions || {}) },
@@ -851,24 +898,31 @@ export async function saveSongOfTheDay(who, { url, title = '', videoId = '' } = 
   return entry;
 }
 
-export async function saveSecretWhisper(from, text) {
+export async function saveSecretWhisper(from, text, existingHistory = []) {
   const clean = text.trim();
   if (!clean) return null;
   const now = Date.now();
   const whisper = {
-    id: `w-${now}`,
+    id: `w-${now}-${Math.random().toString(36).slice(2, 5)}`,
     from,
     text: clean,
     at: now,
     createdAt: now
   };
+  const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+  const whisperHistory = mergeWhisperHistory(
+    { ...cur, whisperHistory: [...(Array.isArray(existingHistory) ? existingHistory : []), ...(Array.isArray(cur?.whisperHistory) ? cur.whisperHistory : [])] },
+    { secretWhisper: whisper, whisperHistory: [whisper] }
+  );
+  const patch = { secretWhisper: whisper, whisperHistory };
+  writeLocal(LOCAL_KEYS.couple, { ...cur, ...patch });
+
   const db = getDb();
   if (!db) {
-    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
-    writeLocal(LOCAL_KEYS.couple, { ...cur, secretWhisper: whisper });
     return whisper;
   }
-  await setDoc(doc(db, ...COUPLE_DOC_PATH), { secretWhisper: whisper }, { merge: true });
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+  await mirrorSignalToLegacy(db, patch);
   return whisper;
 }
 

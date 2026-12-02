@@ -1,5 +1,4 @@
 import { useId } from 'react';
-import { motion } from 'framer-motion';
 
 function cleanId(raw) {
   return raw.replace(/[^a-zA-Z0-9_-]/g, '');
@@ -11,16 +10,10 @@ function cleanId(raw) {
 export function Heart3D({ className = 'w-6 h-6', active = false }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 32 32"
       fill="none"
-      className={className}
-      animate={
-        active
-          ? { scale: [1, 1.09, 1, 1.05, 1], y: [0, -0.8, 0] }
-          : { y: [0, -0.4, 0] }
-      }
-      transition={{ duration: active ? 2.1 : 3.6, repeat: Infinity, ease: 'easeInOut' }}
+      className={active ? `${className} scale-105` : className}
     >
       <defs>
         <radialGradient id={`${uid}-body`} cx="32%" cy="24%" r="76%">
@@ -54,7 +47,7 @@ export function Heart3D({ className = 'w-6 h-6', active = false }) {
         strokeLinecap="round"
       />
       <circle cx="11.4" cy="12" r="1.15" fill="rgba(255,255,255,0.55)" />
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -64,12 +57,10 @@ export function Heart3D({ className = 'w-6 h-6', active = false }) {
 export function Camera3D({ className = 'w-6 h-6', active = false }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 32 32"
       fill="none"
-      className={className}
-      animate={active ? { y: [0, -1, 0] } : { y: [0, -0.4, 0] }}
-      transition={{ duration: active ? 2.6 : 4, repeat: Infinity, ease: 'easeInOut' }}
+      className={active ? `${className} scale-105` : className}
     >
       <defs>
         <linearGradient id={`${uid}-shell`} x1="4" y1="8" x2="28" y2="27" gradientUnits="userSpaceOnUse">
@@ -98,23 +89,19 @@ export function Camera3D({ className = 'w-6 h-6', active = false }) {
       />
       <circle cx="16" cy="17.5" r="5.7" fill="#2c0d1c" stroke="rgba(255,255,255,0.5)" strokeWidth="1" />
       <circle cx="16" cy="17.5" r="4.1" fill={`url(#${uid}-glass)`} />
-      <motion.circle
+      <circle
         cx="14.3"
         cy="15.8"
         r="1.3"
         fill="rgba(255,255,255,0.88)"
-        animate={active ? { opacity: [0.75, 1, 0.75] } : { opacity: 0.8 }}
-        transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
       />
-      <motion.circle
+      <circle
         cx="23.4"
         cy="12.6"
         r="1.3"
         fill="#fde047"
-        animate={{ opacity: active ? [0.55, 1, 0.55] : [0.4, 0.75, 0.4], scale: active ? [0.9, 1.18, 0.9] : 1 }}
-        transition={{ duration: 1.7, repeat: Infinity, ease: 'easeInOut' }}
       />
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -124,12 +111,10 @@ export function Camera3D({ className = 'w-6 h-6', active = false }) {
 export function Album3D({ className = 'w-6 h-6', active = false }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 32 32"
       fill="none"
-      className={className}
-      animate={active ? { y: [0, -1, 0] } : { y: [0, -0.4, 0] }}
-      transition={{ duration: 3.1, repeat: Infinity, ease: 'easeInOut' }}
+      className={active ? `${className} scale-105` : className}
     >
       <defs>
         <linearGradient id={`${uid}-back`} x1="4" y1="5" x2="22" y2="24" gradientUnits="userSpaceOnUse">
@@ -166,15 +151,13 @@ export function Album3D({ className = 'w-6 h-6', active = false }) {
         strokeWidth="1"
       />
       <path d="M10.6 22.8L15.4 17.1L18.7 20.4L21.9 16.5L26 22.8H10.6Z" fill="rgba(76, 5, 34, 0.56)" />
-      <motion.circle
+      <circle
         cx="22.4"
         cy="12.7"
         r="2.05"
         fill="#fef08a"
-        animate={{ scale: active ? [1, 1.15, 1] : 1 }}
-        transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
       />
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -184,12 +167,10 @@ export function Album3D({ className = 'w-6 h-6', active = false }) {
 export function LockHeart3D({ className = 'w-6 h-6' }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 32 32"
       fill="none"
       className={className}
-      animate={{ y: [0, -0.8, 0] }}
-      transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
     >
       <defs>
         <linearGradient id={`${uid}-shackle`} x1="11" y1="4" x2="21" y2="14" gradientUnits="userSpaceOnUse">
@@ -221,17 +202,15 @@ export function LockHeart3D({ className = 'w-6 h-6' }) {
         stroke="rgba(255,255,255,0.55)"
         strokeWidth="0.95"
       />
-      <motion.circle
+      <circle
         cx="16"
         cy="19"
         r="2.1"
         fill="#fef08a"
-        animate={{ opacity: [0.85, 1, 0.85] }}
-        transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
       />
       <rect x="15.1" y="20.2" width="1.8" height="3.2" rx="0.9" fill="#fef08a" />
       <path d="M9.6 15.1H15.2" stroke="rgba(255,255,255,0.65)" strokeWidth="1.5" strokeLinecap="round" />
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -241,13 +220,10 @@ export function LockHeart3D({ className = 'w-6 h-6' }) {
 export function Bell3D({ className = 'w-6 h-6' }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 32 32"
       fill="none"
       className={className}
-      style={{ transformOrigin: '16px 5px' }}
-      animate={{ rotate: [0, -5.5, 5.5, -2.5, 2.5, 0] }}
-      transition={{ duration: 2.8, repeat: Infinity, repeatDelay: 2, ease: 'easeInOut' }}
     >
       <defs>
         <radialGradient id={`${uid}-bell`} cx="34%" cy="26%" r="74%">
@@ -264,7 +240,7 @@ export function Bell3D({ className = 'w-6 h-6' }) {
         strokeWidth="0.95"
       />
       <path d="M11.6 10.1C11.1 12.2 10.6 15.3 10.3 17.5" stroke="rgba(255,255,255,0.8)" strokeWidth="1.8" strokeLinecap="round" />
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -274,12 +250,10 @@ export function Bell3D({ className = 'w-6 h-6' }) {
 export function HeartSpark3D({ className = 'w-6 h-6' }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 32 32"
       fill="none"
       className={className}
-      animate={{ y: [0, -0.8, 0] }}
-      transition={{ duration: 3.1, repeat: Infinity, ease: 'easeInOut' }}
     >
       <defs>
         <radialGradient id={`${uid}-hs`} cx="32%" cy="26%" r="74%">
@@ -300,13 +274,11 @@ export function HeartSpark3D({ className = 'w-6 h-6' }) {
         strokeWidth="0.95"
       />
       <path d="M9.1 10.8C9.8 9.6 11 9.1 12.1 9.4" stroke="rgba(255,255,255,0.82)" strokeWidth="1.8" strokeLinecap="round" />
-      <motion.path
+      <path
         d="M25.2 5.2L26 7.5L28.3 8.3L26 9.1L25.2 11.4L24.4 9.1L22.1 8.3L24.4 7.5L25.2 5.2Z"
         fill="#fde047"
-        animate={{ scale: [0.85, 1.2, 0.85], rotate: [0, 18, 0] }}
-        transition={{ duration: 2.3, repeat: Infinity, ease: 'easeInOut' }}
       />
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -316,12 +288,10 @@ export function HeartSpark3D({ className = 'w-6 h-6' }) {
 export function ChatBubble3D({ className = 'w-6 h-6' }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 32 32"
       fill="none"
       className={className}
-      animate={{ y: [0, -0.7, 0] }}
-      transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
     >
       <defs>
         <linearGradient id={`${uid}-chat`} x1="5" y1="6" x2="27" y2="25" gradientUnits="userSpaceOnUse">
@@ -340,18 +310,16 @@ export function ChatBubble3D({ className = 'w-6 h-6' }) {
         stroke="rgba(255,255,255,0.72)"
         strokeWidth="0.95"
       />
-      {[11.6, 16, 20.4].map((cx, i) => (
-        <motion.circle
+      {[11.6, 16, 20.4].map((cx) => (
+        <circle
           key={cx}
           cx={cx}
           cy="15.3"
           r="1.45"
           fill="#ffffff"
-          animate={{ opacity: [0.45, 1, 0.45], y: [0, -0.9, 0] }}
-          transition={{ duration: 1.6, delay: i * 0.22, repeat: Infinity, ease: 'easeInOut' }}
         />
       ))}
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -361,12 +329,10 @@ export function ChatBubble3D({ className = 'w-6 h-6' }) {
 export function SparkStar3D({ className = 'w-6 h-6' }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 32 32"
       fill="none"
       className={className}
-      animate={{ rotate: [0, 6, -6, 0], scale: [1, 1.05, 1] }}
-      transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
     >
       <defs>
         <radialGradient id={`${uid}-star`} cx="35%" cy="30%" r="72%">
@@ -385,15 +351,13 @@ export function SparkStar3D({ className = 'w-6 h-6' }) {
         stroke="rgba(255,255,255,0.8)"
         strokeWidth="0.9"
       />
-      <motion.circle
+      <circle
         cx="25"
         cy="8"
         r="1.8"
         fill="#fde047"
-        animate={{ scale: [0.75, 1.2, 0.75], opacity: [0.6, 1, 0.6] }}
-        transition={{ duration: 1.9, repeat: Infinity, ease: 'easeInOut' }}
       />
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -403,12 +367,10 @@ export function SparkStar3D({ className = 'w-6 h-6' }) {
 export function Calendar3D({ className = 'w-6 h-6' }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 32 32"
       fill="none"
       className={className}
-      animate={{ y: [0, -0.7, 0] }}
-      transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
     >
       <defs>
         <linearGradient id={`${uid}-cal-top`} x1="5" y1="7" x2="27" y2="14" gradientUnits="userSpaceOnUse">
@@ -434,13 +396,11 @@ export function Calendar3D({ className = 'w-6 h-6' }) {
       <path d="M5 12.5C5 9.7 7.2 7.5 10 7.5H22C24.8 7.5 27 9.7 27 12.5V14H5V12.5Z" fill={`url(#${uid}-cal-top)`} />
       <rect x="9.5" y="4.8" width="2.6" height="5" rx="1.3" fill="#fde68a" />
       <rect x="19.9" y="4.8" width="2.6" height="5" rx="1.3" fill="#fde68a" />
-      <motion.path
+      <path
         d="M16 24C16 24 11.4 21 11.4 18C11.4 16.5 12.5 15.5 13.8 15.5C14.7 15.5 15.5 16 16 16.7C16.5 16 17.3 15.5 18.2 15.5C19.5 15.5 20.6 16.5 20.6 18C20.6 21 16 24 16 24Z"
         fill="#e11d48"
-        animate={{ scale: [1, 1.12, 1] }}
-        transition={{ duration: 2.3, repeat: Infinity, ease: 'easeInOut' }}
       />
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -450,12 +410,10 @@ export function Calendar3D({ className = 'w-6 h-6' }) {
 export function BucketStar3D({ className = 'w-6 h-6' }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 32 32"
       fill="none"
       className={className}
-      animate={{ y: [0, -0.7, 0] }}
-      transition={{ duration: 3.3, repeat: Infinity, ease: 'easeInOut' }}
     >
       <defs>
         <linearGradient id={`${uid}-card`} x1="5" y1="5" x2="27" y2="27" gradientUnits="userSpaceOnUse">
@@ -475,16 +433,14 @@ export function BucketStar3D({ className = 'w-6 h-6' }) {
         stroke="rgba(255,255,255,0.78)"
         strokeWidth="0.95"
       />
-      <motion.path
+      <path
         d="M10.8 16.3L14.4 19.9L21.6 12.3"
         stroke="#ffffff"
         strokeWidth="2.8"
         strokeLinecap="round"
         strokeLinejoin="round"
-        animate={{ scale: [1, 1.06, 1] }}
-        transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
       />
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -494,12 +450,10 @@ export function BucketStar3D({ className = 'w-6 h-6' }) {
 export function EnvelopeLove3D({ className = 'w-6 h-6' }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 32 32"
       fill="none"
       className={className}
-      animate={{ y: [0, -0.7, 0] }}
-      transition={{ duration: 3.8, repeat: Infinity, ease: 'easeInOut' }}
     >
       <defs>
         <linearGradient id={`${uid}-env`} x1="4" y1="8" x2="28" y2="25" gradientUnits="userSpaceOnUse">
@@ -520,16 +474,14 @@ export function EnvelopeLove3D({ className = 'w-6 h-6' }) {
         strokeWidth="0.95"
       />
       <path d="M5.5 10L16 17.5L26.5 10" stroke="#e11d48" strokeOpacity="0.45" strokeWidth="1.5" strokeLinecap="round" />
-      <motion.circle
+      <circle
         cx="16"
         cy="17.5"
         r="3.3"
         fill="#e11d48"
-        animate={{ scale: [1, 1.1, 1] }}
-        transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
       />
       <circle cx="15" cy="16.4" r="0.95" fill="rgba(255,255,255,0.72)" />
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -539,12 +491,10 @@ export function EnvelopeLove3D({ className = 'w-6 h-6' }) {
 export function Pin3D({ className = 'w-5 h-5' }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 28 28"
       fill="none"
       className={className}
-      animate={{ y: [0, -1.2, 0] }}
-      transition={{ duration: 2.3, repeat: Infinity, ease: 'easeInOut' }}
     >
       <defs>
         <radialGradient id={`${uid}-pin`} cx="35%" cy="28%" r="72%">
@@ -553,14 +503,12 @@ export function Pin3D({ className = 'w-5 h-5' }) {
           <stop offset="100%" stopColor="#881337" />
         </radialGradient>
       </defs>
-      <motion.ellipse
+      <ellipse
         cx="14"
         cy="24.6"
         rx="5"
         ry="1.4"
         fill="rgba(225,29,72,0.34)"
-        animate={{ scale: [1, 1.24, 1], opacity: [0.35, 0.72, 0.35] }}
-        transition={{ duration: 2.3, repeat: Infinity, ease: 'easeInOut' }}
       />
       <path
         d="M14 3.5C9.6 3.5 6 7 6 11.4C6 16.9 14 23.8 14 23.8C14 23.8 22 16.9 22 11.4C22 7 18.4 3.5 14 3.5Z"
@@ -569,7 +517,7 @@ export function Pin3D({ className = 'w-5 h-5' }) {
         strokeWidth="0.95"
       />
       <circle cx="14" cy="11.2" r="2.9" fill="#fff1f2" />
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -579,12 +527,10 @@ export function Pin3D({ className = 'w-5 h-5' }) {
 export function Flame3D({ className = 'w-4 h-4' }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 24 24"
       fill="none"
       className={className}
-      animate={{ scale: [1, 1.1, 0.98, 1.06, 1], rotate: [0, -2.5, 2.5, 0] }}
-      transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
     >
       <defs>
         <linearGradient id={`${uid}-flame`} x1="12" y1="2" x2="12" y2="21" gradientUnits="userSpaceOnUse">
@@ -601,7 +547,7 @@ export function Flame3D({ className = 'w-4 h-4' }) {
         d="M12 12.2C12 12.2 14.3 14.1 14.3 16.1C14.3 17.8 13.3 19.2 11.9 19.2C10.5 19.2 9.6 17.8 9.6 16.2C9.6 14.6 12 12.2 12 12.2Z"
         fill="#fef08a"
       />
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -611,12 +557,10 @@ export function Flame3D({ className = 'w-4 h-4' }) {
 export function ShieldLock3D({ className = 'w-5 h-5' }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 28 28"
       fill="none"
       className={className}
-      animate={{ y: [0, -0.6, 0] }}
-      transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
     >
       <defs>
         <linearGradient id={`${uid}-sh`} x1="5" y1="4" x2="23" y2="25" gradientUnits="userSpaceOnUse">
@@ -632,7 +576,7 @@ export function ShieldLock3D({ className = 'w-5 h-5' }) {
         strokeWidth="0.9"
       />
       <path d="M10.8 14.1L13.1 16.4L17.4 11.8" stroke="#ffffff" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -642,12 +586,10 @@ export function ShieldLock3D({ className = 'w-5 h-5' }) {
 export function Palette3D({ className = 'w-5 h-5' }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 28 28"
       fill="none"
       className={className}
-      animate={{ rotate: [0, 3, -3, 0] }}
-      transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
     >
       <defs>
         <radialGradient id={`${uid}-pal`} cx="35%" cy="30%" r="72%">
@@ -661,7 +603,7 @@ export function Palette3D({ className = 'w-5 h-5' }) {
       <circle cx="15" cy="9.5" r="1.4" fill="#fef08a" />
       <circle cx="18.5" cy="13" r="1.4" fill="#bae6fd" />
       <circle cx="14.2" cy="17.8" r="1.8" fill="#4c0519" fillOpacity="0.45" />
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -671,12 +613,10 @@ export function Palette3D({ className = 'w-5 h-5' }) {
 export function MusicNote3D({ className = 'w-5 h-5' }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 28 28"
       fill="none"
       className={className}
-      animate={{ y: [0, -0.8, 0], rotate: [0, -2.5, 2.5, 0] }}
-      transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
     >
       <defs>
         <linearGradient id={`${uid}-beam`} x1="8" y1="4" x2="23" y2="23" gradientUnits="userSpaceOnUse">
@@ -723,7 +663,7 @@ export function MusicNote3D({ className = 'w-5 h-5' }) {
       <circle cx="19.6" cy="18.2" r="3.4" fill={`url(#${uid}-disc)`} stroke="rgba(255,255,255,0.75)" strokeWidth="0.8" />
       <circle cx="7.7" cy="18.8" r="0.9" fill="rgba(255,255,255,0.75)" />
       <circle cx="18.7" cy="17" r="0.9" fill="rgba(255,255,255,0.75)" />
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -733,12 +673,10 @@ export function MusicNote3D({ className = 'w-5 h-5' }) {
 export function SunMorning3D({ className = 'w-7 h-7' }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 28 28"
       fill="none"
       className={className}
-      animate={{ y: [0, -0.7, 0] }}
-      transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
     >
       <defs>
         <radialGradient id={`${uid}-sun`} cx="35%" cy="30%" r="72%">
@@ -755,7 +693,7 @@ export function SunMorning3D({ className = 'w-7 h-7' }) {
         strokeLinecap="round"
       />
       <circle cx="11.8" cy="11.6" r="1.4" fill="rgba(255,255,255,0.68)" />
-    </motion.svg>
+    </svg>
   );
 }
 
@@ -765,12 +703,10 @@ export function SunMorning3D({ className = 'w-7 h-7' }) {
 export function MoonEvening3D({ className = 'w-7 h-7' }) {
   const uid = cleanId(useId());
   return (
-    <motion.svg
+    <svg
       viewBox="0 0 28 28"
       fill="none"
       className={className}
-      animate={{ y: [0, -0.6, 0], rotate: [0, 3, 0] }}
-      transition={{ duration: 3.8, repeat: Infinity, ease: 'easeInOut' }}
     >
       <defs>
         <linearGradient id={`${uid}-moon`} x1="6" y1="4" x2="22" y2="24" gradientUnits="userSpaceOnUse">
@@ -791,6 +727,6 @@ export function MoonEvening3D({ className = 'w-7 h-7' }) {
         strokeWidth="0.85"
       />
       <path d="M21 6.5L21.7 8.4L23.6 9.1L21.7 9.8L21 11.7L20.3 9.8L18.4 9.1L20.3 8.4L21 6.5Z" fill="#fde68a" />
-    </motion.svg>
+    </svg>
   );
 }

@@ -10,7 +10,9 @@ import {
   deleteBucketItem,
   detectDeviceBindingFromState,
   getCachedBucketList,
-  mergeCoupleState
+  mergeCoupleState,
+  mergeWhisperHistory,
+  saveSecretWhisper
 } from '../src/services/firestore.js';
 import {
   loadBucketOrder,
@@ -182,4 +184,51 @@ test('mergeCoupleState preserves customMoods and customQuickNotes cleanly', () =
   });
   assert.deepEqual(merged.customMoods, ['Cozy ☕', 'Missing you 🤍']);
   assert.equal(merged.customQuickNotes[0].label, 'Chai date?');
+});
+
+test('mergeWhisperHistory merges live, signal, and legacy secretWhisper chronologically and drops w-default', () => {
+  const history = mergeWhisperHistory(
+    {
+      secretWhisper: { id: 'w-default', from: 'anuj', text: 'Default', createdAt: 10 },
+      whisperHistory: [
+        { id: 'w-1', from: 'anuj', text: 'First', at: 100 },
+        { id: 'w-3', from: 'anvesha', text: 'Third', at: 300 }
+      ]
+    },
+    {
+      secretWhisper: { id: 'w-2', from: 'anvesha', text: 'Second', at: 200 },
+      whisperHistory: [
+        { id: 'w-4', from: 'anuj', text: 'Fourth', at: 400 },
+        { id: 'w-5', from: 'anvesha', text: 'Fifth', at: 500 },
+        { id: 'w-6', from: 'anuj', text: 'Sixth', at: 600 }
+      ]
+    }
+  );
+  assert.equal(history.length, 6);
+  assert.deepEqual(history.map((w) => w.id), ['w-1', 'w-2', 'w-3', 'w-4', 'w-5', 'w-6']);
+  assert.deepEqual(history.slice(-5).map((w) => w.text), ['Second', 'Third', 'Fourth', 'Fifth', 'Sixth']);
+
+  const merged = mergeCoupleState(
+    { whisperHistory: [{ id: 'w-1', from: 'anuj', text: 'Hey', at: 100 }] },
+    { secretWhisper: { id: 'w-2', from: 'anvesha', text: 'Miss u', at: 200 } }
+  );
+  assert.equal(merged.secretWhisper.text, 'Miss u');
+  assert.equal(merged.whisperHistory.length, 2);
+});
+
+test('saveSecretWhisper persists multi-turn whisper chat history offline/locally', async () => {
+  installMockBrowserStorage();
+  const w1 = await saveSecretWhisper('anuj', 'Thinking about you');
+  const w2 = await saveSecretWhisper('anvesha', 'Missing you more');
+  const w3 = await saveSecretWhisper('anuj', 'Call soon?');
+  assert.ok(w1 && w2 && w3);
+  const raw = JSON.parse(globalThis.localStorage.getItem('anvesha_couple_state_v1'));
+  assert.equal(raw.secretWhisper.text, 'Call soon?');
+  assert.equal(raw.whisperHistory.length, 3);
+  assert.deepEqual(raw.whisperHistory.map((w) => w.from), ['anuj', 'anvesha', 'anuj']);
+  assert.deepEqual(raw.whisperHistory.map((w) => w.text), [
+    'Thinking about you',
+    'Missing you more',
+    'Call soon?'
+  ]);
 });

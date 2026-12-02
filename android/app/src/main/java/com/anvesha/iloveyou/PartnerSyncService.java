@@ -59,6 +59,7 @@ public class PartnerSyncService extends Service implements LocationListener {
 
     private String lastSeenActivityId = null;
     private String lastSeenPingId = null;
+    private String lastSeenWhisperId = null;
     private String lastSeenAlarmId = null;
     private Boolean lastPartnerOnline = null;
     private long lastOnlineNotifyAt = 0;
@@ -569,11 +570,21 @@ public class PartnerSyncService extends Service implements LocationListener {
         String alarmMsg = activeAlarm != null ? optString(activeAlarm, "message") : "";
         long alarmAt = activeAlarm != null ? optLong(activeAlarm, "at") : 0;
 
+        // 5. Partner Whisper Detection
+        JSONObject secretWhisper = getMapFields(fields, "secretWhisper");
+        String whisperId = secretWhisper != null ? optString(secretWhisper, "id") : "";
+        String whisperFrom = secretWhisper != null ? optString(secretWhisper, "from") : "";
+        String whisperText = secretWhisper != null ? optString(secretWhisper, "text") : "";
+        long whisperAt = secretWhisper != null
+            ? Math.max(optLong(secretWhisper, "at"), optLong(secretWhisper, "createdAt"))
+            : 0;
+
         if (!baselineLoaded) {
             baselineLoaded = true;
             lastPartnerOnline = isNowOnline;
             lastSeenActivityId = actId;
             lastSeenPingId = pingId;
+            lastSeenWhisperId = whisperId;
             lastSeenAlarmId = alarmId;
             return;
         }
@@ -625,11 +636,27 @@ public class PartnerSyncService extends Service implements LocationListener {
                     true
                 );
             }
+
+            if (!whisperId.isEmpty()
+                && !"w-default".equals(whisperId)
+                && !whisperId.equals(lastSeenWhisperId)
+                && !me.equals(whisperFrom)
+                && !whisperText.isEmpty()
+                && (now - whisperAt) < 180_000L) {
+                postPartnerNotification(
+                    CHANNEL_ALERTS,
+                    7104,
+                    partnerName + " whispered 💌",
+                    whisperText,
+                    false
+                );
+            }
         }
 
         lastPartnerOnline = isNowOnline;
         if (!actId.isEmpty()) lastSeenActivityId = actId;
         if (!pingId.isEmpty()) lastSeenPingId = pingId;
+        if (!whisperId.isEmpty()) lastSeenWhisperId = whisperId;
         if (!alarmId.isEmpty()) lastSeenAlarmId = alarmId;
     }
 

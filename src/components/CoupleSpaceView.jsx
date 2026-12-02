@@ -324,6 +324,8 @@ export default function CoupleSpaceView({
   const [occTitle, setOccTitle] = useState('');
   const [occDate, setOccDate] = useState('');
   const [whisperDraft, setWhisperDraft] = useState('');
+  const [optimisticWhispers, setOptimisticWhispers] = useState([]);
+  const [whisperSending, setWhisperSending] = useState(false);
   const [alarmMode, setAlarmMode] = useState(getSavedAlarmMode);
   const [alarmDraft, setAlarmDraft] = useState('');
   const [alarmStatus, setAlarmStatus] = useState('');
@@ -405,6 +407,36 @@ export default function CoupleSpaceView({
   const partnerMood = coupleState?.moods?.[partnerKey] || 'Happy 😊';
   const lastPing = coupleState?.lastPing;
   const secretWhisper = coupleState?.secretWhisper || null;
+  const whisperMessages = useMemo(() => {
+    const syncedRaw = [
+      ...(Array.isArray(coupleState?.whisperHistory) ? coupleState.whisperHistory : []),
+      ...(secretWhisper?.text ? [secretWhisper] : [])
+    ];
+    const byId = new Map();
+    for (const item of syncedRaw) {
+      if (!item?.text) continue;
+      const ts = item.at || item.createdAt || 0;
+      const id = item.id || `w-${ts}-${item.from || 'anuj'}`;
+      byId.set(id, { ...item, id, at: ts, createdAt: item.createdAt || ts });
+    }
+    const syncedList = Array.from(byId.values());
+    for (const opt of optimisticWhispers) {
+      if (!opt?.text) continue;
+      const optTs = opt.at || opt.createdAt || 0;
+      const alreadySynced = syncedList.some(
+        (s) => s.id === opt.id || (s.from === opt.from && s.text === opt.text && Math.abs((s.at || 0) - optTs) < 15000)
+      );
+      if (!alreadySynced && !byId.has(opt.id)) {
+        byId.set(opt.id, opt);
+      }
+    }
+    let list = Array.from(byId.values());
+    if (list.some((w) => w.id !== 'w-default')) {
+      list = list.filter((w) => w.id !== 'w-default');
+    }
+    list.sort((a, b) => (a.at || a.createdAt || 0) - (b.at || b.createdAt || 0));
+    return list.slice(-5);
+  }, [coupleState?.whisperHistory, secretWhisper, optimisticWhispers]);
 
   const myLoc = coupleState?.locations?.[me];
   const partnerLoc = coupleState?.locations?.[partnerKey];
@@ -624,20 +656,36 @@ export default function CoupleSpaceView({
 
   const handleSaveWhisper = async (e) => {
     e.preventDefault();
-    if (!whisperDraft.trim()) return;
-    if (!ensureOnline('seal and send a secret whisper')) return;
+    const text = whisperDraft.trim();
+    if (!text || whisperSending) return;
+    if (!ensureOnline('send a whisper message')) return;
     haptic?.(10);
-    const text = whisperDraft;
     setWhisperDraft('');
-    setWhisperRevealed(false);
-    launchConfetti({
-      particleCount: 24,
-      spread: 50,
-      origin: { y: 0.4 },
-      colors: ['#d98a99', '#881337', '#ffffff']
-    });
-    await saveSecretWhisper(me, text);
-    flashSent('Sealed');
+    setWhisperSending(true);
+    const optimisticId = `w-local-${Date.now()}`;
+    const localEntry = {
+      id: optimisticId,
+      from: me,
+      text,
+      at: Date.now(),
+      createdAt: Date.now()
+    };
+    setOptimisticWhispers((prev) => [...prev.slice(-4), localEntry]);
+    try {
+      const saved = await saveSecretWhisper(me, text, whisperMessages);
+      if (saved) {
+        setOptimisticWhispers((prev) => [
+          ...prev.filter((w) => w.id !== optimisticId && w.id !== saved.id).slice(-4),
+          saved
+        ]);
+      }
+      flashSent('Sent 💌');
+    } catch {
+      setOptimisticWhispers((prev) => prev.filter((w) => w.id !== optimisticId));
+      setWhisperDraft(text);
+    } finally {
+      setWhisperSending(false);
+    }
   };
 
   const handleAddBucket = async (e) => {
@@ -1390,26 +1438,55 @@ export default function CoupleSpaceView({
 
             if (tileId === 'whisper') return wrapTile(
               <UsCard tileId="whisper">
-                <div className="mb-2.5 flex items-center gap-2.5">
-                  <ChatBubble3D className="h-7 w-7 shrink-0" />
-                  <h2 className="m-0 text-[14.5px] font-semibold tracking-tight text-[var(--text-primary)]">
-                    Whisper note
-                  </h2>
+                <div className="mb-2.5 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <ChatBubble3D className="h-7 w-7 shrink-0" />
+                    <h2 className="m-0 text-[14.5px] font-semibold tracking-tight text-[var(--text-primary)]">
+                      Whisper chat
+                    </h2>
+                  </div>
+                  <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+                    Last {whisperMessages.length || 0} / 5
+                  </span>
                 </div>
 
-                {secretWhisper?.text ? (
-                  <div className="mb-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3.5 py-2.5">
-                    <p className="font-editorial m-0 text-[14.5px] italic leading-snug text-[var(--text-primary)] select-text">
-                      “{secretWhisper.text}”
-                    </p>
-                    <div className="mt-1 flex items-center justify-between text-[10.5px] text-[var(--text-muted)]">
-                      <span>— {secretWhisper.from === 'anuj' ? 'Anuj' : 'Anvesha'}</span>
-                      <span>{formatRelative(secretWhisper.at || secretWhisper.createdAt)}</span>
-                    </div>
+                {whisperMessages.length > 0 ? (
+                  <div className="mb-2.5 flex max-h-64 flex-col gap-1.5 overflow-y-auto pr-0.5">
+                    {whisperMessages.map((msg) => {
+                      const isMine = msg.from === me;
+                      const senderLabel = isMine ? 'You' : partnerName;
+                      const msgTs = msg.at || msg.createdAt;
+                      return (
+                        <div
+                          key={msg.id}
+                          className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
+                        >
+                          <div
+                            className={`max-w-[85%] rounded-2xl px-3 py-1.5 text-[12.5px] leading-snug select-text ${
+                              isMine
+                                ? 'rounded-br-sm bg-[var(--accent)] text-[var(--accent-ink)]'
+                                : 'rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-primary)]'
+                            }`}
+                          >
+                            <p className="m-0 break-words">{msg.text}</p>
+                          </div>
+                          <span className="mt-0.5 px-1 text-[9.5px] text-[var(--text-muted)]">
+                            {senderLabel} · {formatRelative(msgTs)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                    {partnerTyping && partnerTypingEntry?.target === 'whisper' && (
+                      <div className="flex items-start">
+                        <div className="rounded-2xl rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 py-1.5 text-[11px] italic text-[var(--text-muted)]">
+                          {partnerName} is typing…
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <p className="m-0 mb-2.5 text-[12px] italic text-[var(--text-muted)]">
-                    Leave a sweet short line for your partner.
+                    Start a quiet whisper chat between {myDisplayName} &amp; {partnerName}.
                   </p>
                 )}
 
@@ -1429,7 +1506,7 @@ export default function CoupleSpaceView({
                       else whisperTyping.stopTyping();
                     }}
                     onBlur={whisperTyping.stopTyping}
-                    placeholder="Write a small sweet note…"
+                    placeholder="Write a whisper message…"
                     className="app-input h-9 min-w-0 flex-1 px-3 text-[12.5px] focus:outline-none select-text"
                   />
                   <button
@@ -1442,7 +1519,7 @@ export default function CoupleSpaceView({
                   >
                     <Sparkle className={`h-4 w-4 ${whisperInspireBusy ? 'animate-spin' : ''}`} weight="fill" />
                   </button>
-                  <Button type="submit" size="sm" disabled={!whisperDraft.trim()} className="h-9 px-3.5">
+                  <Button type="submit" size="sm" disabled={!whisperDraft.trim() || whisperSending} className="h-9 px-3.5">
                     Send
                   </Button>
                 </form>

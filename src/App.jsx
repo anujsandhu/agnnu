@@ -276,6 +276,7 @@ export default function App() {
   const confettiFiredRef = useRef(null);
   const hiddenAtRef = useRef(0);
   const lastPingIdRef = useRef(null);
+  const lastWhisperIdRef = useRef(null);
   const lastAlarmIdRef = useRef(null);
   const lastActivityIdRef = useRef(null);
   const lastPartnerOnlineRef = useRef(null);
@@ -748,6 +749,20 @@ export default function App() {
             showInstantNotification(`${senderName} sent love`, lp.kind);
           }
           setTimeout(() => setPingToast(null), 4000);
+        }
+      }
+
+      const sw = next?.secretWhisper;
+      if (sw?.id && sw.id !== lastWhisperIdRef.current) {
+        const firstWhisperLoad = lastWhisperIdRef.current === null;
+        lastWhisperIdRef.current = sw.id;
+        const swTs = sw.at || sw.createdAt || 0;
+        if (!firstWhisperLoad && sw.id !== 'w-default' && sw.from !== currentMe && Date.now() - swTs < 120_000) {
+          const senderName = next?.profiles?.[sw.from]?.displayName || (sw.from === 'anuj' ? 'Anuj' : 'Anvesha');
+          haptic(15);
+          showInstantNotification(`${senderName} whispered 💌`, sw.text);
+          setPingToast({ id: sw.id, from: sw.from, kind: `💌 ${sw.text}`, at: swTs });
+          setTimeout(() => setPingToast(null), 4500);
         }
       }
 
@@ -1942,19 +1957,15 @@ export default function App() {
       />
       <div
         aria-hidden="true"
-        className={`pointer-events-none fixed inset-0 z-0 transition-all duration-500 ${
-          bgStyle === 'soft' && !(activeTab === 'portrait' && homeMode === 'living')
-            ? 'backdrop-blur-md'
-            : ''
-        }`}
+        className="pointer-events-none fixed inset-0 z-0 transition-colors duration-200"
         style={{
           background: activeTab === 'portrait' && homeMode === 'living'
             ? 'rgba(10, 8, 10, 0.44)'
             : resolvedTheme === 'light'
-              ? 'rgba(250, 246, 242, 0.78)'
+              ? (bgStyle === 'soft' ? 'rgba(250, 246, 242, 0.88)' : 'rgba(250, 246, 242, 0.78)')
               : resolvedTheme === 'romance'
-                ? 'rgba(20, 11, 15, 0.68)'
-                : 'rgba(18, 17, 19, 0.72)'
+                ? (bgStyle === 'soft' ? 'rgba(20, 11, 15, 0.78)' : 'rgba(20, 11, 15, 0.68)')
+                : (bgStyle === 'soft' ? 'rgba(18, 17, 19, 0.82)' : 'rgba(18, 17, 19, 0.72)')
         }}
       />
       {/* Live Partner Typing Push Pill (when partner is actively typing) */}
@@ -2635,7 +2646,7 @@ export default function App() {
             setQuickTrayOpen(true);
           }
         }}
-        className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] md:bottom-[20px] left-1/2 z-30 w-[min(calc(100vw-32px),360px)] -translate-x-1/2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-nav)] p-1.5 shadow-[var(--shadow-nav)] backdrop-blur-lg transition-all duration-300"
+        className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] md:bottom-[20px] left-1/2 z-30 w-[min(calc(100vw-32px),360px)] -translate-x-1/2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-nav)] p-1.5 shadow-[var(--shadow-nav)] backdrop-blur-sm transition-colors duration-150"
       >
         <div className="grid h-[54px] w-full grid-cols-3 items-stretch gap-1">
           {TABS.map(({ id, label, Icon }) => {
