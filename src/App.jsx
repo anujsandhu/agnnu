@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
   Camera,
   CircleNotch,
@@ -27,6 +27,7 @@ import {
   subscribeWebServiceWorkerUpdates
 } from './utils/appUpdater.js';
 import { launchConfetti } from './utils/confetti.js';
+import { M3_SHARED_AXIS_X, M3_SPRING, M3_TOAST_MOTION } from './utils/androidMotion.js';
 import { getNavigatorOnline, probeInternetConnection } from './utils/network.js';
 import { sanitizeImageUrl } from './utils/sanitizeUrl.js';
 
@@ -120,11 +121,7 @@ const TABS = [
   { id: 'portrait', label: 'Album', Icon: Images }
 ];
 
-const TAB_SLIDE_VARIANTS = {
-  enter: (dir) => ({ x: dir >= 0 ? 52 : -52, opacity: 0.35 }),
-  center: { x: 0, opacity: 1 },
-  exit: (dir) => ({ x: dir >= 0 ? -52 : 52, opacity: 0 })
-};
+const TAB_SLIDE_VARIANTS = M3_SHARED_AXIS_X;
 
 const ME_STORAGE_KEY = 'anvesha_active_partner_v1';
 const PAIRED_ONCE_KEY = 'anvesha_paired_once_v1';
@@ -1503,6 +1500,70 @@ export default function App() {
     if (meta) reportActivity(meta[0], meta[1]);
   }, [reportActivity]);
 
+  // Android predictive/hardware Back gesture handler
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    window.__agnnuOnBack = () => {
+      const ev = new CustomEvent('agnnu:back', { cancelable: true });
+      if (!window.dispatchEvent(ev)) {
+        return true;
+      }
+      if (portraitCamOpen) {
+        setPortraitCamOpen(false);
+        return true;
+      }
+      if (offlineModalOpen) {
+        setOfflineModalOpen(false);
+        return true;
+      }
+      if (updateModalOpen) {
+        handleDismissUpdate();
+        return true;
+      }
+      if (profileSettingsOpen) {
+        setProfileSettingsOpen(false);
+        return true;
+      }
+      if (quickTrayOpen) {
+        setQuickTrayOpen(false);
+        return true;
+      }
+      if (identityPickerOpen && identityChosen) {
+        setIdentityPickerOpen(false);
+        return true;
+      }
+      if (usArrangeMode) {
+        setUsArrangeMode(false);
+        return true;
+      }
+      if (activeTab === 'portrait' && homeMode === 'living') {
+        handleChangeHomeMode('album');
+        return true;
+      }
+      if (activeTab !== 'portrait') {
+        switchToTab('portrait');
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      delete window.__agnnuOnBack;
+    };
+  }, [
+    portraitCamOpen,
+    offlineModalOpen,
+    updateModalOpen,
+    profileSettingsOpen,
+    quickTrayOpen,
+    identityPickerOpen,
+    identityChosen,
+    usArrangeMode,
+    activeTab,
+    homeMode,
+    handleDismissUpdate,
+    switchToTab
+  ]);
+
   const handleViewportTouchStart = (e) => {
     if (
       e.touches.length !== 1 ||
@@ -1542,6 +1603,7 @@ export default function App() {
   };
 
   return (
+    <MotionConfig reducedMotion="user">
     <main
       data-theme={resolvedTheme}
       onTouchStart={handleViewportTouchStart}
@@ -1584,9 +1646,7 @@ export default function App() {
       <AnimatePresence>
         {partnerTyping && !pingToast && !lockState.locked && (
           <motion.div
-            initial={{ opacity: 0, y: -14, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.95 }}
+            {...M3_TOAST_MOTION}
             className="pointer-events-none fixed left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] px-4 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] shadow-[var(--shadow-strong)]"
             style={{ top: 'calc(env(safe-area-inset-top, 10px) + 56px)' }}
           >
@@ -1604,9 +1664,7 @@ export default function App() {
       <AnimatePresence>
         {pingToast && !lockState.locked && (
           <motion.div
-            initial={{ opacity: 0, y: -16, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -12, scale: 0.95 }}
+            {...M3_TOAST_MOTION}
             className="pointer-events-none fixed left-1/2 z-40 -translate-x-1/2 rounded-full bg-[var(--accent)] px-4.5 py-2 text-[12.5px] font-semibold text-[var(--accent-ink)] shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
             style={{ top: 'calc(env(safe-area-inset-top, 10px) + 56px)' }}
           >
@@ -1615,7 +1673,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Directional Touch-Slide Views (Flutter PageView feel) */}
+      {/* Directional Android Material 3 Shared-Axis X Tab Transitions */}
       <TabErrorBoundary resetKey={activeTab}>
         <AnimatePresence mode="popLayout" initial={false} custom={tabDirection}>
           <motion.div
@@ -1625,7 +1683,6 @@ export default function App() {
             initial="enter"
             animate="center"
             exit="exit"
-            transition={{ type: 'spring', stiffness: 500, damping: 38, mass: 0.65 }}
             style={{ willChange: 'transform, opacity' }}
             className="h-full w-full"
           >
@@ -2327,5 +2384,6 @@ export default function App() {
         )}
       </AnimatePresence>
     </main>
+    </MotionConfig>
   );
 }

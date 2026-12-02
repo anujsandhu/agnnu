@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Reorder, motion, useDragControls } from 'framer-motion';
+import { AnimatePresence, Reorder, motion, useDragControls } from 'framer-motion';
 import {
   Alarm,
   ArrowClockwise,
@@ -24,6 +24,7 @@ import {
   Vibrate
 } from '@phosphor-icons/react';
 import { launchConfetti } from '../utils/confetti.js';
+import { M3_ITEM_MOTION, m3CardProps } from '../utils/androidMotion.js';
 import {
   DEFAULT_US_TILE_ORDER,
   loadTileOrder,
@@ -481,9 +482,9 @@ export default function CoupleSpaceView({
                   {cardBody}
                 </DraggableUsTile>
               ) : (
-                <div key={tileId} className={tileMeta.spanClass}>
+                <motion.div key={tileId} {...m3CardProps(tileIndex)} className={tileMeta.spanClass}>
                   {cardBody}
-                </div>
+                </motion.div>
               );
 
             if (tileId === 'hero') return wrapTile(
@@ -1098,9 +1099,12 @@ export default function CoupleSpaceView({
                   <SkeletonBlock className="h-10 w-4/5 rounded-2xl" />
                 </>
               ) : (
-                bucketList.map((item) => (
-                  <div
+                <AnimatePresence initial={false}>
+                {bucketList.map((item) => (
+                  <motion.div
                     key={item.id}
+                    layout
+                    {...M3_ITEM_MOTION}
                     className="app-well flex items-center justify-between gap-2.5 px-3.5 py-2.5"
                   >
                     <button
@@ -1141,8 +1145,9 @@ export default function CoupleSpaceView({
                     >
                       <Trash className="h-3.5 w-3.5" />
                     </button>
-                  </div>
-                ))
+                  </motion.div>
+                ))}
+                </AnimatePresence>
               )}
             </div>
 
@@ -1208,9 +1213,12 @@ export default function CoupleSpaceView({
                   <SkeletonBlock className="h-14 w-5/6 rounded-2xl" />
                 </>
               ) : (
-                loveNotes.map((note) => (
-                  <div
+                <AnimatePresence initial={false}>
+                {loveNotes.map((note) => (
+                  <motion.div
                     key={note.id}
+                    layout
+                    {...M3_ITEM_MOTION}
                     className="app-well p-3.5"
                   >
                     <p className="font-editorial m-0 text-[14px] italic leading-relaxed text-[var(--text-primary)] select-text">
@@ -1231,8 +1239,9 @@ export default function CoupleSpaceView({
                         <Trash className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                  </div>
-                ))
+                  </motion.div>
+                ))}
+                </AnimatePresence>
               )}
             </div>
           </div>

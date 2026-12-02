@@ -1,8 +1,8 @@
 {
   "version": "2.1.0",
-  "build": 6,
+  "build": 7,
   "minCompatibleVersion": "1.0.0",
-  "releasedAt": "2026-12-02T04:56:54.369Z",
+  "releasedAt": "2026-12-02T06:44:05.575Z",
   "notes": "Faster loading, offline alert popup, customizable Us tiles, GitHub auto-updates, and old-version compatibility.",
   "apkUrl": "https://github.com/anujsandhu/anvesha/releases/latest",
   "githubRepo": "anujsandhu/anvesha"

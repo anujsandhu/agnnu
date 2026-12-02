@@ -17,6 +17,12 @@ import {
   X
 } from '@phosphor-icons/react';
 import { cacheRemoteMedia, getCachedMediaUrl } from '../utils/imageCache.js';
+import {
+  M3_EMPHASIZED_EASE,
+  M3_LIGHTBOX_MOTION,
+  M3_TOAST_MOTION,
+  m3CardProps
+} from '../utils/androidMotion.js';
 import { getIstDateKey } from '../utils/istTime.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
 import AvatarChip from './AvatarChip.jsx';
@@ -24,7 +30,7 @@ import { SkeletonBlock } from './Skeletons.jsx';
 
 const PortraitCanvas = lazy(() => import('./PortraitCanvas.jsx'));
 
-function AlbumPhotoTile({ photo, safeSrc, onClick }) {
+function AlbumPhotoTile({ photo, safeSrc, index = 0, onClick }) {
   const [resolvedSrc, setResolvedSrc] = useState(safeSrc);
   const [loaded, setLoaded] = useState(() => Boolean(photo.img?.complete));
 
@@ -47,10 +53,14 @@ function AlbumPhotoTile({ photo, safeSrc, onClick }) {
   }, [safeSrc]);
 
   return (
-    <button
+    <motion.button
       type="button"
+      whileTap={{ scale: 0.965 }}
+      initial={{ opacity: 0, y: 12, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.26, delay: Math.min(index, 8) * 0.025, ease: M3_EMPHASIZED_EASE }}
       onClick={onClick}
-      className="group relative mb-3 block w-full break-inside-avoid overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-card)] transition-transform active:scale-[0.985] md:mb-4"
+      className="group relative mb-3 block w-full break-inside-avoid overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-card)] md:mb-4"
     >
       {!loaded && (
         <SkeletonBlock className="h-48 w-full rounded-none" />
@@ -65,7 +75,7 @@ function AlbumPhotoTile({ photo, safeSrc, onClick }) {
           loaded ? 'opacity-100' : 'absolute inset-0 h-full opacity-0'
         }`}
       />
-    </button>
+    </motion.button>
   );
 }
 
@@ -155,7 +165,15 @@ export default function AlbumView({
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    const onBack = (e) => {
+      e.preventDefault();
+      setLightboxId(null);
+    };
+    window.addEventListener('agnnu:back', onBack);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('agnnu:back', onBack);
+    };
   }, [activePhoto, filteredPhotos, lightboxIndex]);
 
   const handleDownloadPhoto = async (photo) => {
@@ -252,9 +270,7 @@ export default function AlbumView({
       <AnimatePresence>
         {toast && (
           <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
+            {...M3_TOAST_MOTION}
             className="pointer-events-none fixed top-16 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[var(--accent)] px-4.5 py-2 text-[12.5px] font-semibold text-[var(--accent-ink)] shadow-[0_12px_30px_rgba(0,0,0,0.4)]"
           >
             {toast}
@@ -310,7 +326,10 @@ export default function AlbumView({
           {loadingPortraits && !featuredPortrait ? (
             <SkeletonBlock className="aspect-[4/4.35] max-h-[430px] w-full rounded-[26px] border border-[var(--border-subtle)] md:min-h-[370px]" />
           ) : featuredPortrait ? (
-            <div className="relative aspect-[4/4.35] max-h-[430px] w-full overflow-hidden rounded-[26px] border border-[var(--border-strong)] bg-[#080305] shadow-[var(--shadow-strong)] md:aspect-[4/3.6]">
+            <motion.div
+              {...m3CardProps(0)}
+              className="relative aspect-[4/4.35] max-h-[430px] w-full overflow-hidden rounded-[26px] border border-[var(--border-strong)] bg-[#080305] shadow-[var(--shadow-strong)] md:aspect-[4/3.6]"
+            >
               {!featuredPortrait.img && sanitizeImageUrl(featuredPortrait.src) && (
                 <img
                   src={sanitizeImageUrl(featuredPortrait.src)}
@@ -386,7 +405,7 @@ export default function AlbumView({
                   </button>
                 </div>
               </div>
-            </div>
+            </motion.div>
           ) : null}
         </div>
 
@@ -449,7 +468,7 @@ export default function AlbumView({
             {uploading && (
               <SkeletonBlock className="mb-3 h-52 w-full break-inside-avoid rounded-[20px] border border-[var(--border-subtle)] md:mb-4" />
             )}
-            {filteredPhotos.map((photo) => {
+            {filteredPhotos.map((photo, idx) => {
               const safeSrc = sanitizeImageUrl(photo.src);
               if (!safeSrc) return null;
 
@@ -458,6 +477,7 @@ export default function AlbumView({
                   key={photo.id}
                   photo={photo}
                   safeSrc={safeSrc}
+                  index={idx}
                   onClick={() => {
                     haptic?.(6);
                     onTrackActivity?.('viewed_album_photo', 'viewed an Album photo 🖼️');
@@ -509,11 +529,15 @@ export default function AlbumView({
                 </button>
               )}
 
-              <img
-                src={sanitizeImageUrl(activePhoto.src)}
-                alt={activePhoto.label || 'Our photo'}
-                className="max-h-full max-w-full rounded-2xl object-contain shadow-2xl"
-              />
+              <AnimatePresence mode="wait">
+                <motion.img
+                  key={activePhoto.id}
+                  {...M3_LIGHTBOX_MOTION}
+                  src={sanitizeImageUrl(activePhoto.src)}
+                  alt={activePhoto.label || 'Our photo'}
+                  className="max-h-full max-w-full rounded-2xl object-contain shadow-2xl"
+                />
+              </AnimatePresence>
 
               {filteredPhotos.length > 1 && (
                 <button

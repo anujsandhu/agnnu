@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   BellRinging,
@@ -11,6 +11,7 @@ import {
   X
 } from '@phosphor-icons/react';
 import { launchConfetti } from '../utils/confetti.js';
+import { M3_LIGHTBOX_MOTION, M3_TOAST_MOTION, m3CardProps } from '../utils/androidMotion.js';
 import AvatarChip from './AvatarChip.jsx';
 import { SkeletonBlock } from './Skeletons.jsx';
 
@@ -104,6 +105,16 @@ export default function DailyCheckinView({
     setToast(msg);
     setTimeout(() => setToast(''), 2500);
   };
+
+  useEffect(() => {
+    if (!lightboxPhoto) return undefined;
+    const onBack = (e) => {
+      e.preventDefault();
+      setLightboxPhoto(null);
+    };
+    window.addEventListener('agnnu:back', onBack);
+    return () => window.removeEventListener('agnnu:back', onBack);
+  }, [lightboxPhoto]);
 
   const handleUploadPhoto = async (slot, file) => {
     if (!file || uploadingSlot) return;
@@ -239,9 +250,7 @@ export default function DailyCheckinView({
       <AnimatePresence>
         {toast && (
           <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
+            {...M3_TOAST_MOTION}
             className="pointer-events-none fixed top-16 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[var(--accent)] px-4.5 py-2 text-[12.5px] font-semibold text-[var(--accent-ink)] shadow-[0_12px_30px_rgba(0,0,0,0.4)]"
           >
             {toast}
@@ -256,7 +265,7 @@ export default function DailyCheckinView({
       >
         <div className="mx-auto w-full max-w-5xl space-y-4">
           {/* Today's Mandatory Task Hero Card */}
-          <div className="app-card-strong p-4.5 md:p-5">
+          <motion.div {...m3CardProps(0)} className="app-card-strong p-4.5 md:p-5">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="font-editorial m-0 text-[20px] font-medium italic text-[var(--text-primary)]">
@@ -318,11 +327,11 @@ export default function DailyCheckinView({
                 <span>Send mandatory photo alert to {partnerName}</span>
               </button>
             )}
-          </div>
+          </motion.div>
 
           {/* Morning & Evening Side-by-Side Photo Slots */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {slots.map((slot) => {
+            {slots.map((slot, slotIdx) => {
               const SlotIcon = slot.Icon;
               const slotData = todayRecord?.[slot.id] || {};
               const myEntry = slotData[me];
@@ -330,8 +339,9 @@ export default function DailyCheckinView({
               const isCurrentWindow = activeSlot === slot.id;
 
               return (
-                <div
+                <motion.div
                   key={slot.id}
+                  {...m3CardProps(slotIdx + 1)}
                   className={`app-card p-4.5 ${
                     isCurrentWindow ? '!border-[var(--accent)]/50' : ''
                   }`}
@@ -424,14 +434,14 @@ export default function DailyCheckinView({
                       );
                     })}
                   </div>
-                </div>
+                </motion.div>
               );
             })}
           </div>
 
           {/* Past Days Check-In Log */}
           {historyDays.length > 0 && (
-            <div className="app-card p-4.5">
+            <motion.div {...m3CardProps(3)} className="app-card p-4.5">
               <h3 className="m-0 mb-3 text-[15px] font-semibold text-[var(--text-primary)]">
                 Recent days
               </h3>
@@ -483,7 +493,7 @@ export default function DailyCheckinView({
                   </div>
                 ))}
               </div>
-            </div>
+            </motion.div>
           )}
         </div>
       </div>
@@ -533,7 +543,8 @@ export default function DailyCheckinView({
               </button>
             </div>
             <div className="flex min-h-0 flex-1 items-center justify-center p-4">
-              <img
+              <motion.img
+                {...M3_LIGHTBOX_MOTION}
                 src={lightboxPhoto.src}
                 alt={lightboxPhoto.title}
                 className="max-h-full max-w-full rounded-2xl object-contain"

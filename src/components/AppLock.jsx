@@ -300,11 +300,15 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
             {[0, 1, 2, 3].map((i) => {
               const filled = i < pin.length;
               return (
-                <span
+                <motion.span
                   key={i}
-                  className={`h-3.5 w-3.5 rounded-full border transition-all duration-150 ${
+                  animate={{
+                    scale: filled ? [1, 1.24, 1.12] : 1
+                  }}
+                  transition={{ type: 'spring', stiffness: 600, damping: 24 }}
+                  className={`h-3.5 w-3.5 rounded-full border transition-colors duration-150 ${
                     filled
-                      ? 'scale-110 border-[#eab6aa] bg-[#eab6aa] shadow-[0_0_12px_rgba(234,182,170,0.55)]'
+                      ? 'border-[#eab6aa] bg-[#eab6aa] shadow-[0_0_14px_rgba(234,182,170,0.65)]'
                       : 'border-white/30 bg-transparent'
                   }`}
                 />

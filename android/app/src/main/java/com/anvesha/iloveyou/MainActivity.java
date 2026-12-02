@@ -4,7 +4,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Display;
 import android.view.WindowManager;
+import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -18,6 +20,29 @@ public class MainActivity extends BridgeActivity {
         EdgeToEdge.enable(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
         enableHighRefreshRate();
+
+        getOnBackPressedDispatcher().addCallback(
+            this,
+            new OnBackPressedCallback(true) {
+                @Override
+                public void handleOnBackPressed() {
+                    WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                    if (webView == null) {
+                        moveTaskToBack(true);
+                        return;
+                    }
+                    webView.evaluateJavascript(
+                        "(function(){return window.__agnnuOnBack ? Boolean(window.__agnnuOnBack()) : false;})()",
+                        (res) -> {
+                            if ("true".equals(res)) {
+                                return;
+                            }
+                            runOnUiThread(() -> moveTaskToBack(true));
+                        }
+                    );
+                }
+            }
+        );
     }
 
     @Override
