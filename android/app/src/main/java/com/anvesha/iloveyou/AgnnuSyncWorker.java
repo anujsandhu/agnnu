@@ -33,49 +33,55 @@ public class AgnnuSyncWorker extends Worker {
 
     public static void schedulePeriodicSync(Context context) {
         if (context == null) return;
-        Constraints constraints = new Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build();
-        PeriodicWorkRequest req = new PeriodicWorkRequest.Builder(AgnnuSyncWorker.class, 15, TimeUnit.MINUTES)
-            .setConstraints(constraints)
-            .build();
-        WorkManager.getInstance(context.getApplicationContext()).enqueueUniquePeriodicWork(
-            PERIODIC_WORK_NAME,
-            ExistingPeriodicWorkPolicy.UPDATE,
-            req
-        );
+        try {
+            Constraints constraints = new Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build();
+            PeriodicWorkRequest req = new PeriodicWorkRequest.Builder(AgnnuSyncWorker.class, 15, TimeUnit.MINUTES)
+                .setConstraints(constraints)
+                .build();
+            WorkManager.getInstance(context.getApplicationContext()).enqueueUniquePeriodicWork(
+                PERIODIC_WORK_NAME,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                req
+            );
+        } catch (Throwable ignored) {
+        }
     }
 
     public static void enqueueImmediateWhenConnected(Context context) {
         if (context == null) return;
-        Constraints constraints = new Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build();
-        OneTimeWorkRequest req = new OneTimeWorkRequest.Builder(AgnnuSyncWorker.class)
-            .setConstraints(constraints)
-            .build();
-        WorkManager.getInstance(context.getApplicationContext()).enqueueUniqueWork(
-            ONE_TIME_WORK_NAME,
-            ExistingWorkPolicy.REPLACE,
-            req
-        );
+        try {
+            Constraints constraints = new Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build();
+            OneTimeWorkRequest req = new OneTimeWorkRequest.Builder(AgnnuSyncWorker.class)
+                .setConstraints(constraints)
+                .build();
+            WorkManager.getInstance(context.getApplicationContext()).enqueueUniqueWork(
+                ONE_TIME_WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
+                req
+            );
+        } catch (Throwable ignored) {
+        }
     }
 
     @NonNull
     @Override
     public Result doWork() {
-        Context ctx = getApplicationContext();
-        SharedPreferences prefs = AgnnuSecurePrefs.open(ctx, PartnerSyncService.PREFS_NAME);
-        if (!prefs.getBoolean("enabled", true)) {
-            return Result.success();
-        }
-        String projectId = prefs.getString("projectId", "");
-        String apiKey = prefs.getString("apiKey", "");
-        if (projectId.isEmpty() || apiKey.isEmpty()) {
-            return Result.success();
-        }
-
         try {
+            Context ctx = getApplicationContext();
+            SharedPreferences prefs = AgnnuSecurePrefs.open(ctx, PartnerSyncService.PREFS_NAME);
+            if (!prefs.getBoolean("enabled", true)) {
+                return Result.success();
+            }
+            String projectId = prefs.getString("projectId", "");
+            String apiKey = prefs.getString("apiKey", "");
+            if (projectId.isEmpty() || apiKey.isEmpty()) {
+                return Result.success();
+            }
+
             String endpoint = String.format(
                 Locale.US,
                 "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents/appSettings/coupleSignals",
@@ -92,7 +98,7 @@ public class AgnnuSyncWorker extends Worker {
                 return Result.retry();
             }
             return Result.success();
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
             return Result.retry();
         }
     }

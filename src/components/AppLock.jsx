@@ -189,6 +189,8 @@ export default function AppLock({ initialMode = 'unlock', onUnlock, onCancelChan
           haptic(10);
           onUnlock?.();
         }
+      } catch (err) {
+        triggerError(err?.message || 'Unable to verify PIN');
       } finally {
         busyRef.current = false;
         setBusy(false);

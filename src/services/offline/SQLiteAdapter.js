@@ -28,71 +28,107 @@ export class SQLiteAdapter extends DatabaseAdapter {
     return this;
   }
 
-  async get(table, key) {
+  async _ensureFallback() {
+    if (!this.fallback) {
+      this.fallback = new DexieAdapter();
+      await this.fallback.init();
+    }
+    return this.fallback;
+  }
+
+  async _withFallback(nativeCall, fallbackCall) {
     await this.init();
-    if (this.fallback) return this.fallback.get(table, key);
-    const res = await AgnnuSqlite.getRecord({ table, key: String(key) });
-    return res?.record || null;
+    if (this.fallback) return fallbackCall(this.fallback);
+    try {
+      return await nativeCall();
+    } catch {
+      const fb = await this._ensureFallback();
+      return fallbackCall(fb);
+    }
+  }
+
+  async get(table, key) {
+    return this._withFallback(
+      async () => {
+        const res = await AgnnuSqlite.getRecord({ table, key: String(key) });
+        return res?.record || null;
+      },
+      (fb) => fb.get(table, key)
+    );
   }
 
   async getAll(table, opts = {}) {
-    await this.init();
-    if (this.fallback) return this.fallback.getAll(table, opts);
-    const res = await AgnnuSqlite.queryRecords({ table, ...opts });
-    return Array.isArray(res?.rows) ? res.rows : [];
+    return this._withFallback(
+      async () => {
+        const res = await AgnnuSqlite.queryRecords({ table, ...opts });
+        return Array.isArray(res?.rows) ? res.rows : [];
+      },
+      (fb) => fb.getAll(table, opts)
+    );
   }
 
   async put(table, record) {
-    await this.init();
-    if (this.fallback) return this.fallback.put(table, record);
     const pk = TABLE_PRIMARY_KEYS[table] || 'id';
     const key = record?.[pk];
     if (key === undefined || key === null) throw new Error(`Missing key "${pk}" for ${table}`);
-    await AgnnuSqlite.putRecord({
-      table,
-      key: String(key),
-      record,
-      updatedAt: Number(record.updatedAt || record.clientCreatedAt || record.createdAt || Date.now())
-    });
-    return record;
+    return this._withFallback(
+      async () => {
+        await AgnnuSqlite.putRecord({
+          table,
+          key: String(key),
+          record,
+          updatedAt: Number(record.updatedAt || record.clientCreatedAt || record.createdAt || Date.now())
+        });
+        return record;
+      },
+      (fb) => fb.put(table, record)
+    );
   }
 
   async bulkPut(table, records = []) {
-    await this.init();
-    if (this.fallback) return this.fallback.bulkPut(table, records);
     const pk = TABLE_PRIMARY_KEYS[table] || 'id';
     const entries = records.filter(Boolean).map((record) => ({
       key: String(record[pk]),
       record,
       updatedAt: Number(record.updatedAt || record.clientCreatedAt || record.createdAt || Date.now())
     }));
-    await AgnnuSqlite.bulkPut({ table, entries });
-    return entries.length;
+    return this._withFallback(
+      async () => {
+        await AgnnuSqlite.bulkPut({ table, entries });
+        return entries.length;
+      },
+      (fb) => fb.bulkPut(table, records)
+    );
   }
 
   async delete(table, key) {
-    await this.init();
-    if (this.fallback) return this.fallback.delete(table, key);
-    await AgnnuSqlite.deleteRecord({ table, key: String(key) });
+    return this._withFallback(
+      () => AgnnuSqlite.deleteRecord({ table, key: String(key) }),
+      (fb) => fb.delete(table, key)
+    );
   }
 
   async query(table, criteria = {}) {
-    await this.init();
-    if (this.fallback) return this.fallback.query(table, criteria);
-    const res = await AgnnuSqlite.queryRecords({
-      table,
-      where: criteria.where || null,
-      orderBy: criteria.orderBy || null,
-      desc: Boolean(criteria.desc),
-      limit: Number(criteria.limit || 0),
-      offset: Number(criteria.offset || 0)
-    });
-    return Array.isArray(res?.rows) ? res.rows : [];
+    return this._withFallback(
+      async () => {
+        const res = await AgnnuSqlite.queryRecords({
+          table,
+          where: criteria.where || null,
+          orderBy: criteria.orderBy || null,
+          desc: Boolean(criteria.desc),
+          limit: Number(criteria.limit || 0),
+          offset: Number(criteria.offset || 0)
+        });
+        return Array.isArray(res?.rows) ? res.rows : [];
+      },
+      (fb) => fb.query(table, criteria)
+    );
   }
 
   async clear(table) {
-    await this.init();
-    if (this.fallback) return this.fallback.clear(table);
-    await AgnnuSqlite.clearTable({ table });
+    return this._withFallback(
+      () => AgnnuSqlite.clearTable({ table }),
+      (fb) => fb.clear(table)
+    );
   }
 }

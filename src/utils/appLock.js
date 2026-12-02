@@ -97,7 +97,8 @@ export function clearFailedPinAttempts() {
 
 export function hasStoredPin() {
   try {
-    return Boolean(localStorage.getItem(PIN_HASH_KEY));
+    const val = localStorage.getItem(PIN_HASH_KEY);
+    return Boolean(val && val.startsWith('pbkdf2_v1$'));
   } catch {
     return false;
   }

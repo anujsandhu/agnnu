@@ -75,17 +75,17 @@ public class PartnerSyncService extends Service implements LocationListener {
 
     public static void start(Context context) {
         if (context == null) return;
-        SharedPreferences prefs = AgnnuSecurePrefs.open(context, PREFS_NAME);
-        if (!prefs.getBoolean("enabled", true)) return;
-        Intent intent = new Intent(context, PartnerSyncService.class);
         try {
+            SharedPreferences prefs = AgnnuSecurePrefs.open(context, PREFS_NAME);
+            if (!prefs.getBoolean("enabled", true)) return;
+            Intent intent = new Intent(context, PartnerSyncService.class);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 ContextCompat.startForegroundService(context, intent);
             } else {
                 context.startService(intent);
             }
-        } catch (Exception ignored) {
-            // Ignore Android 12+ background start restrictions if invoked off-screen
+        } catch (Throwable ignored) {
+            // Ignore Android 12+ background start or Keystore restrictions if invoked off-screen
         }
     }
 
@@ -496,7 +496,7 @@ public class PartnerSyncService extends Service implements LocationListener {
             }
             pushDeviceStatusIfChanged(false, "on");
             pollCoupleSignals();
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
         }
     }
 

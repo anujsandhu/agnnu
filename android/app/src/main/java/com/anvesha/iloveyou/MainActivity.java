@@ -18,7 +18,10 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AppPermissionsPlugin.class);
         registerPlugin(AgnnuSqlitePlugin.class);
         super.onCreate(savedInstanceState);
-        AgnnuSyncWorker.schedulePeriodicSync(this);
+        try {
+            AgnnuSyncWorker.schedulePeriodicSync(this);
+        } catch (Throwable ignored) {
+        }
         EdgeToEdge.enable(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
         enableHighRefreshRate();
@@ -51,7 +54,10 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         appInForeground = true;
         super.onResume();
-        PartnerSyncService.start(this);
+        try {
+            PartnerSyncService.start(this);
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override

@@ -72,11 +72,15 @@ public class AgnnuSqlitePlugin extends Plugin {
 
     @PluginMethod
     public void initDatabase(PluginCall call) {
-        getHelper(getContext()).getWritableDatabase();
-        JSObject ret = new JSObject();
-        ret.put("ready", true);
-        ret.put("version", DB_VERSION);
-        call.resolve(ret);
+        try {
+            getHelper(getContext()).getWritableDatabase();
+            JSObject ret = new JSObject();
+            ret.put("ready", true);
+            ret.put("version", DB_VERSION);
+            call.resolve(ret);
+        } catch (Throwable t) {
+            call.reject("SQLite init failed: " + t.getMessage());
+        }
     }
 
     @PluginMethod
@@ -87,18 +91,21 @@ public class AgnnuSqlitePlugin extends Plugin {
             call.resolve(new JSObject());
             return;
         }
-        SQLiteDatabase db = getHelper(getContext()).getReadableDatabase();
-        JSObject ret = new JSObject();
-        try (Cursor c = db.rawQuery(
-            "SELECT payload_json FROM kv_records WHERE table_name = ? AND record_key = ? LIMIT 1",
-            new String[] { table, key }
-        )) {
-            if (c.moveToFirst()) {
-                ret.put("record", new JSObject(c.getString(0)));
+        try {
+            SQLiteDatabase db = getHelper(getContext()).getReadableDatabase();
+            JSObject ret = new JSObject();
+            try (Cursor c = db.rawQuery(
+                "SELECT payload_json FROM kv_records WHERE table_name = ? AND record_key = ? LIMIT 1",
+                new String[] { table, key }
+            )) {
+                if (c.moveToFirst()) {
+                    ret.put("record", new JSObject(c.getString(0)));
+                }
             }
-        } catch (Exception ignored) {
+            call.resolve(ret);
+        } catch (Throwable t) {
+            call.reject("SQLite read failed: " + t.getMessage());
         }
-        call.resolve(ret);
     }
 
     @PluginMethod
@@ -111,17 +118,21 @@ public class AgnnuSqlitePlugin extends Plugin {
             call.reject("Invalid putRecord arguments");
             return;
         }
-        SQLiteDatabase db = getHelper(getContext()).getWritableDatabase();
-        ContentValues cv = new ContentValues();
-        cv.put("table_name", table);
-        cv.put("record_key", key);
-        cv.put("payload_json", record.toString());
-        cv.put("updated_at", updatedAt);
-        db.insertWithOnConflict("kv_records", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
-        if ("syncQueue".equals(table)) {
-            AgnnuSyncWorker.enqueueImmediateWhenConnected(getContext());
+        try {
+            SQLiteDatabase db = getHelper(getContext()).getWritableDatabase();
+            ContentValues cv = new ContentValues();
+            cv.put("table_name", table);
+            cv.put("record_key", key);
+            cv.put("payload_json", record.toString());
+            cv.put("updated_at", updatedAt);
+            db.insertWithOnConflict("kv_records", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+            if ("syncQueue".equals(table)) {
+                AgnnuSyncWorker.enqueueImmediateWhenConnected(getContext());
+            }
+            call.resolve(new JSObject().put("ok", true));
+        } catch (Throwable t) {
+            call.reject("SQLite put failed: " + t.getMessage());
         }
-        call.resolve(new JSObject().put("ok", true));
     }
 
     @PluginMethod
@@ -132,51 +143,63 @@ public class AgnnuSqlitePlugin extends Plugin {
             call.resolve(new JSObject().put("count", 0));
             return;
         }
-        SQLiteDatabase db = getHelper(getContext()).getWritableDatabase();
-        db.beginTransaction();
-        int count = 0;
         try {
-            for (int i = 0; i < entries.length(); i++) {
-                JSONObject item = entries.optJSONObject(i);
-                if (item == null) continue;
-                String key = item.optString("key", "");
-                JSONObject rec = item.optJSONObject("record");
-                long updatedAt = item.optLong("updatedAt", System.currentTimeMillis());
-                if (key.isEmpty() || rec == null) continue;
-                ContentValues cv = new ContentValues();
-                cv.put("table_name", table);
-                cv.put("record_key", key);
-                cv.put("payload_json", rec.toString());
-                cv.put("updated_at", updatedAt);
-                db.insertWithOnConflict("kv_records", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
-                count++;
+            SQLiteDatabase db = getHelper(getContext()).getWritableDatabase();
+            db.beginTransaction();
+            int count = 0;
+            try {
+                for (int i = 0; i < entries.length(); i++) {
+                    JSONObject item = entries.optJSONObject(i);
+                    if (item == null) continue;
+                    String key = item.optString("key", "");
+                    JSONObject rec = item.optJSONObject("record");
+                    long updatedAt = item.optLong("updatedAt", System.currentTimeMillis());
+                    if (key.isEmpty() || rec == null) continue;
+                    ContentValues cv = new ContentValues();
+                    cv.put("table_name", table);
+                    cv.put("record_key", key);
+                    cv.put("payload_json", rec.toString());
+                    cv.put("updated_at", updatedAt);
+                    db.insertWithOnConflict("kv_records", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+                    count++;
+                }
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
             }
-            db.setTransactionSuccessful();
-        } finally {
-            db.endTransaction();
+            call.resolve(new JSObject().put("count", count));
+        } catch (Throwable t) {
+            call.reject("SQLite bulkPut failed: " + t.getMessage());
         }
-        call.resolve(new JSObject().put("count", count));
     }
 
     @PluginMethod
     public void deleteRecord(PluginCall call) {
         String table = call.getString("table", "");
         String key = call.getString("key", "");
-        if (!table.isEmpty() && !key.isEmpty()) {
-            SQLiteDatabase db = getHelper(getContext()).getWritableDatabase();
-            db.delete("kv_records", "table_name = ? AND record_key = ?", new String[] { table, key });
+        try {
+            if (!table.isEmpty() && !key.isEmpty()) {
+                SQLiteDatabase db = getHelper(getContext()).getWritableDatabase();
+                db.delete("kv_records", "table_name = ? AND record_key = ?", new String[] { table, key });
+            }
+            call.resolve(new JSObject().put("ok", true));
+        } catch (Throwable t) {
+            call.reject("SQLite delete failed: " + t.getMessage());
         }
-        call.resolve(new JSObject().put("ok", true));
     }
 
     @PluginMethod
     public void clearTable(PluginCall call) {
         String table = call.getString("table", "");
-        if (!table.isEmpty()) {
-            SQLiteDatabase db = getHelper(getContext()).getWritableDatabase();
-            db.delete("kv_records", "table_name = ?", new String[] { table });
+        try {
+            if (!table.isEmpty()) {
+                SQLiteDatabase db = getHelper(getContext()).getWritableDatabase();
+                db.delete("kv_records", "table_name = ?", new String[] { table });
+            }
+            call.resolve(new JSObject().put("ok", true));
+        } catch (Throwable t) {
+            call.reject("SQLite clear failed: " + t.getMessage());
         }
-        call.resolve(new JSObject().put("ok", true));
     }
 
     @PluginMethod
@@ -194,27 +217,30 @@ public class AgnnuSqlitePlugin extends Plugin {
             return;
         }
 
-        SQLiteDatabase db = getHelper(getContext()).getReadableDatabase();
-        String sql = "SELECT payload_json FROM kv_records WHERE table_name = ? ORDER BY updated_at " + (desc ? "DESC" : "ASC");
-        try (Cursor c = db.rawQuery(sql, new String[] { table })) {
-            int skipped = 0;
-            while (c.moveToNext()) {
-                JSObject obj = new JSObject(c.getString(0));
-                if (where != null && !matchesWhere(obj, where)) {
-                    continue;
-                }
-                if (skipped < offset) {
-                    skipped++;
-                    continue;
-                }
-                rows.put(obj);
-                if (limit > 0 && rows.length() >= limit) {
-                    break;
+        try {
+            SQLiteDatabase db = getHelper(getContext()).getReadableDatabase();
+            String sql = "SELECT payload_json FROM kv_records WHERE table_name = ? ORDER BY updated_at " + (desc ? "DESC" : "ASC");
+            try (Cursor c = db.rawQuery(sql, new String[] { table })) {
+                int skipped = 0;
+                while (c.moveToNext()) {
+                    JSObject obj = new JSObject(c.getString(0));
+                    if (where != null && !matchesWhere(obj, where)) {
+                        continue;
+                    }
+                    if (skipped < offset) {
+                        skipped++;
+                        continue;
+                    }
+                    rows.put(obj);
+                    if (limit > 0 && rows.length() >= limit) {
+                        break;
+                    }
                 }
             }
-        } catch (Exception ignored) {
+            call.resolve(new JSObject().put("rows", rows));
+        } catch (Throwable t) {
+            call.reject("SQLite query failed: " + t.getMessage());
         }
-        call.resolve(new JSObject().put("rows", rows));
     }
 
     private boolean matchesWhere(JSObject obj, JSObject where) {
