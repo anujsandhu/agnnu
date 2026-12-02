@@ -4,25 +4,29 @@ import {
   Alarm,
   ArrowClockwise,
   ArrowSquareOut,
-  CalendarHeart,
   Camera,
-  ChatCircleDots,
   Check,
   DotsSixVertical,
   Eye,
   EyeSlash,
   Heart,
-  ListChecks,
-  LockKey,
-  MapPin,
-  NotePencil,
   PaperPlaneTilt,
   Plus,
-  Sparkle,
   SpeakerHigh,
   Trash,
   Vibrate
 } from '@phosphor-icons/react';
+import {
+  Bell3D,
+  BucketStar3D,
+  Calendar3D,
+  ChatBubble3D,
+  EnvelopeLove3D,
+  HeartSpark3D,
+  LockHeart3D,
+  Pin3D,
+  SparkStar3D
+} from './Icons3D.jsx';
 import { launchConfetti } from '../utils/confetti.js';
 import { M3_ITEM_MOTION, m3CardProps } from '../utils/androidMotion.js';
 import {
@@ -146,12 +150,12 @@ function UsCard({ tileId, resolvedTheme, children }) {
   );
 }
 
-function CardHeader({ Icon, title, right, iconWeight = 'duotone' }) {
+function CardHeader({ Icon, title, right }) {
   return (
     <div className="mb-3.5 flex items-center justify-between gap-2.5">
       <div className="flex min-w-0 items-center gap-2.5">
-        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)]/14 text-[var(--accent)]">
-          <Icon className="h-4.5 w-4.5" weight={iconWeight} />
+        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[var(--surface-well)] shadow-sm backdrop-blur-sm">
+          <Icon className="h-6 w-6" />
         </span>
         <h2 className="m-0 truncate text-[15px] font-semibold tracking-tight text-[var(--text-primary)]">
           {title}
@@ -631,8 +635,8 @@ export default function CoupleSpaceView({
               {/* Distance & Location Well */}
               <div className="app-well flex items-center justify-between gap-3 px-3.5 py-2.5">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)]/16 text-[var(--accent)]">
-                    <MapPin className="h-4.5 w-4.5" weight="duotone" />
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[var(--surface-card)]/65 shadow-sm">
+                    <Pin3D className="h-6 w-6" />
                   </span>
                   <div className="min-w-0">
                     <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
@@ -731,8 +735,8 @@ export default function CoupleSpaceView({
               <UsCard tileId="whisper" resolvedTheme={resolvedTheme}>
             <div className="mb-3 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-[var(--accent)]">
-                  <LockKey className="h-4.5 w-4.5" weight="duotone" />
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-black/15 shadow-sm">
+                  <LockHeart3D className="h-6 w-6" />
                 </span>
                 <h2 className="m-0 text-[15px] font-semibold tracking-tight">Secret whisper</h2>
               </div>
@@ -823,7 +827,7 @@ export default function CoupleSpaceView({
               // One-Click Couple Alarm / Buzzer
               <UsCard tileId="alarm" resolvedTheme={resolvedTheme}>
             <CardHeader
-              Icon={Alarm}
+              Icon={Bell3D}
               title="One-click alarm"
               right={
                 <button
@@ -914,8 +918,7 @@ export default function CoupleSpaceView({
               // Moods & Pings
               <UsCard tileId="mood" resolvedTheme={resolvedTheme}>
             <CardHeader
-              Icon={Heart}
-              iconWeight="fill"
+              Icon={HeartSpark3D}
               title="Mood & pings"
               right={
                 <span className="rounded-full bg-[var(--surface-well)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)]">
@@ -995,7 +998,7 @@ export default function CoupleSpaceView({
             if (tileId === 'question') return wrapTile(
               // Daily Question
               <UsCard tileId="question" resolvedTheme={resolvedTheme}>
-            <CardHeader Icon={ChatCircleDots} title="Daily question" />
+            <CardHeader Icon={ChatBubble3D} title="Daily question" />
 
             <p className="font-editorial m-0 mb-3.5 text-[16px] italic leading-snug text-[var(--text-primary)]">
               {dailyPrompt.question}
@@ -1039,7 +1042,7 @@ export default function CoupleSpaceView({
             if (tileId === 'quickNotes') return wrapTile(
               // Quick Notes
               <UsCard tileId="quickNotes" resolvedTheme={resolvedTheme}>
-            <CardHeader Icon={Sparkle} iconWeight="fill" title="Quick notes" />
+            <CardHeader Icon={SparkStar3D} title="Quick notes" />
             <div className="grid grid-cols-2 gap-2">
               {QUICK_NOTES.map((item) => (
                 <motion.button
@@ -1060,7 +1063,7 @@ export default function CoupleSpaceView({
             if (tileId === 'specialDays') return wrapTile(
               // Special Days
               <UsCard tileId="specialDays" resolvedTheme={resolvedTheme}>
-            <CardHeader Icon={CalendarHeart} title="Special days" />
+            <CardHeader Icon={Calendar3D} title="Special days" />
 
             <div className="space-y-2">
               {upcomingOccasions.map((occ) => (
@@ -1145,7 +1148,7 @@ export default function CoupleSpaceView({
               // Bucket List
               <UsCard tileId="bucket" resolvedTheme={resolvedTheme}>
             <CardHeader
-              Icon={ListChecks}
+              Icon={BucketStar3D}
               title="Bucket list"
               right={
                 <span className="rounded-full bg-[var(--surface-well)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
@@ -1237,7 +1240,7 @@ export default function CoupleSpaceView({
             if (tileId === 'loveNotes') return wrapTile(
               // Love Notes
               <UsCard tileId="loveNotes" resolvedTheme={resolvedTheme}>
-            <CardHeader Icon={NotePencil} title="Love notes" />
+            <CardHeader Icon={EnvelopeLove3D} title="Love notes" />
 
             <form
               onSubmit={(e) => {

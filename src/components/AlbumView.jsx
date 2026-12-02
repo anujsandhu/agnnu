@@ -16,6 +16,7 @@ import {
   WifiSlash,
   X
 } from '@phosphor-icons/react';
+import { SparkStar3D } from './Icons3D.jsx';
 import { cacheRemoteMedia, getCachedMediaUrl } from '../utils/imageCache.js';
 import {
   M3_EMPHASIZED_EASE,
@@ -350,7 +351,7 @@ export default function AlbumView({
 
               <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/80 via-black/30 to-transparent p-3.5">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/75 px-3 py-1 text-[11px] font-semibold text-white">
-                  <Sparkle className="h-3.5 w-3.5 text-[#eab6aa]" weight="fill" />
+                  <SparkStar3D className="h-4 w-4" />
                   <span>Picture of the day</span>
                 </span>
 

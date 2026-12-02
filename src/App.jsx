@@ -4,7 +4,6 @@ import {
   Camera,
   CircleNotch,
   DownloadSimple,
-  Heart,
   Images,
   Pause,
   Play,
@@ -16,6 +15,7 @@ import {
   X
 } from '@phosphor-icons/react';
 import AppLock from './components/AppLock.jsx';
+import { Album3D, Camera3D, Heart3D } from './components/Icons3D.jsx';
 import { TabSuspenseFallback } from './components/Skeletons.jsx';
 import {
   fetchRemoteVersionManifest,
@@ -116,9 +116,9 @@ const MODES = [
 ];
 
 const TABS = [
-  { id: 'couple', label: 'Us', Icon: Heart },
-  { id: 'checkin', label: 'Daily', Icon: Camera },
-  { id: 'portrait', label: 'Album', Icon: Images }
+  { id: 'couple', label: 'Us', Icon: Heart3D },
+  { id: 'checkin', label: 'Daily', Icon: Camera3D },
+  { id: 'portrait', label: 'Album', Icon: Album3D }
 ];
 
 const TAB_SLIDE_VARIANTS = M3_SHARED_AXIS_X;
@@ -2322,13 +2322,15 @@ export default function App() {
                     className="absolute inset-0 rounded-full border border-[var(--accent)]/28 bg-[var(--accent)]/16 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
                   />
                 )}
-                <span className="relative z-10 inline-flex h-[22px] w-[22px] items-center justify-center">
+                <span className="relative z-10 inline-flex h-[24px] w-[24px] items-center justify-center">
                   <motion.span
-                    animate={{ scale: active ? 1.06 : 1, y: active ? -0.5 : 0 }}
+                    animate={{ scale: active ? 1.08 : 0.94, y: active ? -0.5 : 0 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                    className="inline-flex items-center justify-center"
+                    className={`inline-flex items-center justify-center transition-opacity duration-200 ${
+                      active ? 'opacity-100' : 'opacity-72 saturate-75'
+                    }`}
                   >
-                    <Icon className="h-[20px] w-[20px]" weight={active ? 'fill' : 'regular'} />
+                    <Icon className="h-[23px] w-[23px]" active={active} />
                   </motion.span>
                   {showDot && (
                     <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-[var(--accent)] ring-2 ring-[var(--surface-nav)]" />

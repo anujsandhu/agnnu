@@ -5,11 +5,11 @@ import {
   Camera,
   CheckCircle,
   CircleNotch,
-  Fire,
   MoonStars,
   SunHorizon,
   X
 } from '@phosphor-icons/react';
+import { Flame3D } from './Icons3D.jsx';
 import { launchConfetti } from '../utils/confetti.js';
 import { M3_LIGHTBOX_MOTION, M3_TOAST_MOTION, m3CardProps } from '../utils/androidMotion.js';
 import AvatarChip from './AvatarChip.jsx';
@@ -219,8 +219,8 @@ export default function DailyCheckinView({
             <h1 className="font-editorial m-0 text-[22px] font-medium italic tracking-tight text-[var(--text-primary)]">
               Daily
             </h1>
-            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/25 bg-[var(--accent)]/15 px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--accent)]">
-              <Fire className="h-3.5 w-3.5" weight="fill" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/25 bg-[var(--accent)]/15 px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--accent)]">
+              <Flame3D className="h-4 w-4" />
               <span>{streakCount}d streak</span>
             </span>
           </div>
