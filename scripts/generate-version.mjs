@@ -19,7 +19,7 @@ if (existsSync(gradlePath)) {
 const repo = (process.env.VITE_GITHUB_REPO || 'anujsandhu/anvesha').trim();
 const version = pkg.version || '2.1.0';
 const notes =
-  'Faster loading, offline alert popup, customizable Us tiles, GitHub auto-updates, and old-version compatibility.';
+  'Faster startup, editorial UI redesign, seamless old-version partner sync, and persistent pairing across updates.';
 const apkUrl =
   (process.env.VITE_ANDROID_APK_URL || '').trim() ||
   `https://github.com/${repo}/releases/latest`;

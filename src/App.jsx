@@ -37,13 +37,18 @@ const OfflineModal = lazy(() => import('./components/OfflineModal.jsx'));
 const UpdateModal = lazy(() => import('./components/UpdateModal.jsx'));
 const AlbumView = lazy(() => import('./components/AlbumView.jsx'));
 const DailyCheckinView = lazy(() => import('./components/DailyCheckinView.jsx'));
-const CoupleSpaceView = lazy(() => import('./components/CoupleSpaceView.jsx'));
+import CoupleSpaceView from './components/CoupleSpaceView.jsx';
 const CameraCaptureModal = lazy(() => import('./components/CameraCaptureModal.jsx'));
 const IdentityPickerModal = lazy(() => import('./components/IdentityPickerModal.jsx'));
 const PermissionGateModal = lazy(() => import('./components/PermissionGateModal.jsx'));
 const AlarmOverlayModal = lazy(() => import('./components/AlarmOverlayModal.jsx'));
 const QuickTraySheet = lazy(() => import('./components/QuickTraySheet.jsx'));
 const ProfileSettingsView = lazy(() => import('./components/ProfileSettingsView.jsx'));
+import {
+  hydrateIdentityFromVault,
+  persistIdentityEverywhere,
+  readIdentitySync
+} from './utils/identityPersistence.js';
 import { BUILT_IN_PORTRAITS, ROMANTIC_LINES } from './data/portraits.js';
 import { BUILT_IN_WALLPAPERS, DARK_ROMANCE_LINES, DEFAULT_WALLPAPER } from './data/themesAndWallpapers.js';
 import { getIstStatus } from './utils/istTime.js';
@@ -59,6 +64,7 @@ import { isCloudinaryConfigured, uploadToCloudinary } from './services/cloudinar
 import {
   clearCoupleAlarm,
   deleteFirestorePortrait,
+  detectDeviceBindingFromState,
   fetchAppReleaseDoc,
   fetchRemoteLockHash,
   getCachedCheckins,
@@ -176,15 +182,22 @@ const writeUnlockSession = (unlockedAt, manualLock = false) => {
 };
 
 const getOrCreateDeviceId = () => {
+  const syncSnap = readIdentitySync();
   try {
-    let id = localStorage.getItem(DEVICE_ID_STORAGE_KEY);
+    let id = syncSnap.deviceId || localStorage.getItem(DEVICE_ID_STORAGE_KEY);
     if (!id) {
       id = `dev-${Math.random().toString(36).slice(2, 10)}-${Date.now().toString(36)}`;
-      localStorage.setItem(DEVICE_ID_STORAGE_KEY, id);
     }
+    localStorage.setItem(DEVICE_ID_STORAGE_KEY, id);
+    persistIdentityEverywhere({
+      me: syncSnap.me,
+      pairedOnce: syncSnap.pairedOnce,
+      pairingCode: syncSnap.pairingCode,
+      deviceId: id
+    });
     return id;
   } catch {
-    return 'dev-local';
+    return syncSnap.deviceId || 'dev-local';
   }
 };
 
@@ -284,27 +297,16 @@ export default function App() {
   const [quickTrayOpen, setQuickTrayOpen] = useState(false);
   const [profileSettingsOpen, setProfileSettingsOpen] = useState(false);
   const [me, setMe] = useState(() => {
-    try {
-      return localStorage.getItem(ME_STORAGE_KEY) === 'anvesha' ? 'anvesha' : 'anuj';
-    } catch {
-      return 'anuj';
-    }
+    const snap = readIdentitySync();
+    return snap.me === 'anvesha' ? 'anvesha' : 'anuj';
   });
   activeTabRef.current = activeTab;
   meRef.current = me;
   const [identityChosen, setIdentityChosen] = useState(() => {
-    try {
-      const pairedOnce = localStorage.getItem(PAIRED_ONCE_KEY) === '1';
-      const saved = localStorage.getItem(ME_STORAGE_KEY);
-      const hasIdentity = saved === 'anuj' || saved === 'anvesha';
-      if (hasIdentity && !pairedOnce) {
-        localStorage.setItem(PAIRED_ONCE_KEY, '1');
-      }
-      return pairedOnce || hasIdentity;
-    } catch {
-      return false;
-    }
+    const snap = readIdentitySync();
+    return Boolean(snap.pairedOnce || snap.me === 'anuj' || snap.me === 'anvesha');
   });
+  const [identityVaultChecked, setIdentityVaultChecked] = useState(false);
   const [identityPickerOpen, setIdentityPickerOpen] = useState(false);
   const [deviceId] = useState(getOrCreateDeviceId);
   const [coupleState, setCoupleState] = useState(getCachedCoupleState);
@@ -454,15 +456,12 @@ export default function App() {
     setMe(nextMe);
     setIdentityChosen(true);
     setIdentityPickerOpen(false);
-    try {
-      localStorage.setItem(ME_STORAGE_KEY, nextMe);
-      localStorage.setItem(PAIRED_ONCE_KEY, '1');
-      if (pairingCode) {
-        localStorage.setItem(PAIRED_CODE_KEY, pairingCode);
-      }
-    } catch {
-      // Ignore
-    }
+    persistIdentityEverywhere({
+      me: nextMe,
+      pairedOnce: true,
+      pairingCode,
+      deviceId
+    });
     updatePartnerPresence(nextMe, {
       deviceId,
       platform: getPlatformLabel(),
@@ -470,6 +469,46 @@ export default function App() {
       lastSeenAt: Date.now()
     }).catch(() => {});
   }, [deviceId]);
+
+  // Recover identity / PIN from IndexedDB vault cleanly if WebView/PWA cache refreshed on update
+  useEffect(() => {
+    let alive = true;
+    hydrateIdentityFromVault()
+      .then(({ identity }) => {
+        if (!alive) return;
+        if (identity && (identity.me === 'anuj' || identity.me === 'anvesha')) {
+          setMe(identity.me);
+          setIdentityChosen(true);
+          setIdentityPickerOpen(false);
+        }
+      })
+      .finally(() => {
+        if (alive) setIdentityVaultChecked(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Preload lazy route chunks on idle so tab switches render without spinner delay
+  useEffect(() => {
+    const scheduleIdle =
+      typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function'
+        ? (fn) => window.requestIdleCallback(fn, { timeout: 1200 })
+        : (fn) => window.setTimeout(fn, 450);
+    const cancelIdle =
+      typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function'
+        ? (id) => window.cancelIdleCallback(id)
+        : (id) => window.clearTimeout(id);
+
+    const idleId = scheduleIdle(() => {
+      import('./components/AlbumView.jsx').catch(() => {});
+      import('./components/DailyCheckinView.jsx').catch(() => {});
+      import('./components/PortraitCanvas.jsx').catch(() => {});
+      import('./components/ProfileSettingsView.jsx').catch(() => {});
+    });
+    return () => cancelIdle(idleId);
+  }, []);
 
   // Auto-pair device when opened from an invite link (?u=username)
   useEffect(() => {
@@ -490,14 +529,26 @@ export default function App() {
         // Ignore
       }
     }
-  }, [coupleState?.profiles]);
+  }, [coupleState?.profiles, handleSelectIdentity]);
 
-  // Prompt first-time device owner picker once after unlocking
+  // Prompt first-time device owner picker ONLY after vault + Firestore device binding checks confirm unpaired
   useEffect(() => {
-    if (!lockState.locked && !identityChosen) {
-      setIdentityPickerOpen(true);
+    if (lockState.locked || identityChosen || !identityVaultChecked) return;
+    const bound = detectDeviceBindingFromState(coupleState, deviceId);
+    if (bound) {
+      setMe(bound.me);
+      setIdentityChosen(true);
+      setIdentityPickerOpen(false);
+      persistIdentityEverywhere({
+        me: bound.me,
+        pairedOnce: true,
+        pairingCode: bound.pairingCode,
+        deviceId
+      });
+      return;
     }
-  }, [lockState.locked, identityChosen]);
+    setIdentityPickerOpen(true);
+  }, [lockState.locked, identityChosen, identityVaultChecked, coupleState, deviceId]);
 
   const reportActivity = useCallback(
     (kind, label) => {
@@ -597,6 +648,18 @@ export default function App() {
   useEffect(() => {
     const unsubCouple = subscribeCoupleState((next) => {
       setCoupleState(next);
+      const bound = detectDeviceBindingFromState(next, deviceId);
+      if (bound && !readIdentitySync().me) {
+        setMe(bound.me);
+        setIdentityChosen(true);
+        setIdentityPickerOpen(false);
+        persistIdentityEverywhere({
+          me: bound.me,
+          pairedOnce: true,
+          pairingCode: bound.pairingCode,
+          deviceId
+        });
+      }
       const currentMe = meRef.current;
       const lp = next?.lastPing;
       if (lp && lp.id !== lastPingIdRef.current) {
@@ -697,15 +760,17 @@ export default function App() {
     const unsubCheckins = subscribeDailyCheckins((days) => {
       setCheckins(days);
       setCheckinsLoading(false);
-      // Warm recent daily check-in photos in phone storage for fast offline viewing
-      days.slice(0, 5).forEach((day) => {
-        ['morning', 'evening'].forEach((slot) => {
-          ['anuj', 'anvesha'].forEach((who) => {
-            const url = day?.[slot]?.[who]?.imageUrl;
-            if (url) cacheRemoteMedia(url).catch(() => {});
+      // Warm recent daily check-in photos lazily after startup so UI interactions stay unblocked
+      setTimeout(() => {
+        days.slice(0, 4).forEach((day) => {
+          ['morning', 'evening'].forEach((slot) => {
+            ['anuj', 'anvesha'].forEach((who) => {
+              const url = day?.[slot]?.[who]?.imageUrl;
+              if (url) cacheRemoteMedia(url).catch(() => {});
+            });
           });
         });
-      });
+      }, 1200);
       const currentMe = meRef.current;
       const partner = currentMe === 'anuj' ? 'anvesha' : 'anuj';
       const partnerName = partner === 'anuj' ? 'Anuj' : 'Anvesha';
@@ -1055,16 +1120,44 @@ export default function App() {
       }
     };
 
-    // Load instantly from phone storage (IndexedDB + cached metadata) before cloud sync
+    // Paint cached portrait metadata synchronously on first frame before IndexedDB + cloud sync finish
     const cachedRemoteMeta = getCachedPortraitsMeta();
+    if (cachedRemoteMeta.length && !builtInPortraitsRef.current.length) {
+      builtInPortraitsRef.current = BUILT_IN_PORTRAITS.map((p) => ({
+        ...p,
+        src: p.file,
+        img: loadedImgsRef.current.get(p.file) || null,
+        isCustom: false,
+        uploadedBy: 'featured'
+      }));
+      const quickCustom = cachedRemoteMeta
+        .filter((item) => Boolean(item?.imageUrl || item?.src))
+        .map((item) => ({
+          id: item.id,
+          label: item.label || ROMANTIC_LINES[0],
+          caption: item.caption || '',
+          uploadedBy: item.uploadedBy || 'anuj',
+          liked: Boolean(item.liked),
+          createdAt: item.createdAt || 0,
+          src: item.imageUrl || item.src,
+          cloudinaryPublicId: item.cloudinaryPublicId || null,
+          img: null,
+          isCustom: true,
+          focal: item.focal || { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.72 }
+        }));
+      setPortraits([...builtInPortraitsRef.current, ...quickCustom]);
+    }
     syncMergedPortraits(cachedRemoteMeta).then(() => {
       if (!alive) return;
       unsubPortraits = subscribeFirestorePortraits((remoteRaw) => {
         syncMergedPortraits(remoteRaw);
-        // Warm phone storage cache in background so future loads need no download
-        remoteRaw.slice(-12).forEach((item) => {
-          if (item?.imageUrl) cacheRemoteMedia(item.imageUrl).catch(() => {});
-        });
+        // Warm phone storage cache lazily so future loads need no download without contending with launch
+        setTimeout(() => {
+          if (!alive) return;
+          remoteRaw.slice(-10).forEach((item) => {
+            if (item?.imageUrl) cacheRemoteMedia(item.imageUrl).catch(() => {});
+          });
+        }, 1000);
       });
       idlePreloadTimer = setTimeout(() => {
         BUILT_IN_PORTRAITS.forEach((p) => {
@@ -1967,7 +2060,7 @@ export default function App() {
                   setCurrentIndex((prev) => (prev + (dx < 0 ? 1 : -1) + portraits.length) % portraits.length);
                 }
               }}
-              className="pointer-events-auto flex w-full max-w-[440px] md:max-w-[540px] flex-col gap-2.5 rounded-2xl border border-white/14 bg-[#161316]/90 p-2.5 text-[#F6F1EE] shadow-[0_18px_42px_rgba(0,0,0,0.68)] backdrop-blur-2xl"
+              className="pointer-events-auto flex w-full max-w-[440px] md:max-w-[540px] flex-col gap-2.5 rounded-2xl border border-white/14 bg-[#161316]/90 p-2.5 text-[#F6F1EE] shadow-[0_18px_42px_rgba(0,0,0,0.68)] backdrop-blur-lg"
             >
               <div className="flex w-full flex-wrap items-center justify-center gap-2 px-0.5 py-0.5" role="tablist" aria-label="Portraits">
                 {portraits.map((p, idx) => {
@@ -2346,7 +2439,7 @@ export default function App() {
             setQuickTrayOpen(true);
           }
         }}
-        className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] md:bottom-[20px] left-1/2 z-30 w-[min(calc(100vw-32px),360px)] -translate-x-1/2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-nav)] p-1.5 shadow-[var(--shadow-nav)] backdrop-blur-xl transition-all duration-300"
+        className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] md:bottom-[20px] left-1/2 z-30 w-[min(calc(100vw-32px),360px)] -translate-x-1/2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-nav)] p-1.5 shadow-[var(--shadow-nav)] backdrop-blur-lg transition-all duration-300"
       >
         <div className="grid h-[54px] w-full grid-cols-3 items-stretch gap-1">
           {TABS.map(({ id, label, Icon }) => {

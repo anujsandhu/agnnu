@@ -1,15 +1,18 @@
 # Infrastructure & Deployment (Live Snapshot)
 
-> **Generated:** 2026-12-02T08:28:59.226Z
+> **Generated:** 2026-12-02T11:47:13.777Z
 
 - **Web Hosting (`vercel.json`):** Configured=`true` · Framework=`vite` · Headers=`X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy, Cache-Control`
-- **PWA Service Worker (`public/sw.js`):** Cache `iloveyou-app-v5`
+- **PWA Service Worker (`public/sw.js`):** Cache `iloveyou-app-v6`
 - **CI/CD Workflows (`.github/workflows`):** `ci-release.yml`, `project-intelligence.yml`
-- **Android Build:** `agunnu.vercel.app` v`2.1.0` (`versionCode 8`, `targetSdk 36`)
+- **Android Build:** `agunnu.vercel.app` v`2.2.0` (`versionCode 9`, `targetSdk 36`)
 - **Packaged Release Artifacts:**
   - `agnnu-v2.1.0-debug.apk` (5.81 MB)
   - `agnnu-v2.1.0-play.aab` (2.65 MB)
   - `agnnu-v2.1.0-release.apk` (2.24 MB)
+  - `agnnu-v2.2.0-debug.apk` (5.75 MB)
+  - `agnnu-v2.2.0-play.aab` (2.65 MB)
+  - `agnnu-v2.2.0-release.apk` (2.24 MB)
   - `testers.csv` (0 MB)
   - `version.json` (0 MB)
 

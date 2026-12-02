@@ -1,22 +1,22 @@
 {
   "package": {
     "name": "anvesha-living-ascii-portrait",
-    "version": "2.1.0"
+    "version": "2.2.0"
   },
   "code": {
-    "totalSourceFiles": 48,
-    "totalLinesOfCode": 15537,
-    "jsModules": 40,
+    "totalSourceFiles": 49,
+    "totalLinesOfCode": 15874,
+    "jsModules": 41,
     "javaModules": 3,
     "buildScripts": 3,
     "largestFiles": [
       {
         "path": "src/App.jsx",
         "ext": ".jsx",
-        "lines": 2452,
-        "bytes": 93155,
-        "mtimeMs": 1796196797472,
-        "mtimeIso": "2026-12-02T07:33:17.471Z"
+        "lines": 2545,
+        "bytes": 96708,
+        "mtimeMs": 1796203048710,
+        "mtimeIso": "2026-12-02T09:17:28.710Z"
       },
       {
         "path": "src/components/CoupleSpaceView.jsx",
@@ -29,10 +29,10 @@
       {
         "path": "src/services/firestore.js",
         "ext": ".js",
-        "lines": 1028,
-        "bytes": 29980,
-        "mtimeMs": 1796196553564,
-        "mtimeIso": "2026-12-02T07:29:13.563Z"
+        "lines": 1073,
+        "bytes": 31905,
+        "mtimeMs": 1796203111310,
+        "mtimeIso": "2026-12-02T09:18:31.309Z"
       },
       {
         "path": "src/components/PortraitCanvas.jsx",
@@ -95,10 +95,10 @@
   },
   "build": {
     "status": "success",
-    "durationMs": 1896,
-    "bundleSizeKb": 1415.6,
-    "assetCount": 24,
-    "warningsCount": 1,
+    "durationMs": 2296,
+    "bundleSizeKb": 1414.86,
+    "assetCount": 21,
+    "warningsCount": 0,
     "errorsCount": 0
   },
   "testing": {
@@ -113,7 +113,7 @@
     "openCritical": 2,
     "openHigh": 4,
     "openMedium": 3,
-    "npmAuditHigh": 0
+    "npmAuditHigh": 5
   },
   "environmentVarNames": [
     "VITE_ANDROID_APK_URL",

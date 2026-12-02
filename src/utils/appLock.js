@@ -1,4 +1,5 @@
 import { registerPlugin } from '@capacitor/core';
+import { persistPinHashToVault } from './identityPersistence.js';
 
 const AppPermissions = registerPlugin('AppPermissions');
 const isCapacitorNative = () =>
@@ -66,6 +67,7 @@ export function setLocalPinHash(hash) {
   } catch {
     // Ignore storage quota issues
   }
+  persistPinHashToVault(hash);
 }
 
 export async function hashPin(pin) {

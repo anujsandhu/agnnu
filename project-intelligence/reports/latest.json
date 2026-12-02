@@ -1,18 +1,32 @@
 {
-  "snapshotId": "2026-12-02T082859Z",
-  "generatedAt": "2026-12-02T08:28:59.226Z",
+  "snapshotId": "2026-12-02T114713Z",
+  "generatedAt": "2026-12-02T11:47:13.777Z",
   "mode": "audit",
   "git": {
     "available": true,
     "branch": "main",
-    "commit": "6f0f737531c0058861a59fdab450bd71a132b418",
-    "shortCommit": "6f0f737",
-    "commitTimestamp": "2026-12-02T13:06:49+05:30",
-    "commitSubject": "feat(ui): Lovora-inspired editorial UI/UX redesign and intelligence refresh",
-    "workingTreeDirty": false,
-    "modifiedFiles": [],
-    "stagedFiles": [],
-    "untrackedFiles": [],
+    "commit": "e2895c0c11bc84497d29c6f0fe90696c596ba173",
+    "shortCommit": "e2895c0",
+    "commitTimestamp": "2026-12-02T14:02:22+05:30",
+    "commitSubject": "chore(audit): sync generated audit reports",
+    "workingTreeDirty": true,
+    "modifiedFiles": [
+      "package.json",
+      "public/sw.js",
+      "public/version.json",
+      "scripts/generate-version.mjs",
+      "src/App.jsx",
+      "src/services/firestore.js",
+      "src/utils/androidMotion.js",
+      "src/utils/appLock.js",
+      "vite.config.js"
+    ],
+    "stagedFiles": [
+      "ndroid/app/build.gradle"
+    ],
+    "untrackedFiles": [
+      "src/utils/identityPersistence.js"
+    ],
     "changesSincePreviousCommit": {
       "previousCommit": "a39289bd83197d4f43b451fd075cfdeffb40f542",
       "added": [
@@ -26,6 +40,7 @@
         "src/components/ui/StatusBadge.jsx"
       ],
       "modified": [
+        ".github/workflows/project-intelligence.yml",
         "docs/project-audit/API_DOCUMENTATION.md",
         "docs/project-audit/ARCHITECTURE.md",
         "docs/project-audit/CHANGELOG.md",
@@ -70,6 +85,16 @@
     },
     "recentCommits": [
       {
+        "hash": "e2895c0",
+        "date": "2026-12-02T14:02:22+05:30",
+        "message": "chore(audit): sync generated audit reports"
+      },
+      {
+        "hash": "09281f3",
+        "date": "2026-12-02T14:02:15+05:30",
+        "message": "fix(ci): remove undeclared JAVA_HOME_21_X64 context lookup"
+      },
+      {
         "hash": "6f0f737",
         "date": "2026-12-02T13:06:49+05:30",
         "message": "feat(ui): Lovora-inspired editorial UI/UX redesign and intelligence refresh"
@@ -108,32 +133,22 @@
         "hash": "5cee915",
         "date": "2026-12-02T12:20:52+05:30",
         "message": "Fix App Lock cold-start/timeout enforcement and native Android BiometricPrompt"
-      },
-      {
-        "hash": "bb2a3be",
-        "date": "2026-12-02T12:14:54+05:30",
-        "message": "Add Material You 3 animations, predictive back, and native Android transitions"
-      },
-      {
-        "hash": "2f457a8",
-        "date": "2026-12-02T10:33:21+05:30",
-        "message": "Upgrade bottom navigation bar to flagship floating glass dock"
       }
     ]
   },
   "repository": {
-    "scannedAt": "2026-12-02T08:28:59.223Z",
+    "scannedAt": "2026-12-02T11:47:13.774Z",
     "gitRevision": {
       "branch": "main",
-      "commit": "6f0f737531c0058861a59fdab450bd71a132b418",
-      "shortCommit": "6f0f737",
-      "commitTimestamp": "2026-12-02T13:06:49+05:30",
-      "dirty": false
+      "commit": "e2895c0c11bc84497d29c6f0fe90696c596ba173",
+      "shortCommit": "e2895c0",
+      "commitTimestamp": "2026-12-02T14:02:22+05:30",
+      "dirty": true
     },
     "counts": {
-      "totalSourceModules": 48,
-      "totalLinesOfCode": 15537,
-      "jsModules": 40,
+      "totalSourceModules": 49,
+      "totalLinesOfCode": 15874,
+      "jsModules": 41,
       "javaModules": 3,
       "buildScripts": 3
     },
@@ -146,17 +161,17 @@
       {
         "dir": "src/App.jsx",
         "files": 1,
-        "lines": 2452
+        "lines": 2545
       },
       {
         "dir": "src/utils",
-        "files": 12,
-        "lines": 1887
+        "files": 13,
+        "lines": 2086
       },
       {
         "dir": "src/services",
         "files": 2,
-        "lines": 1079
+        "lines": 1124
       },
       {
         "dir": "android/app",
@@ -203,10 +218,10 @@
       {
         "path": "src/App.jsx",
         "ext": ".jsx",
-        "lines": 2452,
-        "bytes": 93155,
-        "mtimeMs": 1796196797472,
-        "mtimeIso": "2026-12-02T07:33:17.471Z"
+        "lines": 2545,
+        "bytes": 96708,
+        "mtimeMs": 1796203048710,
+        "mtimeIso": "2026-12-02T09:17:28.710Z"
       },
       {
         "path": "src/components/CoupleSpaceView.jsx",
@@ -219,10 +234,10 @@
       {
         "path": "src/services/firestore.js",
         "ext": ".js",
-        "lines": 1028,
-        "bytes": 29980,
-        "mtimeMs": 1796196553564,
-        "mtimeIso": "2026-12-02T07:29:13.563Z"
+        "lines": 1073,
+        "bytes": 31905,
+        "mtimeMs": 1796203111310,
+        "mtimeIso": "2026-12-02T09:18:31.309Z"
       },
       {
         "path": "src/components/PortraitCanvas.jsx",
@@ -303,8 +318,8 @@
       "frontend": {
         "components": 21,
         "services": 2,
-        "utils": 12,
-        "entryLines": 2452
+        "utils": 13,
+        "entryLines": 2545
       },
       "androidNative": {
         "javaModules": 3,
@@ -317,7 +332,7 @@
       },
       "hosting": {
         "web": "Vercel Static",
-        "pwaCache": "iloveyou-app-v5"
+        "pwaCache": "iloveyou-app-v6"
       }
     },
     "architecturalRisks": [
@@ -325,7 +340,7 @@
         "id": "ARCH-MONO-APP",
         "severity": "MEDIUM",
         "file": "src/App.jsx",
-        "detail": "Root component has 2452 LOC combining lock, sync, GPS, updater, permissions, and tab routing."
+        "detail": "Root component has 2545 LOC combining lock, sync, GPS, updater, permissions, and tab routing."
       },
       {
         "id": "ARCH-SINGLE-TENANT",
@@ -387,7 +402,7 @@
         "Cloudinary Upload API"
       ],
       "testCoverage": "none",
-      "lastModified": "2026-12-02T07:33:56.382Z",
+      "lastModified": "2026-12-02T09:18:31.309Z",
       "changedSincePrevious": true,
       "missingPaths": [],
       "verificationStatus": "Static code inspection + build compilation (build succeeded, runtime/E2E unexecuted)",
@@ -418,7 +433,7 @@
         "Firestore SDK"
       ],
       "testCoverage": "none",
-      "lastModified": "2026-12-02T07:34:00.529Z",
+      "lastModified": "2026-12-02T09:18:31.309Z",
       "changedSincePrevious": true,
       "missingPaths": [],
       "verificationStatus": "Static code inspection + build verification (build succeeded, runtime/E2E unexecuted)",
@@ -445,7 +460,7 @@
         "Firestore SDK"
       ],
       "testCoverage": "none",
-      "lastModified": "2026-12-02T07:31:53.890Z",
+      "lastModified": "2026-12-02T09:18:31.309Z",
       "changedSincePrevious": true,
       "missingPaths": [],
       "verificationStatus": "Static code inspection + build check (build succeeded, runtime/E2E unexecuted)",
@@ -478,7 +493,7 @@
         "Firestore SDK + REST"
       ],
       "testCoverage": "none",
-      "lastModified": "2026-12-02T07:34:40.993Z",
+      "lastModified": "2026-12-02T09:18:31.309Z",
       "changedSincePrevious": true,
       "missingPaths": [],
       "verificationStatus": "Static code inspection + Android compilation (build succeeded, runtime/E2E unexecuted)",
@@ -507,7 +522,7 @@
         "Firestore SDK"
       ],
       "testCoverage": "none",
-      "lastModified": "2026-12-02T07:34:38.760Z",
+      "lastModified": "2026-12-02T09:18:31.309Z",
       "changedSincePrevious": true,
       "missingPaths": [],
       "verificationStatus": "Static code inspection + build check (build succeeded, runtime/E2E unexecuted)",
@@ -536,7 +551,7 @@
         "Notification API / Capacitor LocalNotifications"
       ],
       "testCoverage": "none",
-      "lastModified": "2026-12-02T07:33:17.471Z",
+      "lastModified": "2026-12-02T09:18:31.309Z",
       "changedSincePrevious": true,
       "missingPaths": [],
       "verificationStatus": "Static code inspection (build succeeded, runtime/E2E unexecuted)",
@@ -565,7 +580,7 @@
         "Firestore REST v1"
       ],
       "testCoverage": "none",
-      "lastModified": "2026-12-02T07:33:17.471Z",
+      "lastModified": "2026-12-02T09:18:31.309Z",
       "changedSincePrevious": true,
       "missingPaths": [],
       "verificationStatus": "Static inspection + Android Gradle compilation (build succeeded, runtime/E2E unexecuted)",
@@ -595,7 +610,7 @@
         "Android NotificationManagerCompat"
       ],
       "testCoverage": "none",
-      "lastModified": "2026-12-02T07:33:17.471Z",
+      "lastModified": "2026-12-02T09:18:31.309Z",
       "changedSincePrevious": true,
       "missingPaths": [],
       "verificationStatus": "Static inspection + Android Gradle compilation (build succeeded, runtime/E2E unexecuted)",
@@ -651,7 +666,7 @@
         "Firestore SDK"
       ],
       "testCoverage": "none",
-      "lastModified": "2026-12-02T07:31:53.890Z",
+      "lastModified": "2026-12-02T09:18:31.309Z",
       "changedSincePrevious": true,
       "missingPaths": [],
       "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
@@ -678,7 +693,7 @@
         "Firestore SDK"
       ],
       "testCoverage": "none",
-      "lastModified": "2026-12-02T07:31:53.890Z",
+      "lastModified": "2026-12-02T09:18:31.309Z",
       "changedSincePrevious": true,
       "missingPaths": [],
       "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
@@ -708,7 +723,7 @@
         "Firestore SDK"
       ],
       "testCoverage": "none",
-      "lastModified": "2026-12-02T07:31:53.890Z",
+      "lastModified": "2026-12-02T09:18:31.309Z",
       "changedSincePrevious": true,
       "missingPaths": [],
       "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
@@ -756,7 +771,7 @@
         "Firestore getDocFromServer + setDoc"
       ],
       "testCoverage": "none",
-      "lastModified": "2026-12-02T07:29:13.563Z",
+      "lastModified": "2026-12-02T09:18:31.309Z",
       "changedSincePrevious": true,
       "missingPaths": [],
       "verificationStatus": "Static inspection (build succeeded, runtime/E2E unexecuted)",
@@ -790,7 +805,7 @@
         "WebAuthn PublicKeyCredential"
       ],
       "testCoverage": "none",
-      "lastModified": "2026-12-02T07:35:06.086Z",
+      "lastModified": "2026-12-02T09:18:31.309Z",
       "changedSincePrevious": true,
       "missingPaths": [],
       "verificationStatus": "Static inspection + Android APK R8 bytecode verification (build succeeded, runtime/E2E unexecuted)",
@@ -870,7 +885,7 @@
         "ServiceWorker"
       ],
       "testCoverage": "none",
-      "lastModified": "2026-12-02T07:34:35.315Z",
+      "lastModified": "2026-12-02T09:17:55.367Z",
       "changedSincePrevious": true,
       "missingPaths": [],
       "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
@@ -900,7 +915,7 @@
         "Play Store URL"
       ],
       "testCoverage": "none",
-      "lastModified": "2026-12-02T07:34:36.824Z",
+      "lastModified": "2026-12-02T09:18:31.309Z",
       "changedSincePrevious": true,
       "missingPaths": [],
       "verificationStatus": "Static inspection + APK build (build succeeded, runtime/E2E unexecuted)",
@@ -928,7 +943,7 @@
         "Android OnBackPressedDispatcher"
       ],
       "testCoverage": "none",
-      "lastModified": "2026-12-02T07:34:38.760Z",
+      "lastModified": "2026-12-02T09:17:28.710Z",
       "changedSincePrevious": true,
       "missingPaths": [],
       "verificationStatus": "Static inspection + APK/Vite build (build succeeded, runtime/E2E unexecuted)",
@@ -985,16 +1000,16 @@
     "runtimeCount": 9,
     "devCount": 6,
     "unusedRuntimeDependencies": [],
-    "outdatedStatus": "unavailable",
-    "outdatedCount": 0,
-    "auditStatus": "unavailable",
+    "outdatedStatus": "checked",
+    "outdatedCount": 4,
+    "auditStatus": "checked",
     "vulnerabilities": {
       "info": 0,
       "low": 0,
       "moderate": 0,
-      "high": 0,
+      "high": 5,
       "critical": 0,
-      "total": 0
+      "total": 5
     },
     "inventory": [
       {
@@ -1035,14 +1050,20 @@
         "kind": "runtime",
         "usedInSource": true,
         "outdated": null,
-        "vulnerability": null
+        "vulnerability": "high"
       },
       {
         "name": "framer-motion",
         "version": "^12.38.0",
         "kind": "runtime",
         "usedInSource": true,
-        "outdated": null,
+        "outdated": {
+          "current": "12.43.0",
+          "wanted": "12.43.0",
+          "latest": "14.14.0",
+          "dependent": "anvesha",
+          "location": "/Users/anujsandhu/Projects/anvesha/node_modules/framer-motion"
+        },
         "vulnerability": null
       },
       {
@@ -1050,7 +1071,13 @@
         "version": "^1.12.0",
         "kind": "runtime",
         "usedInSource": true,
-        "outdated": null,
+        "outdated": {
+          "current": "1.84.0",
+          "wanted": "1.86.0",
+          "latest": "1.86.0",
+          "dependent": "anvesha",
+          "location": "/Users/anujsandhu/Projects/anvesha/node_modules/lucide-react"
+        },
         "vulnerability": null
       },
       {
@@ -1098,7 +1125,13 @@
         "version": "^6.0.1",
         "kind": "dev",
         "usedInSource": false,
-        "outdated": null,
+        "outdated": {
+          "current": "6.3.0",
+          "wanted": "6.3.1",
+          "latest": "6.3.1",
+          "dependent": "anvesha",
+          "location": "/Users/anujsandhu/Projects/anvesha/node_modules/@vitejs/plugin-react"
+        },
         "vulnerability": null
       },
       {
@@ -1114,7 +1147,13 @@
         "version": "^8.0.3",
         "kind": "dev",
         "usedInSource": false,
-        "outdated": null,
+        "outdated": {
+          "current": "8.4.0",
+          "wanted": "8.4.1",
+          "latest": "8.4.1",
+          "dependent": "anvesha",
+          "location": "/Users/anujsandhu/Projects/anvesha/node_modules/vite"
+        },
         "vulnerability": null
       }
     ]
@@ -1122,16 +1161,37 @@
   "security": {
     "npmAudit": {
       "executed": true,
-      "status": "unavailable",
+      "status": "checked",
       "vulnerabilities": {
         "info": 0,
         "low": 0,
         "moderate": 0,
-        "high": 0,
+        "high": 5,
         "critical": 0,
-        "total": 0
+        "total": 5
       },
-      "packages": []
+      "packages": [
+        {
+          "name": "@firebase/firestore",
+          "severity": "high"
+        },
+        {
+          "name": "@firebase/firestore-compat",
+          "severity": "high"
+        },
+        {
+          "name": "@grpc/grpc-js",
+          "severity": "high"
+        },
+        {
+          "name": "firebase",
+          "severity": "high"
+        },
+        {
+          "name": "tar",
+          "severity": "high"
+        }
+      ]
     },
     "hygieneChecks": {
       "cleartextTrafficDisabled": true,
@@ -1159,7 +1219,7 @@
           "src/services/firestore.js"
         ],
         "firstDetected": "2026-12-02T07:17:51.190Z",
-        "lastDetected": "2026-12-02T08:28:59.224Z",
+        "lastDetected": "2026-12-02T11:47:13.776Z",
         "status": "OPEN",
         "recommendedRemediation": "Enable Firebase Authentication and restrict firestore.rules to allowlisted authenticated couple UIDs + schema rules.",
         "verificationEvidence": "Detected `allow read, write: if true` in firestore.rules"
@@ -1174,7 +1234,7 @@
           "src/services/firestore.js"
         ],
         "firstDetected": "2026-12-02T07:17:51.190Z",
-        "lastDetected": "2026-12-02T08:28:59.224Z",
+        "lastDetected": "2026-12-02T11:47:13.776Z",
         "status": "OPEN",
         "recommendedRemediation": "Remove hardcoded DEFAULT_PIN, derive PIN hashes with random per-user salt + PBKDF2 (>=100k rounds), and bind session locks to Auth.",
         "verificationEvidence": "Detected LOCK_SALT and DEFAULT_PIN exports in src/utils/appLock.js"
@@ -1189,7 +1249,7 @@
           "android/app/src/main/java/com/anvesha/iloveyou/PartnerSyncService.java"
         ],
         "firstDetected": "2026-12-02T07:17:51.190Z",
-        "lastDetected": "2026-12-02T08:28:59.224Z",
+        "lastDetected": "2026-12-02T11:47:13.776Z",
         "status": "OPEN",
         "recommendedRemediation": "Replace REST polling + SharedPreferences key storage with FCM push notifications or EncryptedSharedPreferences + X-Goog-Api-Key headers.",
         "verificationEvidence": "Inspected getSharedPreferences & REST URL format string in Android Java source"
@@ -1204,7 +1264,7 @@
           "src/App.jsx"
         ],
         "firstDetected": "2026-12-02T07:17:51.190Z",
-        "lastDetected": "2026-12-02T08:28:59.224Z",
+        "lastDetected": "2026-12-02T11:47:13.776Z",
         "status": "OPEN",
         "recommendedRemediation": "Proxy image upload signing and deletion through authenticated serverless endpoints checking Firebase ID tokens.",
         "verificationEvidence": "Inspected upload_preset in cloudinary.js and deleteFirestorePortrait in src/App.jsx"
@@ -1219,7 +1279,7 @@
           "src/components/IdentityPickerModal.jsx"
         ],
         "firstDetected": "2026-12-02T07:17:51.190Z",
-        "lastDetected": "2026-12-02T08:28:59.224Z",
+        "lastDetected": "2026-12-02T11:47:13.776Z",
         "status": "OPEN",
         "recommendedRemediation": "Use crypto.getRandomValues(), add 15-minute TTL, and enforce atomic single-use pairing via server transaction.",
         "verificationEvidence": "Verified Math.random() inside generateSecretCode in firestore.js"
@@ -1234,10 +1294,10 @@
           "package-lock.json"
         ],
         "firstDetected": "2026-12-02T07:17:51.190Z",
-        "lastDetected": "2026-12-02T07:36:30.741Z",
+        "lastDetected": "2026-12-02T11:47:13.776Z",
         "status": "OPEN",
         "recommendedRemediation": "Upgrade firebase / @capacitor/cli transitive trees cleanly (`@grpc/grpc-js`, `tar`) and re-run npm audit.",
-        "verificationEvidence": "Skipped in partial mode — preserved prior status (OPEN)"
+        "verificationEvidence": "Executed npm audit --json (status: checked)"
       },
       {
         "id": "SEC-MED-01",
@@ -1248,7 +1308,7 @@
           "android/app/src/main/java/com/anvesha/iloveyou/AppPermissionsPlugin.java"
         ],
         "firstDetected": "2026-12-02T07:17:51.190Z",
-        "lastDetected": "2026-12-02T08:28:59.224Z",
+        "lastDetected": "2026-12-02T11:47:13.776Z",
         "status": "OPEN",
         "recommendedRemediation": "Restrict BiometricPrompt authenticators to BIOMETRIC_STRONG | BIOMETRIC_WEAK with negative app PIN fallback if isolation from device lockscreen is desired.",
         "verificationEvidence": "Found DEVICE_CREDENTIAL flag in AppPermissionsPlugin.java"
@@ -1263,7 +1323,7 @@
           "src/data/portraits.js"
         ],
         "firstDetected": "2026-12-02T07:17:51.190Z",
-        "lastDetected": "2026-12-02T08:28:59.224Z",
+        "lastDetected": "2026-12-02T11:47:13.776Z",
         "status": "OPEN",
         "recommendedRemediation": "Move personal portraits behind authenticated cloud storage prior to any public deployment or Play Store release.",
         "verificationEvidence": "Scanned public/ directory for non-icon static portrait JPEGs"
@@ -1277,7 +1337,7 @@
           "vercel.json"
         ],
         "firstDetected": "2026-12-02T07:17:51.190Z",
-        "lastDetected": "2026-12-02T08:28:59.224Z",
+        "lastDetected": "2026-12-02T11:47:13.776Z",
         "status": "OPEN",
         "recommendedRemediation": "Add strict Content-Security-Policy and Strict-Transport-Security headers in vercel.json.",
         "verificationEvidence": "Parsed headers array inside vercel.json"
@@ -1294,13 +1354,13 @@
       "failed": 0,
       "skipped": 0,
       "total": 5,
-      "durationMs": 185,
-      "output": "✔ redactText strips API keys and GitHub tokens cleanly (0.887083ms)\n✔ analyzeSecurity transitions findings from OPEN -> FIXED -> REOPENED (1.174833ms)\n✔ evaluateReadiness never counts UNKNOWN checks as PASS (0.592917ms)\n✔ compareSnapshots calculates code, readiness, and finding deltas accurately (1.238167ms)\n✔ validateLatestSnapshot validates minimal compliant shape (0.194416ms)\nℹ tests 5\nℹ suites 0\nℹ pass 5\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 108.745333\n"
+      "durationMs": 236,
+      "output": "✔ redactText strips API keys and GitHub tokens cleanly (1.008958ms)\n✔ analyzeSecurity transitions findings from OPEN -> FIXED -> REOPENED (1.153125ms)\n✔ evaluateReadiness never counts UNKNOWN checks as PASS (0.507333ms)\n✔ compareSnapshots calculates code, readiness, and finding deltas accurately (0.9955ms)\n✔ validateLatestSnapshot validates minimal compliant shape (0.187125ms)\nℹ tests 5\nℹ suites 0\nℹ pass 5\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 143.126458\n"
     },
     "androidUnitTest": {
       "executed": true,
       "status": "passed_stub",
-      "durationMs": 840,
+      "durationMs": 5018,
       "note": "Template ExampleUnitTest passed (trivial 2+2 stub)"
     },
     "androidInstrumentedTest": {
@@ -1318,60 +1378,58 @@
   },
   "build": {
     "status": "success",
-    "durationMs": 1896,
-    "bundleSizeKb": 1415.6,
-    "assetCount": 24,
+    "durationMs": 2296,
+    "bundleSizeKb": 1414.86,
+    "assetCount": 21,
     "largestChunks": [
       {
-        "name": "vendor-firebase-DkXPxGFT.js",
-        "bytes": 570368,
-        "kb": 557
+        "name": "vendor-firestore-KvOpe57f.js",
+        "bytes": 569008,
+        "kb": 555.67
       },
       {
-        "name": "vendor-react-CBl_7kwd.js",
-        "bytes": 210148,
-        "kb": 205.22
+        "name": "vendor-react-bP8FGRHi.js",
+        "bytes": 210019,
+        "kb": 205.1
       },
       {
-        "name": "vendor-icons-WKUulauc.js",
+        "name": "index-f4C2xg5J.js",
+        "bytes": 179017,
+        "kb": 174.82
+      },
+      {
+        "name": "vendor-icons-DynQx_Ib.js",
         "bytes": 160211,
         "kb": 156.46
       },
       {
-        "name": "vendor-motion-9e_DMGOd.js",
-        "bytes": 138688,
-        "kb": 135.44
+        "name": "vendor-motion-o_F3pJkF.js",
+        "bytes": 138255,
+        "kb": 135.01
       },
       {
-        "name": "index-c3st55Oq.js",
-        "bytes": 131942,
-        "kb": 128.85
+        "name": "index-ClxRGFSR.css",
+        "bytes": 70198,
+        "kb": 68.55
       },
       {
-        "name": "index-zgqTuoQq.css",
-        "bytes": 72599,
-        "kb": 70.9
+        "name": "ProfileSettingsView-DzD4kwc8.js",
+        "bytes": 20125,
+        "kb": 19.65
       },
       {
-        "name": "CoupleSpaceView-DaCJaDCs.js",
-        "bytes": 35959,
-        "kb": 35.12
-      },
-      {
-        "name": "ProfileSettingsView-jh3Df5Ti.js",
-        "bytes": 20164,
-        "kb": 19.69
+        "name": "AlbumView-E9Pd-H6g.js",
+        "bytes": 16568,
+        "kb": 16.18
       }
     ],
-    "warnings": [
-      "Bundle chunk exceeds 500 kB minified warning threshold (vendor-firebase)"
-    ],
+    "warnings": [],
     "errors": [],
     "android": {
       "namespace": "com.anvesha.iloveyou",
       "applicationId": "agunnu.vercel.app",
-      "versionCode": 8,
-      "versionName": "2.1.0",
+      "versionCode": 9,
+      "versionName": "2.2.0",
       "minSdkVersion": 26,
       "targetSdkVersion": 36,
       "compileSdkVersion": 37,
@@ -1385,11 +1443,11 @@
       "allowMixedContent": false
     },
     "versionManifest": {
-      "version": "2.1.0",
-      "build": 8,
+      "version": "2.2.0",
+      "build": 9,
       "minCompatibleVersion": "1.0.0",
-      "releasedAt": "2026-12-02T06:49:39.640Z",
-      "notes": "Faster loading, offline alert popup, customizable Us tiles, GitHub auto-updates, and old-version compatibility.",
+      "releasedAt": "2026-12-02T09:18:19.041Z",
+      "notes": "Faster startup, editorial UI redesign, seamless old-version partner sync, and persistent pairing across updates.",
       "apkUrl": "https://github.com/anujsandhu/anvesha/releases/latest",
       "githubRepo": "anujsandhu/anvesha"
     },
@@ -1413,6 +1471,24 @@
         "mtimeIso": "2026-12-02T07:36:08.818Z"
       },
       {
+        "name": "agnnu-v2.2.0-debug.apk",
+        "bytes": 6033402,
+        "mb": 5.75,
+        "mtimeIso": "2026-12-02T09:27:39.967Z"
+      },
+      {
+        "name": "agnnu-v2.2.0-play.aab",
+        "bytes": 2777584,
+        "mb": 2.65,
+        "mtimeIso": "2026-12-02T09:27:39.959Z"
+      },
+      {
+        "name": "agnnu-v2.2.0-release.apk",
+        "bytes": 2345491,
+        "mb": 2.24,
+        "mtimeIso": "2026-12-02T09:27:39.956Z"
+      },
+      {
         "name": "testers.csv",
         "bytes": 43,
         "mb": 0,
@@ -1420,23 +1496,18 @@
       },
       {
         "name": "version.json",
-        "bytes": 351,
+        "bytes": 352,
         "mb": 0,
-        "mtimeIso": "2026-12-02T07:36:08.835Z"
+        "mtimeIso": "2026-12-02T09:27:39.969Z"
       }
     ]
   },
   "performance": {
-    "totalBundleKb": 1415.6,
-    "firebaseChunkKb": 557,
+    "totalBundleKb": 1414.86,
+    "firebaseChunkKb": null,
     "publicMediaKb": 872.64,
     "chunkCount": 8,
     "bottlenecks": [
-      {
-        "id": "PERF-BUNDLE-FIREBASE",
-        "severity": "MEDIUM",
-        "detail": "vendor-firebase-DkXPxGFT.js (557 kB) parses eagerly at startup before unlock."
-      },
       {
         "id": "PERF-BLOB-LEAK",
         "severity": "LOW",
@@ -1599,7 +1670,7 @@
     "pwa": {
       "manifestPresent": true,
       "name": "Agnnu",
-      "serviceWorkerCacheName": "iloveyou-app-v5"
+      "serviceWorkerCacheName": "iloveyou-app-v6"
     },
     "ciCd": {
       "hasWorkflows": true,
@@ -1610,10 +1681,10 @@
     },
     "android": {
       "packageId": "agunnu.vercel.app",
-      "versionName": "2.1.0",
-      "versionCode": 8,
+      "versionName": "2.2.0",
+      "versionCode": 9,
       "targetSdk": 36,
-      "releaseArtifactsCount": 5,
+      "releaseArtifactsCount": 8,
       "artifacts": [
         {
           "name": "agnnu-v2.1.0-debug.apk",
@@ -1634,6 +1705,24 @@
           "mtimeIso": "2026-12-02T07:36:08.818Z"
         },
         {
+          "name": "agnnu-v2.2.0-debug.apk",
+          "bytes": 6033402,
+          "mb": 5.75,
+          "mtimeIso": "2026-12-02T09:27:39.967Z"
+        },
+        {
+          "name": "agnnu-v2.2.0-play.aab",
+          "bytes": 2777584,
+          "mb": 2.65,
+          "mtimeIso": "2026-12-02T09:27:39.959Z"
+        },
+        {
+          "name": "agnnu-v2.2.0-release.apk",
+          "bytes": 2345491,
+          "mb": 2.24,
+          "mtimeIso": "2026-12-02T09:27:39.956Z"
+        },
+        {
           "name": "testers.csv",
           "bytes": 43,
           "mb": 0,
@@ -1641,9 +1730,9 @@
         },
         {
           "name": "version.json",
-          "bytes": 351,
+          "bytes": 352,
           "mb": 0,
-          "mtimeIso": "2026-12-02T07:36:08.835Z"
+          "mtimeIso": "2026-12-02T09:27:39.969Z"
         }
       ]
     },
@@ -1652,13 +1741,13 @@
   },
   "readiness": {
     "verifiedScorePct": 16.5,
-    "checksVerifiedPct": 84,
+    "checksVerifiedPct": 90,
     "verdict": "Not Production Ready (Single-Couple Prototype)",
     "summary": {
       "pass": 1,
       "partial": 3,
-      "fail": 6,
-      "unknown": 3
+      "fail": 7,
+      "unknown": 2
     },
     "checks": [
       {
@@ -1668,7 +1757,7 @@
         "status": "FAIL",
         "verificationMethod": "Static inspection of firestore.js, appLock.js, & IdentityPickerModal.jsx",
         "evidence": "No Firebase Auth or JWT; mutable localStorage identity & weak static-salt 4-digit PIN",
-        "lastChecked": "2026-12-02T08:28:59.225Z"
+        "lastChecked": "2026-12-02T11:47:13.777Z"
       },
       {
         "id": "authorization",
@@ -1677,7 +1766,7 @@
         "status": "FAIL",
         "verificationMethod": "Static inspection of firestore.rules & pairing flows",
         "evidence": "All endpoints operate without role enforcement on single global couple doc",
-        "lastChecked": "2026-12-02T08:28:59.225Z"
+        "lastChecked": "2026-12-02T11:47:13.777Z"
       },
       {
         "id": "databaseSecurity",
@@ -1686,7 +1775,7 @@
         "status": "FAIL",
         "verificationMethod": "Parsed local firestore.rules (live Console rules UNKNOWN)",
         "evidence": "Parsed 6 open match blocks ('allow read, write: if true')",
-        "lastChecked": "2026-12-02T08:28:59.225Z"
+        "lastChecked": "2026-12-02T11:47:13.777Z"
       },
       {
         "id": "apiSecurity",
@@ -1695,7 +1784,7 @@
         "status": "PARTIAL",
         "verificationMethod": "Static inspection of vercel.json & PartnerSyncService.java",
         "evidence": "Basic headers configured in vercel.json; CSP/HSTS missing & Android REST passes apiKey in URL query",
-        "lastChecked": "2026-12-02T08:28:59.225Z"
+        "lastChecked": "2026-12-02T11:47:13.777Z"
       },
       {
         "id": "mediaSecurity",
@@ -1704,7 +1793,7 @@
         "status": "FAIL",
         "verificationMethod": "Inspection of cloudinary.js, public/, & AlbumView delete handler",
         "evidence": "Unsigned Cloudinary upload preset, orphaned CDN deletions, & static couple JPEGs in public/",
-        "lastChecked": "2026-12-02T08:28:59.225Z"
+        "lastChecked": "2026-12-02T11:47:13.777Z"
       },
       {
         "id": "automatedTesting",
@@ -1713,7 +1802,7 @@
         "status": "FAIL",
         "verificationMethod": "Executed test-collector & parsed package.json + Gradle test suites",
         "evidence": "0 JS app tests; Android instrumented test fails package match (true)",
-        "lastChecked": "2026-12-02T08:28:59.225Z"
+        "lastChecked": "2026-12-02T11:47:13.777Z"
       },
       {
         "id": "buildStability",
@@ -1721,17 +1810,17 @@
         "weight": 8,
         "status": "PASS",
         "verificationMethod": "Executed npm run build & checked Vite output + release artifacts",
-        "evidence": "Vite build succeeded in 1896ms (24 assets)",
-        "lastChecked": "2026-12-02T08:28:59.225Z"
+        "evidence": "Vite build succeeded in 2296ms (21 assets)",
+        "lastChecked": "2026-12-02T11:47:13.777Z"
       },
       {
         "id": "dependencyHealth",
         "name": "Dependency Health (npm audit)",
         "weight": 6,
-        "status": "UNKNOWN",
-        "verificationMethod": "npm audit --json (unavailable) + AST/regex import scan",
-        "evidence": "0 high CVEs; unused deps: none",
-        "lastChecked": "2026-12-02T08:28:59.225Z"
+        "status": "FAIL",
+        "verificationMethod": "npm audit --json (checked) + AST/regex import scan",
+        "evidence": "5 high CVEs; unused deps: none",
+        "lastChecked": "2026-12-02T11:47:13.777Z"
       },
       {
         "id": "androidReliability",
@@ -1739,8 +1828,8 @@
         "weight": 6,
         "status": "UNKNOWN",
         "verificationMethod": "Inspected AndroidManifest.xml, gradle configs, R8 flags (hardware execution UNKNOWN)",
-        "evidence": "versionCode 8, targetSdk undefined, foreground service polling vs FCM",
-        "lastChecked": "2026-12-02T08:28:59.225Z"
+        "evidence": "versionCode 9, targetSdk undefined, foreground service polling vs FCM",
+        "lastChecked": "2026-12-02T11:47:13.777Z"
       },
       {
         "id": "performance",
@@ -1748,8 +1837,8 @@
         "weight": 5,
         "status": "PARTIAL",
         "verificationMethod": "Analyzed dist/assets chunk sizes & imageCache lifecycle",
-        "evidence": "1415.6 kB total bundle; 3 bottlenecks flagged",
-        "lastChecked": "2026-12-02T08:28:59.225Z"
+        "evidence": "1414.86 kB total bundle; 2 bottlenecks flagged",
+        "lastChecked": "2026-12-02T11:47:13.777Z"
       },
       {
         "id": "monitoring",
@@ -1758,7 +1847,7 @@
         "status": "FAIL",
         "verificationMethod": "Searched repository for Crashlytics, Sentry, & analytics SDKs",
         "evidence": "Zero automated crash reporting or production telemetry integrated",
-        "lastChecked": "2026-12-02T08:28:59.225Z"
+        "lastChecked": "2026-12-02T11:47:13.777Z"
       },
       {
         "id": "backupAndRecovery",
@@ -1767,7 +1856,7 @@
         "status": "UNKNOWN",
         "verificationMethod": "Repository inspection (external GCP Firestore scheduled export policy cannot be verified offline)",
         "evidence": "No backup/export scripts in repository; GCP Console backup policy unverified",
-        "lastChecked": "2026-12-02T08:28:59.225Z"
+        "lastChecked": "2026-12-02T11:47:13.777Z"
       },
       {
         "id": "deploymentConfiguration",
@@ -1776,29 +1865,29 @@
         "status": "PARTIAL",
         "verificationMethod": "Inspected vercel.json & .github/workflows/",
         "evidence": "vercel.json=true, ciWorkflows=ci-release.yml, project-intelligence.yml",
-        "lastChecked": "2026-12-02T08:28:59.225Z"
+        "lastChecked": "2026-12-02T11:47:13.777Z"
       }
     ]
   },
   "metrics": {
     "package": {
       "name": "anvesha-living-ascii-portrait",
-      "version": "2.1.0"
+      "version": "2.2.0"
     },
     "code": {
-      "totalSourceFiles": 48,
-      "totalLinesOfCode": 15537,
-      "jsModules": 40,
+      "totalSourceFiles": 49,
+      "totalLinesOfCode": 15874,
+      "jsModules": 41,
       "javaModules": 3,
       "buildScripts": 3,
       "largestFiles": [
         {
           "path": "src/App.jsx",
           "ext": ".jsx",
-          "lines": 2452,
-          "bytes": 93155,
-          "mtimeMs": 1796196797472,
-          "mtimeIso": "2026-12-02T07:33:17.471Z"
+          "lines": 2545,
+          "bytes": 96708,
+          "mtimeMs": 1796203048710,
+          "mtimeIso": "2026-12-02T09:17:28.710Z"
         },
         {
           "path": "src/components/CoupleSpaceView.jsx",
@@ -1811,10 +1900,10 @@
         {
           "path": "src/services/firestore.js",
           "ext": ".js",
-          "lines": 1028,
-          "bytes": 29980,
-          "mtimeMs": 1796196553564,
-          "mtimeIso": "2026-12-02T07:29:13.563Z"
+          "lines": 1073,
+          "bytes": 31905,
+          "mtimeMs": 1796203111310,
+          "mtimeIso": "2026-12-02T09:18:31.309Z"
         },
         {
           "path": "src/components/PortraitCanvas.jsx",
@@ -1877,10 +1966,10 @@
     },
     "build": {
       "status": "success",
-      "durationMs": 1896,
-      "bundleSizeKb": 1415.6,
-      "assetCount": 24,
-      "warningsCount": 1,
+      "durationMs": 2296,
+      "bundleSizeKb": 1414.86,
+      "assetCount": 21,
+      "warningsCount": 0,
       "errorsCount": 0
     },
     "testing": {
@@ -1895,7 +1984,7 @@
       "openCritical": 2,
       "openHigh": 4,
       "openMedium": 3,
-      "npmAuditHigh": 0
+      "npmAuditHigh": 5
     },
     "environmentVarNames": [
       "VITE_ANDROID_APK_URL",
@@ -2057,51 +2146,57 @@
   ],
   "activity": [
     {
-      "timestamp": "2026-12-02T08:28:39.107Z",
+      "timestamp": "2026-12-02T11:47:08.403Z",
       "stage": "audit",
       "status": "started",
       "detail": "Triggered intelligence run (audit)"
     },
     {
-      "timestamp": "2026-12-02T08:28:39.184Z",
+      "timestamp": "2026-12-02T11:47:08.517Z",
       "stage": "repository",
       "status": "completed",
-      "detail": "Scanned 48 modules (15537 LOC)"
+      "detail": "Scanned 49 modules (15874 LOC)"
     },
     {
-      "timestamp": "2026-12-02T08:28:59.223Z",
+      "timestamp": "2026-12-02T11:47:13.774Z",
       "stage": "build",
       "status": "success",
-      "detail": "Duration 1896ms, 1415.6 kB"
+      "detail": "Duration 2296ms, 1414.86 kB"
     },
     {
-      "timestamp": "2026-12-02T08:28:59.223Z",
+      "timestamp": "2026-12-02T11:47:13.774Z",
       "stage": "tests",
       "status": "failed_checks",
       "detail": "6/6 passed"
     },
     {
-      "timestamp": "2026-12-02T08:28:59.223Z",
+      "timestamp": "2026-12-02T11:47:13.774Z",
       "stage": "security",
       "status": "completed",
-      "detail": "npm audit status: unavailable"
+      "detail": "npm audit status: checked"
     },
     {
-      "timestamp": "2026-12-02T08:28:59.226Z",
+      "timestamp": "2026-12-02T11:47:13.777Z",
       "stage": "readiness",
       "status": "completed",
-      "detail": "Score 16.5% (84% verified)"
+      "detail": "Score 16.5% (90% verified)"
+    },
+    {
+      "timestamp": "2026-12-02T11:47:13.780Z",
+      "stage": "history",
+      "status": "saved",
+      "detail": "Immutable snapshot stored at history/2026-12-02T114713Z"
     }
   ],
   "comparison": {
     "hasPrevious": true,
     "previousSnapshotId": "2026-12-02T073630Z",
     "previousCommit": "a39289b",
-    "codeDeltaLines": 0,
-    "codeDeltaFiles": 0,
+    "codeDeltaLines": 337,
+    "codeDeltaFiles": 1,
     "readinessScoreDelta": 0,
-    "buildDurationDeltaMs": -149,
-    "bundleSizeDeltaKb": 0,
+    "buildDurationDeltaMs": 251,
+    "bundleSizeDeltaKb": -0.74,
     "newIssues": [],
     "resolvedIssues": [],
     "reopenedIssues": [],

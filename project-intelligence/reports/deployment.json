@@ -14,7 +14,7 @@
   "pwa": {
     "manifestPresent": true,
     "name": "Agnnu",
-    "serviceWorkerCacheName": "iloveyou-app-v5"
+    "serviceWorkerCacheName": "iloveyou-app-v6"
   },
   "ciCd": {
     "hasWorkflows": true,
@@ -25,10 +25,10 @@
   },
   "android": {
     "packageId": "agunnu.vercel.app",
-    "versionName": "2.1.0",
-    "versionCode": 8,
+    "versionName": "2.2.0",
+    "versionCode": 9,
     "targetSdk": 36,
-    "releaseArtifactsCount": 5,
+    "releaseArtifactsCount": 8,
     "artifacts": [
       {
         "name": "agnnu-v2.1.0-debug.apk",
@@ -49,6 +49,24 @@
         "mtimeIso": "2026-12-02T07:36:08.818Z"
       },
       {
+        "name": "agnnu-v2.2.0-debug.apk",
+        "bytes": 6033402,
+        "mb": 5.75,
+        "mtimeIso": "2026-12-02T09:27:39.967Z"
+      },
+      {
+        "name": "agnnu-v2.2.0-play.aab",
+        "bytes": 2777584,
+        "mb": 2.65,
+        "mtimeIso": "2026-12-02T09:27:39.959Z"
+      },
+      {
+        "name": "agnnu-v2.2.0-release.apk",
+        "bytes": 2345491,
+        "mb": 2.24,
+        "mtimeIso": "2026-12-02T09:27:39.956Z"
+      },
+      {
         "name": "testers.csv",
         "bytes": 43,
         "mb": 0,
@@ -56,9 +74,9 @@
       },
       {
         "name": "version.json",
-        "bytes": 351,
+        "bytes": 352,
         "mb": 0,
-        "mtimeIso": "2026-12-02T07:36:08.835Z"
+        "mtimeIso": "2026-12-02T09:27:39.969Z"
       }
     ]
   },

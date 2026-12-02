@@ -31,13 +31,15 @@ export default defineConfig({
   },
   plugins: [react(), tailwindcss(), projectIntelligenceDevPlugin()],
   build: {
-    target: 'es2020',
+    target: 'es2022',
+    chunkSizeWarningLimit: 700,
     sourcemap: false,
     rolldownOptions: {
       output: {
         codeSplitting: {
           groups: [
-            { name: 'vendor-firebase', test: /node_modules\/(@?firebase|@grpc)/, priority: 20 },
+            { name: 'vendor-firestore', test: /node_modules\/(@firebase\/firestore|@grpc)/, priority: 24 },
+            { name: 'vendor-firebase-core', test: /node_modules\/(@?firebase)/, priority: 20 },
             { name: 'vendor-motion', test: /node_modules\/framer-motion/, priority: 18 },
             { name: 'vendor-icons', test: /node_modules\/(@phosphor-icons|lucide-react)/, priority: 15 },
             { name: 'vendor-react', test: /node_modules\/(react|react-dom|scheduler)/, priority: 12 }

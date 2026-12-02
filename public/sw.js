@@ -1,4 +1,4 @@
-const CACHE_NAME = 'iloveyou-app-v5';
+const CACHE_NAME = 'iloveyou-app-v6';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

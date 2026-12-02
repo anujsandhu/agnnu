@@ -1,6 +1,6 @@
 # Technical Debt Register (Live Snapshot)
 
-> **Generated:** 2026-12-02T08:28:59.226Z | **Tracked Items:** 15
+> **Generated:** 2026-12-02T11:47:13.777Z | **Tracked Items:** 14
 
 - **[CRITICAL] SEC-CRIT-01:** World-readable and world-writable Firestore rules (allow read, write: if true) with zero server authentication. (*firestore.rules, src/services/firestore.js*)
 - **[CRITICAL] SEC-CRIT-02:** Client-side 4-digit App Lock relies on static hardcoded LOCK_SALT and hardcoded fallback DEFAULT_PIN ("1225"). (*src/utils/appLock.js, src/services/firestore.js*)
@@ -11,9 +11,8 @@
 - **[MEDIUM] SEC-MED-01:** Android BiometricPrompt allows fallback to OS DEVICE_CREDENTIAL on API 30+, bypassing separate app PIN isolation. (*android/app/src/main/java/com/anvesha/iloveyou/AppPermissionsPlugin.java*)
 - **[MEDIUM] SEC-MED-02:** Personal built-in couple portraits remain bundled under public/*.jpeg and are publicly fetchable without authentication. (*public/, src/data/portraits.js*)
 - **[MEDIUM] SEC-MED-03:** Vercel HTTP configuration lacks Content-Security-Policy (CSP) and Strict-Transport-Security (HSTS) response headers. (*vercel.json*)
-- **[MEDIUM] ARCH-MONO-APP:** Root component has 2452 LOC combining lock, sync, GPS, updater, permissions, and tab routing. (*src/App.jsx*)
+- **[MEDIUM] ARCH-MONO-APP:** Root component has 2545 LOC combining lock, sync, GPS, updater, permissions, and tab routing. (*src/App.jsx*)
 - **[HIGH] ARCH-SINGLE-TENANT:** Couple state relies on fixed singleton documents (appSettings/coupleSignals & coupleLive) and hardcoded partner keys. (*src/services/firestore.js*)
 - **[MEDIUM] ARCH-DUAL-WRITE:** mirrorSignalToLegacy writes twice on every ephemeral ping/location/alarm update. (*src/services/firestore.js*)
-- **[MEDIUM] PERF-BUNDLE-FIREBASE:** vendor-firebase-DkXPxGFT.js (557 kB) parses eagerly at startup before unlock.
 - **[LOW] PERF-BLOB-LEAK:** blobUrlCache in src/utils/imageCache.js caches ObjectURLs without revoking evicted blobs.
 - **[MEDIUM] PERF-ANDROID-POLL:** PartnerSyncService polls Firestore every 12s (~14.4k reads/day/couple) when active.

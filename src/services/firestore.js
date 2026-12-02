@@ -19,12 +19,12 @@ import {
 } from 'firebase/firestore';
 
 const firebaseConfig = {
-  apiKey: (import.meta.env.VITE_FIREBASE_API_KEY || '').trim(),
-  authDomain: (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '').trim(),
-  projectId: (import.meta.env.VITE_FIREBASE_PROJECT_ID || '').trim(),
-  storageBucket: (import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '').trim(),
-  messagingSenderId: (import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '').trim(),
-  appId: (import.meta.env.VITE_FIREBASE_APP_ID || '').trim()
+  apiKey: (import.meta.env?.VITE_FIREBASE_API_KEY || '').trim(),
+  authDomain: (import.meta.env?.VITE_FIREBASE_AUTH_DOMAIN || '').trim(),
+  projectId: (import.meta.env?.VITE_FIREBASE_PROJECT_ID || '').trim(),
+  storageBucket: (import.meta.env?.VITE_FIREBASE_STORAGE_BUCKET || '').trim(),
+  messagingSenderId: (import.meta.env?.VITE_FIREBASE_MESSAGING_SENDER_ID || '').trim(),
+  appId: (import.meta.env?.VITE_FIREBASE_APP_ID || '').trim()
 };
 
 export function isFirebaseConfigured() {
@@ -353,6 +353,26 @@ function pickNewerEntry(sigEntry, liveEntry, tsKey) {
   return (sigEntry[tsKey] || 0) >= (liveEntry[tsKey] || 0) ? sigEntry : liveEntry;
 }
 
+function getEntryTs(entry) {
+  if (!entry || typeof entry !== 'object') return 0;
+  return Number(entry.pairedAt || entry.updatedAt || entry.lastSeenAt || entry.at || entry.createdAt || 0);
+}
+
+function pickNewerByAnyTs(sigEntry, liveEntry) {
+  if (!sigEntry) return liveEntry ?? null;
+  if (!liveEntry) return sigEntry;
+  return getEntryTs(sigEntry) >= getEntryTs(liveEntry) ? sigEntry : liveEntry;
+}
+
+function mergeDailyAnswers(liveAnswers = {}, sigAnswers = {}) {
+  const keys = new Set([...Object.keys(liveAnswers || {}), ...Object.keys(sigAnswers || {})]);
+  const out = {};
+  for (const dayKey of keys) {
+    out[dayKey] = { ...(liveAnswers?.[dayKey] || {}), ...(sigAnswers?.[dayKey] || {}) };
+  }
+  return out;
+}
+
 function pickNewerPartnerMap(sigMap, liveMap, tsKey) {
   const keys = ['anuj', 'anvesha'];
   const out = {};
@@ -362,7 +382,7 @@ function pickNewerPartnerMap(sigMap, liveMap, tsKey) {
   return out;
 }
 
-function mergeCoupleState(liveData, signalData) {
+export function mergeCoupleState(liveData, signalData) {
   const safeLive = liveData || {};
   const safeSig = signalData || {};
   const sigAlarmCleared = safeSig.activeAlarm === null && (safeSig.activeAlarmClearedAt || 0) >= (safeLive.activeAlarm?.at || 0);
@@ -380,12 +400,35 @@ function mergeCoupleState(liveData, signalData) {
     lastPing: pickNewerEntry(safeSig.lastPing, safeLive.lastPing, 'at'),
     lastActivity: pickNewerEntry(safeSig.lastActivity, safeLive.lastActivity, 'at'),
     activeAlarm,
+    secretWhisper: pickNewerByAnyTs(safeSig.secretWhisper, safeLive.secretWhisper) || DEFAULT_COUPLE_STATE.secretWhisper,
+    wallpaper: pickNewerEntry(safeSig.wallpaper, safeLive.wallpaper, 'updatedAt') || DEFAULT_COUPLE_STATE.wallpaper,
+    dailyAnswers: mergeDailyAnswers(safeLive.dailyAnswers, safeSig.dailyAnswers),
     pairing: pickNewerEntry(safeSig.pairing, safeLive.pairing, 'pairedAt') || pickNewerEntry(safeSig.pairing, safeLive.pairing, 'createdAt'),
     profiles: {
-      anuj: { ...DEFAULT_COUPLE_STATE.profiles.anuj, ...(safeLive.profiles?.anuj || {}) },
-      anvesha: { ...DEFAULT_COUPLE_STATE.profiles.anvesha, ...(safeLive.profiles?.anvesha || {}) }
+      anuj: { ...DEFAULT_COUPLE_STATE.profiles.anuj, ...(safeLive.profiles?.anuj || {}), ...(safeSig.profiles?.anuj || {}) },
+      anvesha: { ...DEFAULT_COUPLE_STATE.profiles.anvesha, ...(safeLive.profiles?.anvesha || {}), ...(safeSig.profiles?.anvesha || {}) }
     }
   };
+}
+
+/**
+ * Resolves previously paired partner identity for a known deviceId across versions.
+ */
+export function detectDeviceBindingFromState(coupleState, deviceId) {
+  if (!coupleState || !deviceId) return null;
+  for (const who of ['anuj', 'anvesha']) {
+    if (coupleState?.presence?.[who]?.deviceId === deviceId) {
+      return { me: who, pairingCode: coupleState?.pairing?.code || '' };
+    }
+  }
+  const p = coupleState?.pairing;
+  if (p?.hostDeviceId === deviceId && (p.hostId === 'anuj' || p.hostId === 'anvesha')) {
+    return { me: p.hostId, pairingCode: p.code || '' };
+  }
+  if (p?.partnerDeviceId === deviceId && (p.partnerId === 'anuj' || p.partnerId === 'anvesha')) {
+    return { me: p.partnerId, pairingCode: p.code || '' };
+  }
+  return null;
 }
 
 export function getCachedCoupleState() {
@@ -414,13 +457,12 @@ export function subscribeCoupleState(cb) {
     return subscribeLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE, (data) => cb(mergeCoupleState(data)));
   }
 
-  let latestLive = null;
-  let latestSignals = null;
-  let gotLive = false;
-  let gotSignals = false;
+  let latestLive = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+  let latestSignals = latestLive;
+  let gotAny = false;
 
   const emit = () => {
-    if (!gotLive || !gotSignals) return;
+    if (!gotAny) return;
     const merged = mergeCoupleState(latestLive, latestSignals);
     saveLocalQuiet(LOCAL_KEYS.couple, merged);
     cb(merged);
@@ -431,13 +473,12 @@ export function subscribeCoupleState(cb) {
     (snap) => {
       setFirestoreStatus({ status: 'connected', error: '' });
       latestLive = snap.exists() ? snap.data() : {};
-      gotLive = true;
+      gotAny = true;
       emit();
     },
     (err) => {
       setFirestoreStatus({ status: 'error', error: err?.code || err?.message || 'sync-error' });
-      latestLive = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
-      gotLive = true;
+      gotAny = true;
       emit();
     }
   );
@@ -448,12 +489,12 @@ export function subscribeCoupleState(cb) {
     (snap) => {
       setFirestoreStatus({ status: 'connected', error: '' });
       latestSignals = snap.exists() ? snap.data() : {};
-      gotSignals = true;
+      gotAny = true;
       emit();
     },
     (err) => {
       setFirestoreStatus({ status: 'error', error: err?.code || err?.message || 'signal-error' });
-      gotSignals = true;
+      gotAny = true;
       emit();
     }
   );
@@ -544,7 +585,9 @@ export async function updatePartnerTyping(who, active, target = 'message') {
     });
     return;
   }
-  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), { typing: { [who]: payload } }, { merge: true });
+  const patch = { typing: { [who]: payload } };
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+  mirrorSignalToLegacy(db, patch);
 }
 
 export async function updatePartnerProfile(who, patch) {
@@ -644,7 +687,7 @@ export async function clearCoupleAlarm() {
     { activeAlarm: null, activeAlarmClearedAt: now },
     { merge: true }
   );
-  mirrorSignalToLegacy(db, { activeAlarm: null });
+  mirrorSignalToLegacy(db, { activeAlarm: null, activeAlarmClearedAt: now });
 }
 
 export async function updateSharedWallpaper(wallpaper) {
@@ -667,11 +710,13 @@ export async function updateSharedWallpaper(wallpaper) {
 export async function saveSecretWhisper(from, text) {
   const clean = text.trim();
   if (!clean) return null;
+  const now = Date.now();
   const whisper = {
-    id: `w-${Date.now()}`,
+    id: `w-${now}`,
     from,
     text: clean,
-    createdAt: Date.now()
+    at: now,
+    createdAt: now
   };
   const db = getDb();
   if (!db) {

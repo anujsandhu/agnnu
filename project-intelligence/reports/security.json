@@ -1,16 +1,37 @@
 {
   "npmAudit": {
     "executed": true,
-    "status": "unavailable",
+    "status": "checked",
     "vulnerabilities": {
       "info": 0,
       "low": 0,
       "moderate": 0,
-      "high": 0,
+      "high": 5,
       "critical": 0,
-      "total": 0
+      "total": 5
     },
-    "packages": []
+    "packages": [
+      {
+        "name": "@firebase/firestore",
+        "severity": "high"
+      },
+      {
+        "name": "@firebase/firestore-compat",
+        "severity": "high"
+      },
+      {
+        "name": "@grpc/grpc-js",
+        "severity": "high"
+      },
+      {
+        "name": "firebase",
+        "severity": "high"
+      },
+      {
+        "name": "tar",
+        "severity": "high"
+      }
+    ]
   },
   "hygieneChecks": {
     "cleartextTrafficDisabled": true,
@@ -38,7 +59,7 @@
         "src/services/firestore.js"
       ],
       "firstDetected": "2026-12-02T07:17:51.190Z",
-      "lastDetected": "2026-12-02T08:28:59.224Z",
+      "lastDetected": "2026-12-02T11:47:13.776Z",
       "status": "OPEN",
       "recommendedRemediation": "Enable Firebase Authentication and restrict firestore.rules to allowlisted authenticated couple UIDs + schema rules.",
       "verificationEvidence": "Detected `allow read, write: if true` in firestore.rules"
@@ -53,7 +74,7 @@
         "src/services/firestore.js"
       ],
       "firstDetected": "2026-12-02T07:17:51.190Z",
-      "lastDetected": "2026-12-02T08:28:59.224Z",
+      "lastDetected": "2026-12-02T11:47:13.776Z",
       "status": "OPEN",
       "recommendedRemediation": "Remove hardcoded DEFAULT_PIN, derive PIN hashes with random per-user salt + PBKDF2 (>=100k rounds), and bind session locks to Auth.",
       "verificationEvidence": "Detected LOCK_SALT and DEFAULT_PIN exports in src/utils/appLock.js"
@@ -68,7 +89,7 @@
         "android/app/src/main/java/com/anvesha/iloveyou/PartnerSyncService.java"
       ],
       "firstDetected": "2026-12-02T07:17:51.190Z",
-      "lastDetected": "2026-12-02T08:28:59.224Z",
+      "lastDetected": "2026-12-02T11:47:13.776Z",
       "status": "OPEN",
       "recommendedRemediation": "Replace REST polling + SharedPreferences key storage with FCM push notifications or EncryptedSharedPreferences + X-Goog-Api-Key headers.",
       "verificationEvidence": "Inspected getSharedPreferences & REST URL format string in Android Java source"
@@ -83,7 +104,7 @@
         "src/App.jsx"
       ],
       "firstDetected": "2026-12-02T07:17:51.190Z",
-      "lastDetected": "2026-12-02T08:28:59.224Z",
+      "lastDetected": "2026-12-02T11:47:13.776Z",
       "status": "OPEN",
       "recommendedRemediation": "Proxy image upload signing and deletion through authenticated serverless endpoints checking Firebase ID tokens.",
       "verificationEvidence": "Inspected upload_preset in cloudinary.js and deleteFirestorePortrait in src/App.jsx"
@@ -98,7 +119,7 @@
         "src/components/IdentityPickerModal.jsx"
       ],
       "firstDetected": "2026-12-02T07:17:51.190Z",
-      "lastDetected": "2026-12-02T08:28:59.224Z",
+      "lastDetected": "2026-12-02T11:47:13.776Z",
       "status": "OPEN",
       "recommendedRemediation": "Use crypto.getRandomValues(), add 15-minute TTL, and enforce atomic single-use pairing via server transaction.",
       "verificationEvidence": "Verified Math.random() inside generateSecretCode in firestore.js"
@@ -113,10 +134,10 @@
         "package-lock.json"
       ],
       "firstDetected": "2026-12-02T07:17:51.190Z",
-      "lastDetected": "2026-12-02T07:36:30.741Z",
+      "lastDetected": "2026-12-02T11:47:13.776Z",
       "status": "OPEN",
       "recommendedRemediation": "Upgrade firebase / @capacitor/cli transitive trees cleanly (`@grpc/grpc-js`, `tar`) and re-run npm audit.",
-      "verificationEvidence": "Skipped in partial mode — preserved prior status (OPEN)"
+      "verificationEvidence": "Executed npm audit --json (status: checked)"
     },
     {
       "id": "SEC-MED-01",
@@ -127,7 +148,7 @@
         "android/app/src/main/java/com/anvesha/iloveyou/AppPermissionsPlugin.java"
       ],
       "firstDetected": "2026-12-02T07:17:51.190Z",
-      "lastDetected": "2026-12-02T08:28:59.224Z",
+      "lastDetected": "2026-12-02T11:47:13.776Z",
       "status": "OPEN",
       "recommendedRemediation": "Restrict BiometricPrompt authenticators to BIOMETRIC_STRONG | BIOMETRIC_WEAK with negative app PIN fallback if isolation from device lockscreen is desired.",
       "verificationEvidence": "Found DEVICE_CREDENTIAL flag in AppPermissionsPlugin.java"
@@ -142,7 +163,7 @@
         "src/data/portraits.js"
       ],
       "firstDetected": "2026-12-02T07:17:51.190Z",
-      "lastDetected": "2026-12-02T08:28:59.224Z",
+      "lastDetected": "2026-12-02T11:47:13.776Z",
       "status": "OPEN",
       "recommendedRemediation": "Move personal portraits behind authenticated cloud storage prior to any public deployment or Play Store release.",
       "verificationEvidence": "Scanned public/ directory for non-icon static portrait JPEGs"
@@ -156,7 +177,7 @@
         "vercel.json"
       ],
       "firstDetected": "2026-12-02T07:17:51.190Z",
-      "lastDetected": "2026-12-02T08:28:59.224Z",
+      "lastDetected": "2026-12-02T11:47:13.776Z",
       "status": "OPEN",
       "recommendedRemediation": "Add strict Content-Security-Policy and Strict-Transport-Security headers in vercel.json.",
       "verificationEvidence": "Parsed headers array inside vercel.json"

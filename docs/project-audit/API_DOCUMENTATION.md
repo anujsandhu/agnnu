@@ -1,6 +1,6 @@
 # External APIs & Native Bridge (Live Snapshot)
 
-> **Generated:** 2026-12-02T08:28:59.226Z | **Custom HTTP API Endpoints:** 0
+> **Generated:** 2026-12-02T11:47:13.777Z | **Custom HTTP API Endpoints:** 0
 
 ## External Service Integrations
 

@@ -5,8 +5,8 @@
     "frontend": {
       "components": 21,
       "services": 2,
-      "utils": 12,
-      "entryLines": 2452
+      "utils": 13,
+      "entryLines": 2545
     },
     "androidNative": {
       "javaModules": 3,
@@ -19,7 +19,7 @@
     },
     "hosting": {
       "web": "Vercel Static",
-      "pwaCache": "iloveyou-app-v5"
+      "pwaCache": "iloveyou-app-v6"
     }
   },
   "architecturalRisks": [
@@ -27,7 +27,7 @@
       "id": "ARCH-MONO-APP",
       "severity": "MEDIUM",
       "file": "src/App.jsx",
-      "detail": "Root component has 2452 LOC combining lock, sync, GPS, updater, permissions, and tab routing."
+      "detail": "Root component has 2545 LOC combining lock, sync, GPS, updater, permissions, and tab routing."
     },
     {
       "id": "ARCH-SINGLE-TENANT",
