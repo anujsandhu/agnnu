@@ -986,60 +986,88 @@ export default function CoupleSpaceView({
                           </span>
                         )}
 
-                        {/* Partner-Only Compact Phone Status Icons at Top of Card */}
-                        <div
-                          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-primary)]"
-                          title={`${partnerName}'s phone status`}
-                        >
-                          <span className="text-[var(--text-muted)]">{partnerName}</span>
-                          {partnerDevice ? (
-                            <>
-                              {partnerDevice.dndActive ? (
-                                <Moon className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" aria-label="Do Not Disturb" />
-                              ) : partnerDevice.ringerMode === 'silent' ? (
-                                <BellSlash className="h-3.5 w-3.5 text-amber-500" weight="fill" aria-label="Silent mode" />
-                              ) : partnerDevice.ringerMode === 'vibrate' ? (
-                                <Vibrate className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" aria-label="Vibrate mode" />
-                              ) : (
-                                <BellRinging className="h-3.5 w-3.5 text-emerald-500" weight="fill" aria-label="Sound on" />
+                        {/* Partner-Only Compact Phone Status + Last Open + Battery Health Icons at Top of Card */}
+                        {(() => {
+                          const lastOpenAt = Math.max(
+                            partnerStatusUpdatedAt || 0,
+                            coupleState?.lastActivity?.who === partnerKey
+                              ? coupleState.lastActivity.at || 0
+                              : 0
+                          );
+                          const healthCode = partnerDevice?.batteryHealth || 'good';
+                          const healthText =
+                            healthCode === 'overheat'
+                              ? 'Hot'
+                              : healthCode === 'cold'
+                                ? 'Cold'
+                                : healthCode === 'dead' || healthCode === 'over_voltage'
+                                  ? 'Weak'
+                                  : 'Good';
+                          const healthWarn = healthCode !== 'good';
+                          const mutedOffline = !partnerReachable ? 'opacity-75' : '';
+
+                          return (
+                            <div
+                              className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-primary)]"
+                              title={`${partnerName}'s last known phone status`}
+                            >
+                              <span className="font-semibold text-[var(--text-primary)]">{partnerName}</span>
+                              {lastOpenAt > 0 && (
+                                <span className="text-[10.5px] text-[var(--text-muted)]">
+                                  · {partnerOnline ? 'Live' : formatRelative(lastOpenAt)}
+                                </span>
                               )}
 
                               {partnerShutDown ? (
                                 <Power className="h-3.5 w-3.5 text-[var(--status-danger)]" weight="bold" aria-label="Switched off" />
-                              ) : partnerDevice.airplaneMode ? (
-                                <AirplaneTilt className="h-3.5 w-3.5 text-amber-500" weight="fill" aria-label="Flight mode" />
                               ) : !partnerReachable ? (
-                                <Power className="h-3.5 w-3.5 text-amber-500" weight="bold" aria-label="Offline or switched off" />
-                              ) : partnerDevice.network === 'wifi' ? (
-                                <WifiHigh className="h-3.5 w-3.5 text-emerald-500" weight="bold" aria-label="Wi-Fi" />
-                              ) : (
-                                <CellSignalFull className="h-3.5 w-3.5 text-emerald-500" weight="fill" aria-label="Mobile data" />
-                              )}
+                                <Power className="h-3.5 w-3.5 text-amber-500" weight="bold" aria-label="Offline" />
+                              ) : null}
 
-                              {typeof partnerDevice.batteryPct === 'number' && (
-                                <span
-                                  className={`font-mono-num inline-flex items-center gap-0.5 text-[10.5px] ${
-                                    partnerDevice.batteryPct <= 15 && !partnerDevice.charging
-                                      ? 'text-amber-500'
-                                      : 'text-[var(--text-muted)]'
-                                  }`}
-                                  aria-label={`Battery ${partnerDevice.batteryPct}%`}
-                                >
-                                  {partnerDevice.charging ? (
-                                    <BatteryCharging className="h-3.5 w-3.5 text-emerald-500" weight="fill" />
+                              {partnerDevice && (
+                                <>
+                                  {partnerDevice.dndActive ? (
+                                    <Moon className={`h-3.5 w-3.5 text-[var(--accent)] ${mutedOffline}`} weight="fill" aria-label="Do Not Disturb" />
+                                  ) : partnerDevice.ringerMode === 'silent' ? (
+                                    <BellSlash className={`h-3.5 w-3.5 text-amber-500 ${mutedOffline}`} weight="fill" aria-label="Silent" />
+                                  ) : partnerDevice.ringerMode === 'vibrate' ? (
+                                    <Vibrate className={`h-3.5 w-3.5 text-[var(--accent)] ${mutedOffline}`} weight="fill" aria-label="Vibrate" />
                                   ) : (
-                                    <BatteryMedium className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
+                                    <BellRinging className={`h-3.5 w-3.5 text-emerald-500 ${mutedOffline}`} weight="fill" aria-label="Sound on" />
                                   )}
-                                  <span>{partnerDevice.batteryPct}%</span>
-                                </span>
+
+                                  {partnerDevice.airplaneMode ? (
+                                    <AirplaneTilt className={`h-3.5 w-3.5 text-amber-500 ${mutedOffline}`} weight="fill" aria-label="Flight mode" />
+                                  ) : partnerDevice.network === 'wifi' ? (
+                                    <WifiHigh className={`h-3.5 w-3.5 text-emerald-500 ${mutedOffline}`} weight="bold" aria-label="Wi-Fi" />
+                                  ) : partnerDevice.network === 'mobile' ? (
+                                    <CellSignalFull className={`h-3.5 w-3.5 text-emerald-500 ${mutedOffline}`} weight="fill" aria-label="Mobile data" />
+                                  ) : null}
+
+                                  {typeof partnerDevice.batteryPct === 'number' && (
+                                    <span
+                                      className={`font-mono-num inline-flex items-center gap-0.5 text-[10.5px] ${mutedOffline} ${
+                                        healthWarn || (partnerDevice.batteryPct <= 15 && !partnerDevice.charging)
+                                          ? 'text-amber-500'
+                                          : 'text-[var(--text-muted)]'
+                                      }`}
+                                      aria-label={`Battery ${partnerDevice.batteryPct}%, health ${healthText}`}
+                                    >
+                                      {partnerDevice.charging ? (
+                                        <BatteryCharging className="h-3.5 w-3.5 text-emerald-500" weight="fill" />
+                                      ) : (
+                                        <BatteryMedium className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
+                                      )}
+                                      <span>
+                                        {partnerDevice.batteryPct}%{partnerDevice.batteryHealth ? ` · ${healthText}` : ''}
+                                      </span>
+                                    </span>
+                                  )}
+                                </>
                               )}
-                            </>
-                          ) : partnerOnline ? (
-                            <WifiHigh className="h-3.5 w-3.5 text-emerald-500" weight="bold" aria-label="Phone on" />
-                          ) : (
-                            <Power className="h-3.5 w-3.5 text-[var(--text-muted)]" weight="bold" aria-label="Offline or off" />
-                          )}
-                        </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                   </div>

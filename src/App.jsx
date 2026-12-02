@@ -316,6 +316,8 @@ export default function App() {
   const [identityPickerOpen, setIdentityPickerOpen] = useState(false);
   const [deviceId] = useState(getOrCreateDeviceId);
   const [coupleState, setCoupleState] = useState(getCachedCoupleState);
+  const coupleStateRef = useRef(coupleState);
+  coupleStateRef.current = coupleState;
   const [themePref, setThemePref] = useState(() => {
     try {
       const saved = localStorage.getItem(THEME_STORAGE_KEY);
@@ -998,23 +1000,63 @@ export default function App() {
     };
   }, []);
 
-  // Push local Android phone status (sound/vibrate/silent, DND, flight mode, battery, network) to Firestore
+  // Push local phone status (sound/vibrate/silent, DND, flight mode, battery & health, network) to Firestore
   useEffect(() => {
-    if (lockState.locked || !identityChosen || !isNativeAppPlatform()) return undefined;
+    if (lockState.locked || !identityChosen) return undefined;
     let alive = true;
+    const isNative = isNativeAppPlatform();
+
     const syncLocalStatus = async () => {
       try {
-        const st = await getNativeDeviceStatus();
-        if (!alive || !st) return;
+        if (isNative) {
+          const st = await getNativeDeviceStatus();
+          if (!alive || !st) return;
+          await updatePartnerDeviceStatus(me, {
+            ringerMode: st.ringerMode || 'normal',
+            dndActive: Boolean(st.dndActive),
+            airplaneMode: Boolean(st.airplaneMode),
+            batteryPct: typeof st.batteryPct === 'number' ? st.batteryPct : null,
+            batteryHealth: st.batteryHealth || 'good',
+            charging: Boolean(st.charging),
+            network: st.network || 'online',
+            powerState: 'on',
+            platform: 'Android',
+            updatedAt: Date.now()
+          });
+          return;
+        }
+
+        // On Web/PWA: update battery % & reachability without clobbering active Android sound/flight telemetry
+        let batteryPct = null;
+        let charging = false;
+        if (typeof navigator !== 'undefined' && typeof navigator.getBattery === 'function') {
+          try {
+            const bat = await navigator.getBattery();
+            if (typeof bat?.level === 'number') {
+              batteryPct = Math.round(bat.level * 100);
+            }
+            charging = Boolean(bat?.charging);
+          } catch {
+            // Ignore restricted battery API
+          }
+        }
+        if (!alive) return;
+        const prevMine = coupleStateRef.current?.deviceStatus?.[me] || {};
+        const recentAndroid =
+          prevMine?.platform === 'Android' &&
+          Date.now() - (prevMine?.updatedAt || 0) < 300_000;
+        if (recentAndroid) return;
+
         await updatePartnerDeviceStatus(me, {
-          ringerMode: st.ringerMode || 'normal',
-          dndActive: Boolean(st.dndActive),
-          airplaneMode: Boolean(st.airplaneMode),
-          batteryPct: typeof st.batteryPct === 'number' ? st.batteryPct : null,
-          charging: Boolean(st.charging),
-          network: st.network || 'online',
+          ringerMode: prevMine?.ringerMode || 'normal',
+          dndActive: Boolean(prevMine?.dndActive),
+          airplaneMode: Boolean(prevMine?.airplaneMode),
+          batteryPct: batteryPct ?? prevMine?.batteryPct ?? null,
+          batteryHealth: prevMine?.batteryHealth || (batteryPct !== null ? 'good' : ''),
+          charging: batteryPct !== null ? charging : Boolean(prevMine?.charging),
+          network: navigator.onLine ? 'wifi' : 'offline',
           powerState: 'on',
-          platform: 'Android',
+          platform: 'Web',
           updatedAt: Date.now()
         });
       } catch {

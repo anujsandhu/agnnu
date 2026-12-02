@@ -215,12 +215,13 @@ public class PartnerSyncService extends Service implements LocationListener {
         boolean dnd = st.optBoolean("dndActive", false);
         boolean airplane = st.optBoolean("airplaneMode", false);
         int battery = st.has("batteryPct") ? st.optInt("batteryPct", -1) : -1;
+        String batteryHealth = st.optString("batteryHealth", "good");
         boolean charging = st.optBoolean("charging", false);
         String network = st.optString("network", "offline");
         String pwr = st.optString("powerState", "on");
 
         long now = System.currentTimeMillis();
-        String fingerprint = ringer + "|" + dnd + "|" + airplane + "|" + charging + "|" + network + "|" + pwr + "|" + (battery / 3);
+        String fingerprint = ringer + "|" + dnd + "|" + airplane + "|" + batteryHealth + "|" + charging + "|" + network + "|" + pwr + "|" + (battery / 3);
         if (!force && fingerprint.equals(lastStatusFingerprint) && (now - lastStatusSentAt) < 45_000L) {
             return;
         }
@@ -238,6 +239,7 @@ public class PartnerSyncService extends Service implements LocationListener {
             statusFields.put("ringerMode", new JSONObject().put("stringValue", ringer));
             statusFields.put("dndActive", new JSONObject().put("booleanValue", dnd));
             statusFields.put("airplaneMode", new JSONObject().put("booleanValue", airplane));
+            statusFields.put("batteryHealth", new JSONObject().put("stringValue", batteryHealth));
             statusFields.put("charging", new JSONObject().put("booleanValue", charging));
             statusFields.put("network", new JSONObject().put("stringValue", network));
             statusFields.put("powerState", new JSONObject().put("stringValue", pwr));

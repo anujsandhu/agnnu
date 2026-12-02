@@ -493,6 +493,7 @@ public class AppPermissionsPlugin extends Plugin {
 
         int batteryPct = -1;
         boolean charging = false;
+        String batteryHealth = "good";
         try {
             Intent batteryIntent = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             if (batteryIntent != null) {
@@ -504,6 +505,11 @@ public class AppPermissionsPlugin extends Plugin {
                 int status = batteryIntent.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
                 charging = status == BatteryManager.BATTERY_STATUS_CHARGING
                     || status == BatteryManager.BATTERY_STATUS_FULL;
+                int health = batteryIntent.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_GOOD);
+                if (health == BatteryManager.BATTERY_HEALTH_OVERHEAT) batteryHealth = "overheat";
+                else if (health == BatteryManager.BATTERY_HEALTH_COLD) batteryHealth = "cold";
+                else if (health == BatteryManager.BATTERY_HEALTH_DEAD) batteryHealth = "dead";
+                else if (health == BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE) batteryHealth = "over_voltage";
             }
         } catch (Exception ignored) {
         }
@@ -531,6 +537,7 @@ public class AppPermissionsPlugin extends Plugin {
         ret.put("dndActive", dndActive);
         ret.put("airplaneMode", airplaneMode);
         if (batteryPct >= 0) ret.put("batteryPct", batteryPct);
+        ret.put("batteryHealth", batteryHealth);
         ret.put("charging", charging);
         ret.put("network", network);
         ret.put("powerState", powerState != null ? powerState : "on");
