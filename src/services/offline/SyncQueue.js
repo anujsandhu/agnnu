@@ -176,11 +176,13 @@ class SyncQueueManager {
     await LocalDatabase.delete('syncQueue', opId);
   }
 
-  async retryFailedOperations() {
+  async retryFailedOperations({ maxPreviousAttempts = Infinity } = {}) {
     const rows = await LocalDatabase.query('syncQueue', {
       where: { status: QUEUE_STATUS.FAILED }
     });
+    let retried = 0;
     for (const row of rows) {
+      if ((row.attempts || 0) >= maxPreviousAttempts) continue;
       await LocalDatabase.put('syncQueue', {
         ...row,
         status: QUEUE_STATUS.LOCAL_PENDING,
@@ -189,6 +191,17 @@ class SyncQueueManager {
         lastError: '',
         updatedAt: Date.now()
       });
+      retried += 1;
+    }
+    return retried;
+  }
+
+  async clearFailedOperations() {
+    const rows = await LocalDatabase.query('syncQueue', {
+      where: { status: QUEUE_STATUS.FAILED }
+    });
+    for (const row of rows) {
+      await LocalDatabase.delete('syncQueue', row.opId);
     }
     return rows.length;
   }

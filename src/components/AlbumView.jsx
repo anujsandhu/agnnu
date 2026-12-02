@@ -6,6 +6,7 @@ import {
   CaretLeft,
   CaretRight,
   CircleNotch,
+  DownloadSimple,
   Heart,
   Rows,
   Sparkle,
@@ -549,10 +550,6 @@ export default function AlbumView({
               description="Tap Add photo above — daily check-in photos also save here automatically."
               actionLabel="Add a photo"
               onAction={() => {
-                if (!isOnline) {
-                  onRequireInternet?.('take or add photos to your shared Album');
-                  return;
-                }
                 onOpenCamera('');
               }}
             />
@@ -732,10 +729,6 @@ export default function AlbumView({
                 <button
                   type="button"
                   onClick={() => {
-                    if (!isOnline) {
-                      onRequireInternet?.('delete synced photos from your cloud Album');
-                      return;
-                    }
                     setConfirmDeletePhoto(activePhoto);
                   }}
                   className="inline-flex h-10 items-center gap-1.5 rounded-full border border-red-400/35 bg-red-500/20 px-4 text-[12px] font-semibold text-red-200 cursor-pointer"

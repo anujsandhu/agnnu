@@ -198,7 +198,7 @@ export const CheckinsRepo = {
     return LocalDatabase.query('checkins', { where: { dateKey } });
   },
 
-  async submit({ dateKey, slot, who, localDataUrl, note = '' }) {
+  async submit({ dateKey, slot, who, localDataUrl, note = '', remoteUrl = null, cloudinaryPublicId = null, alreadySynced = false }) {
     const now = Date.now();
     const authorIstDay = getIstDateKey(now);
     const targetDay = dateKey || authorIstDay;
@@ -209,33 +209,43 @@ export const CheckinsRepo = {
       return existing;
     }
 
-    const attachment = await AttachmentQueue.saveLocalAttachment({
-      localDataUrl,
-      entityType: 'checkin',
-      entityId: id,
-      ownerId: who
-    });
-
-    const uploadOp = await SyncEngine.executeLocalFirst({
-      type: OPS.ATTACHMENT_UPLOAD,
-      entityType: 'attachment',
-      entityId: attachment.attachmentId,
-      payload: { attachmentId: attachment.attachmentId }
-    });
+    let attachmentId = null;
+    let uploadOp = null;
+    if (!remoteUrl && localDataUrl) {
+      const attachment = await AttachmentQueue.saveLocalAttachment({
+        localDataUrl,
+        entityType: 'checkin',
+        entityId: id,
+        ownerId: who
+      });
+      attachmentId = attachment.attachmentId;
+      uploadOp = await SyncEngine.executeLocalFirst({
+        type: OPS.ATTACHMENT_UPLOAD,
+        entityType: 'attachment',
+        entityId: attachment.attachmentId,
+        payload: { attachmentId: attachment.attachmentId }
+      });
+    }
 
     const record = {
       id,
       dateKey: targetDay,
       slot,
       who,
-      imageUrl: localDataUrl,
-      attachmentId: attachment.attachmentId,
+      imageUrl: remoteUrl || localDataUrl,
+      attachmentId,
+      cloudinaryPublicId: cloudinaryPublicId || null,
       note: String(note || '').trim(),
       clientCreatedAt: now,
       at: now,
       authorIstDay,
-      syncStatus: 'LOCAL_PENDING'
+      syncStatus: alreadySynced ? 'SYNCED' : 'LOCAL_PENDING'
     };
+
+    if (alreadySynced) {
+      await LocalDatabase.put('checkins', record);
+      return record;
+    }
 
     await SyncEngine.executeLocalFirst(
       {
@@ -243,7 +253,7 @@ export const CheckinsRepo = {
         entityType: 'checkin',
         entityId: id,
         payload: record,
-        dependsOn: uploadOp.opId
+        dependsOn: uploadOp?.opId || null
       },
       () => LocalDatabase.put('checkins', record)
     );
@@ -258,21 +268,36 @@ export const MemoriesRepo = {
     return rows.filter((m) => !m.deletedAt);
   },
 
-  async create({ id = createEntityId('mem'), label, caption = '', uploadedBy = 'anuj', localDataUrl, focal }) {
+  async create({
+    id = createEntityId('mem'),
+    label,
+    caption = '',
+    uploadedBy = 'anuj',
+    localDataUrl,
+    focal,
+    remoteUrl = null,
+    cloudinaryPublicId = null,
+    alreadySynced = false
+  }) {
     const now = Date.now();
-    const attachment = await AttachmentQueue.saveLocalAttachment({
-      localDataUrl,
-      entityType: 'memory',
-      entityId: id,
-      ownerId: uploadedBy
-    });
+    let attachmentId = null;
+    let uploadOp = null;
 
-    const uploadOp = await SyncEngine.executeLocalFirst({
-      type: OPS.ATTACHMENT_UPLOAD,
-      entityType: 'attachment',
-      entityId: attachment.attachmentId,
-      payload: { attachmentId: attachment.attachmentId }
-    });
+    if (!remoteUrl && localDataUrl) {
+      const attachment = await AttachmentQueue.saveLocalAttachment({
+        localDataUrl,
+        entityType: 'memory',
+        entityId: id,
+        ownerId: uploadedBy
+      });
+      attachmentId = attachment.attachmentId;
+      uploadOp = await SyncEngine.executeLocalFirst({
+        type: OPS.ATTACHMENT_UPLOAD,
+        entityType: 'attachment',
+        entityId: attachment.attachmentId,
+        payload: { attachmentId: attachment.attachmentId }
+      });
+    }
 
     const record = {
       id,
@@ -280,15 +305,20 @@ export const MemoriesRepo = {
       caption: String(caption || '').trim(),
       uploadedBy,
       liked: false,
-      src: localDataUrl,
-      attachmentId: attachment.attachmentId,
-      cloudinaryPublicId: null,
+      src: remoteUrl || localDataUrl,
+      attachmentId,
+      cloudinaryPublicId: cloudinaryPublicId || null,
       createdAt: now,
       updatedAt: now,
       deletedAt: null,
       focal: focal || { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.72 },
-      syncStatus: 'LOCAL_PENDING'
+      syncStatus: alreadySynced ? 'SYNCED' : 'LOCAL_PENDING'
     };
+
+    if (alreadySynced) {
+      await LocalDatabase.put('memories', record);
+      return record;
+    }
 
     await SyncEngine.executeLocalFirst(
       {
@@ -296,8 +326,8 @@ export const MemoriesRepo = {
         type: OPS.MEMORY_CREATE,
         entityType: 'memory',
         entityId: id,
-        payload: { ...record, imageUrl: localDataUrl },
-        dependsOn: uploadOp.opId
+        payload: { ...record, imageUrl: remoteUrl || localDataUrl },
+        dependsOn: uploadOp?.opId || null
       },
       () => LocalDatabase.put('memories', record)
     );

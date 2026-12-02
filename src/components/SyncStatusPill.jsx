@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowsClockwise, CheckCircle, CloudArrowUp, WarningCircle, WifiSlash } from '@phosphor-icons/react';
+import { ArrowsClockwise, CheckCircle, CloudArrowUp, WarningCircle, WifiSlash, X } from '@phosphor-icons/react';
 import { useAppStore } from '../store/useAppStore.js';
 import { SYNC_UI_STATE, SyncEngine } from '../services/offline/index.js';
 
@@ -35,6 +35,7 @@ export default function SyncStatusPill({ haptic, compact = false }) {
   let label = lastSyncAt ? `Synced ${formatSyncTime(lastSyncAt)}` : 'Online';
   let Icon = CheckCircle;
   let spin = false;
+  const isError = connectionState === SYNC_UI_STATE.SYNC_ERROR || failedCount > 0;
 
   if (connectionState === SYNC_UI_STATE.OFFLINE) {
     toneClass = 'border-amber-400/35 bg-[var(--surface-card-strong)] text-amber-400';
@@ -55,7 +56,7 @@ export default function SyncStatusPill({ haptic, compact = false }) {
       Icon = ArrowsClockwise;
       spin = true;
     }
-  } else if (connectionState === SYNC_UI_STATE.SYNC_ERROR || failedCount > 0) {
+  } else if (isError) {
     toneClass = 'border-rose-400/40 bg-[var(--surface-card-strong)] text-rose-400';
     label = `${failedCount || 1} failed · Tap to retry`;
     Icon = WarningCircle;
@@ -64,24 +65,42 @@ export default function SyncStatusPill({ haptic, compact = false }) {
   return (
     <AnimatePresence>
       {visible && (
-        <motion.button
+        <motion.div
           key={connectionState}
           initial={{ opacity: 0, y: -6, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -6, scale: 0.96 }}
           transition={{ duration: 0.16 }}
-          type="button"
-          onClick={() => {
-            haptic?.(6);
-            SyncEngine.manualRetry();
-          }}
-          className={`fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full border px-3.5 py-1 text-[11px] font-semibold shadow-[var(--shadow-strong)] active:scale-95 cursor-pointer ${toneClass}`}
+          className={`fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full border pl-3.5 pr-2 py-1 text-[11px] font-semibold shadow-[var(--shadow-strong)] ${toneClass}`}
           style={{ top: 'calc(env(safe-area-inset-top, 10px) + 56px)' }}
           aria-live="polite"
         >
-          <Icon className={`h-3.5 w-3.5 shrink-0 ${spin ? 'animate-spin' : ''}`} weight="bold" />
-          <span>{label}</span>
-        </motion.button>
+          <button
+            type="button"
+            onClick={() => {
+              haptic?.(6);
+              SyncEngine.manualRetry();
+            }}
+            className="flex items-center gap-1.5 pr-1 active:scale-95 cursor-pointer"
+          >
+            <Icon className={`h-3.5 w-3.5 shrink-0 ${spin ? 'animate-spin' : ''}`} weight="bold" />
+            <span>{label}</span>
+          </button>
+          {isError && (
+            <button
+              type="button"
+              aria-label="Dismiss failed sync badge"
+              onClick={(e) => {
+                e.stopPropagation();
+                haptic?.(4);
+                SyncEngine.dismissFailed();
+              }}
+              className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-rose-400/15 hover:bg-rose-400/25 cursor-pointer"
+            >
+              <X className="h-2.5 w-2.5" weight="bold" />
+            </button>
+          )}
+        </motion.div>
       )}
     </AnimatePresence>
   );

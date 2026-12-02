@@ -1801,6 +1801,11 @@ export default function App() {
               createdAt
             };
 
+            const cloudSynced = Boolean(isOnline && isFirebaseConfigured() && finalUrl !== localDataUrl);
+            let savedRemote = false;
+            if (isOnline && isFirebaseConfigured()) {
+              savedRemote = await saveFirestorePortrait({ ...record, imageUrl: finalUrl }).catch(() => false);
+            }
             await Promise.all([
               savePortraitToCache(record),
               MemoriesRepo.create({
@@ -1808,11 +1813,11 @@ export default function App() {
                 label,
                 caption,
                 uploadedBy: me,
-                localDataUrl
-              }).catch(() => {}),
-              isOnline && isFirebaseConfigured()
-                ? saveFirestorePortrait({ ...record, imageUrl: finalUrl }).catch(() => {})
-                : Promise.resolve()
+                localDataUrl,
+                remoteUrl: cloudSynced || finalUrl !== localDataUrl ? finalUrl : null,
+                cloudinaryPublicId,
+                alreadySynced: Boolean(savedRemote)
+              }).catch(() => {})
             ]);
 
             return id;

@@ -3,10 +3,8 @@ const DEFAULT_MAX_MS = 120_000;
 const MAX_ATTEMPTS = 8;
 
 const PERMANENT_ERROR_CODES = new Set([
-  'permission-denied',
   'invalid-argument',
-  'failed-precondition',
-  'unauthenticated'
+  'failed-precondition'
 ]);
 
 /**

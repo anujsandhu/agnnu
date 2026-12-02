@@ -1,5 +1,17 @@
-import { doc, getDoc, runTransaction, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
-import { getCachedAuthUid } from '../auth.js';
+import { doc, runTransaction, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { ensureFirebaseAuth, getCachedAuthUid } from '../auth.js';
+
+function stripUndefined(value) {
+  if (Array.isArray(value)) return value.map(stripUndefined);
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined) out[k] = stripUndefined(v);
+    }
+    return out;
+  }
+  return value;
+}
 import {
   addSpecialDate,
   deleteBucketItem,
@@ -60,6 +72,9 @@ class SyncEngineService {
     this.started = true;
     await LocalDatabase.getAdapter();
     await SyncQueue.recoverInterrupted();
+    if (NetworkMonitor.getSnapshot().online) {
+      await SyncQueue.retryFailedOperations({ maxPreviousAttempts: 4 });
+    }
 
     this.unsubNet = NetworkMonitor.subscribe((snap) => {
       SyncStatusManager.refresh();
@@ -132,6 +147,7 @@ class SyncEngineService {
       throw err;
     }
 
+    await ensureFirebaseAuth().catch(() => {});
     const p = op.payload || {};
 
     switch (op.type) {
@@ -307,7 +323,7 @@ class SyncEngineService {
           } else {
             const remoteNote = { id: snap.id, ...snap.data() };
             const { resolved } = await ConflictResolver.resolveLoveNote(localNote || p, remoteNote);
-            tx.set(noteRef, resolved, { merge: true });
+            tx.set(noteRef, stripUndefined(resolved), { merge: true });
             await LocalDatabase.put('loveNotes', { ...resolved, syncStatus: 'SYNCED' });
           }
         });
@@ -328,11 +344,11 @@ class SyncEngineService {
         await runTransaction(db, async (tx) => {
           const snap = await tx.get(bRef);
           if (!snap.exists()) {
-            tx.set(bRef, p);
+            tx.set(bRef, stripUndefined(p));
           } else {
             const remoteItem = { id: snap.id, ...snap.data() };
             const { resolved } = await ConflictResolver.resolveBucketItem(localItem || p, remoteItem);
-            tx.set(bRef, resolved, { merge: true });
+            tx.set(bRef, stripUndefined(resolved), { merge: true });
             await LocalDatabase.put('bucketLists', { ...resolved, syncStatus: 'SYNCED' });
           }
         });
@@ -534,8 +550,15 @@ class SyncEngineService {
   }
 
   async manualRetry() {
+    await ensureFirebaseAuth().catch(() => {});
     await SyncQueue.retryFailedOperations();
     return this.drainQueue({ forceVerify: true });
+  }
+
+  async dismissFailed() {
+    await SyncQueue.clearFailedOperations();
+    await SyncStatusManager.refresh({ lastError: '' });
+    this.notifyNativeQueueCount();
   }
 }
 

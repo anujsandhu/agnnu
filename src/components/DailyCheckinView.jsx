@@ -137,20 +137,31 @@ export default function DailyCheckinView({
 
       const note = noteDraft.trim();
       setNoteDraft('');
+      let syncedRemote = false;
+      if (isOnline) {
+        try {
+          await submitDailyCheckin({
+            dateKey: todayKey,
+            slot,
+            who: me,
+            imageUrl: finalUrl,
+            note
+          });
+          syncedRemote = true;
+        } catch {
+          syncedRemote = false;
+        }
+      }
       await Promise.all([
         CheckinsRepo.submit({
           dateKey: todayKey,
           slot,
           who: me,
           localDataUrl: src,
-          note
-        }).catch(() => {}),
-        submitDailyCheckin({
-          dateKey: todayKey,
-          slot,
-          who: me,
-          imageUrl: finalUrl,
-          note
+          note,
+          remoteUrl: finalUrl !== src ? finalUrl : null,
+          cloudinaryPublicId,
+          alreadySynced: syncedRemote
         }).catch(() => {}),
         onSaveDailyToAlbum?.({
           localDataUrl: src,
