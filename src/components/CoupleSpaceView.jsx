@@ -874,7 +874,7 @@ export default function CoupleSpaceView({
         className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 10px)' }}
       >
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3">
+        <div className="mx-auto flex min-h-[40px] w-full max-w-6xl items-center justify-between gap-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <h1 className="font-editorial m-0 truncate text-[22px] font-medium italic tracking-tight text-[var(--text-primary)]">
               Anuj &amp; Anvesha
@@ -897,7 +897,7 @@ export default function CoupleSpaceView({
                 onOpenSettings?.();
               }}
               aria-label="Open profile and settings"
-              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] py-1 pr-3 pl-1.5 text-[12px] font-semibold text-[var(--text-primary)] shadow-sm active:scale-95 cursor-pointer"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] p-0 text-[12px] font-semibold text-[var(--text-primary)] shadow-sm active:scale-95 cursor-pointer sm:w-auto sm:gap-2 sm:py-1 sm:pr-3 sm:pl-1.5"
             >
               <AvatarChip
                 src={myProfile.avatarUrl}
