@@ -4,4 +4,5 @@
     <string name="title_activity_main">Agnnu</string>
     <string name="package_name">agunnu.vercel.app</string>
     <string name="custom_url_scheme">agunnu.vercel.app</string>
+    <string name="widget_description">Shows partner status, mood, distance, and latest whisper right on your home screen.</string>
 </resources>

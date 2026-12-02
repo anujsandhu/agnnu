@@ -64,6 +64,19 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="location|dataSync" />
+
+        <receiver
+            android:name=".AgnnuCoupleWidgetProvider"
+            android:exported="true"
+            android:label="Agnnu Couple Widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.anvesha.iloveyou.ACTION_WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/agnnu_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

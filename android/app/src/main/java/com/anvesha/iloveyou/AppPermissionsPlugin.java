@@ -716,4 +716,38 @@ public class AppPermissionsPlugin extends Plugin {
             }
         }
     }
+
+    @PluginMethod
+    public void updateWidgetState(PluginCall call) {
+        try {
+            String partnerName = call.getString("partnerName", "");
+            String dayLabel = call.getString("dayLabel", "");
+            boolean partnerOnline = Boolean.TRUE.equals(call.getBoolean("partnerOnline", false));
+            long partnerLastSeenAt = call.getData().optLong("partnerLastSeenAt", 0L);
+            int batteryPct = call.getInt("batteryPct", -1);
+            String mood = call.getString("mood", "");
+            String distanceLabel = call.getString("distanceLabel", "");
+            String whisperText = call.getString("whisperText", "");
+            String whisperSender = call.getString("whisperSender", "");
+            long whisperAt = call.getData().optLong("whisperAt", 0L);
+
+            AgnnuWidgetStore.saveFromForeground(
+                getContext(),
+                partnerName,
+                dayLabel,
+                partnerOnline,
+                partnerLastSeenAt,
+                batteryPct,
+                mood,
+                distanceLabel,
+                whisperText,
+                whisperSender,
+                whisperAt
+            );
+            AgnnuCoupleWidgetProvider.refreshAll(getContext());
+            call.resolve(new JSObject().put("ok", true));
+        } catch (Throwable t) {
+            call.resolve(new JSObject().put("ok", false));
+        }
+    }
 }

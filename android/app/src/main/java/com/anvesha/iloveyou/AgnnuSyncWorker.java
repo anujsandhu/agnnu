@@ -12,10 +12,14 @@ import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import org.json.JSONObject;
 
 /**
  * Android WorkManager deferred synchronization worker (Phase 11).
@@ -93,6 +97,24 @@ public class AgnnuSyncWorker extends Worker {
             conn.setRequestMethod("GET");
             conn.setRequestProperty("X-Goog-Api-Key", apiKey);
             int code = conn.getResponseCode();
+            if (code == 200) {
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        sb.append(line);
+                    }
+                }
+                JSONObject docJson = new JSONObject(sb.toString());
+                JSONObject fields = docJson.optJSONObject("fields");
+                if (fields != null) {
+                    String me = prefs.getString("me", "");
+                    String partnerId = prefs.getString("partnerId", "anuj".equals(me) ? "anvesha" : "anuj");
+                    String partnerName = prefs.getString("partnerName", "anvesha".equals(partnerId) ? "Anvesha" : "Anuj");
+                    AgnnuWidgetStore.updateFromFirestoreFields(ctx, fields, me, partnerId, partnerName);
+                    AgnnuCoupleWidgetProvider.refreshAll(ctx);
+                }
+            }
             conn.disconnect();
             if (code >= 500 || code == 429) {
                 return Result.retry();

@@ -34,6 +34,8 @@
 -keep class com.anvesha.iloveyou.AgnnuSyncWorker { *; }
 -keep class com.anvesha.iloveyou.AgnnuSecurePrefs { *; }
 -keep class com.anvesha.iloveyou.PartnerSyncService { *; }
+-keep class com.anvesha.iloveyou.AgnnuCoupleWidgetProvider { *; }
+-keep class com.anvesha.iloveyou.AgnnuWidgetStore { *; }
 
 # Keep Security Crypto, Android Tink AEAD/DAEAD/Protobufs, WorkManager, and Startup Initializers intact
 -keep class androidx.security.crypto.** { *; }

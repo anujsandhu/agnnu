@@ -108,6 +108,7 @@ import { primeAlarmAudio, startAlarmFeedback } from './utils/alarmAudio.js';
 import { hasStoredPin, setLocalPinHash } from './utils/appLock.js';
 import {
   formatDistanceLabel,
+  formatOrdinal,
   getCurrentCheckinSlot,
   getIstDateKey,
   getUpcomingOccasions,
@@ -127,7 +128,8 @@ import {
   showInstantNotification,
   showTypingNotification,
   syncNativeBackgroundService,
-  syncScheduledReminders
+  syncScheduledReminders,
+  updateNativeWidget
 } from './utils/notifications.js';
 import { getTypingContextLabel, isTypingFresh } from './utils/typingIndicator.js';
 
@@ -1539,6 +1541,35 @@ export default function App() {
   const liveDistanceText = (myLoc?.lat && partnerLoc?.lat)
     ? formatDistanceLabel(haversineDistanceKm(myLoc.lat, myLoc.lng, partnerLoc.lat, partnerLoc.lng))
     : null;
+
+  useEffect(() => {
+    if (!isNativeAppPlatform()) return;
+    const pName =
+      coupleState?.profiles?.[partnerKey]?.displayName ||
+      (partnerKey === 'anvesha' ? 'Anvesha' : 'Anuj');
+    const pDev = coupleState?.deviceStatus?.[partnerKey] || null;
+    const pOnline =
+      Boolean(partnerPresence?.online) && Date.now() - (partnerPresence?.lastSeenAt || 0) < 90_000;
+    const sw = coupleState?.secretWhisper;
+    const validWhisper = sw?.id && sw.id !== 'w-default' && sw?.text ? sw : null;
+    const wSender = validWhisper
+      ? coupleState?.profiles?.[validWhisper.from]?.displayName ||
+        (validWhisper.from === 'anuj' ? 'Anuj' : 'Anvesha')
+      : '';
+
+    updateNativeWidget({
+      partnerName: pName,
+      dayLabel: `Day ${formatOrdinal(istStatus?.days || 0)}`,
+      partnerOnline: pOnline,
+      partnerLastSeenAt: partnerPresence?.lastSeenAt || pDev?.updatedAt || 0,
+      batteryPct: typeof pDev?.batteryPct === 'number' ? pDev.batteryPct : -1,
+      mood: partnerMood || 'Happy 😊',
+      distanceLabel: liveDistanceText ? liveDistanceText.replace(' apart', '') : '',
+      whisperText: validWhisper?.text || '',
+      whisperSender: wSender,
+      whisperAt: validWhisper ? validWhisper.at || validWhisper.createdAt || 0 : 0
+    });
+  }, [coupleState, partnerKey, partnerMood, partnerPresence, liveDistanceText, istStatus?.days]);
 
   const handleRequestLocationPermission = useCallback(async () => {
     haptic(8);

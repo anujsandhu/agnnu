@@ -552,6 +552,9 @@ public class PartnerSyncService extends Service implements LocationListener {
         JSONObject fields = docJson.optJSONObject("fields");
         if (fields == null) return;
 
+        AgnnuWidgetStore.updateFromFirestoreFields(this, fields, me, partnerId, partnerName);
+        AgnnuCoupleWidgetProvider.refreshAll(this);
+
         long now = System.currentTimeMillis();
 
         // 1. Partner Typing Detection (simple silent notification while typing)
