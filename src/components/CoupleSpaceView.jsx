@@ -280,7 +280,7 @@ function DeliveryTick({ status }) {
   if (status === DELIVERY_STATUS.FAILED) {
     return <span className="ml-1 text-[var(--status-danger)]" title="Failed">!</span>;
   }
-  return <span className="ml-1 opacity-70" title="Saved offline / Pending">⏱</span>;
+  return <span className="ml-1 opacity-70" title="Sending">⏱</span>;
 }
 
 function WhisperThread({ messages, me, partnerName, showTyping, expanded = false }) {
@@ -843,10 +843,7 @@ export default function CoupleSpaceView({
         deliveryStatus: isOnline ? DELIVERY_STATUS.SERVER_ACCEPTED : DELIVERY_STATUS.LOCAL_PENDING
       };
       setOptimisticWhispers((prev) => [...prev.slice(-149), mapped]);
-      if (!isOnline) {
-        saveSecretWhisper(me, text, allWhisperMessages).catch(() => {});
-        flashSent('Saved offline ⏱');
-      } else {
+      if (isOnline) {
         flashSent('Sent 💌');
       }
     } catch {
@@ -869,7 +866,6 @@ export default function CoupleSpaceView({
     setNewDateText('');
     const created = await BucketRepo.create({ title: text, addedBy: me, category: newBucketCategory });
     setBucketList((prev) => [created, ...prev.filter((b) => b.id !== created.id)]);
-    if (!isOnline) flashSent('Saved offline ⏱');
   };
 
   const handleSaveBucketEdit = async (e) => {
@@ -895,7 +891,7 @@ export default function CoupleSpaceView({
     try {
       const saved = await LoveNotesRepo.create({ author: me, title, body: text });
       setLoveNotes((prev) => [saved, ...prev.filter((n) => n.id !== saved.id)]);
-      flashSent(isOnline ? 'Saved 💌' : 'Saved offline ⏱');
+      flashSent('Saved 💌');
       if (isOnline) onTrackActivity?.('added_love_note', 'left a love note 💌');
     } catch {
       setNewNoteText(text);
@@ -912,7 +908,6 @@ export default function CoupleSpaceView({
     setEditingNoteId(null);
     const updated = await LoveNotesRepo.update({ id: targetId, body: nextBody });
     setLoveNotes((prev) => prev.map((n) => (n.id === targetId ? { ...n, ...updated } : n)));
-    if (!isOnline) flashSent('Saved offline ⏱');
   };
 
   const handleSaveDaily = async (e) => {
@@ -1099,9 +1094,7 @@ export default function CoupleSpaceView({
             <h1 className="font-editorial m-0 truncate text-[22px] font-medium italic tracking-tight text-[var(--text-primary)]">
               Anuj &amp; Anvesha
             </h1>
-            {!isOnline ? (
-              <StatusBadge tone="offline">Offline · Cached</StatusBadge>
-            ) : syncStatus === 'error' ? (
+            {isOnline && syncStatus === 'error' ? (
               <StatusBadge tone="offline">Sync issue</StatusBadge>
             ) : null}
           </div>
@@ -1424,24 +1417,20 @@ export default function CoupleSpaceView({
                       <Pin3D className="h-7 w-7 shrink-0" />
                       <div className="min-w-0">
                         <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
-                          {!isOnline
-                            ? distanceLabel
-                              ? `${distanceLabel} (cached)`
+                          {distanceLabel ||
+                            (locationPermStatus !== 'granted' && !sharingLocation
+                              ? 'Location off'
                               : myLoc?.lat
-                                ? 'GPS cached offline'
-                                : 'Offline · Cached'
-                            : distanceLabel ||
-                              (locationPermStatus !== 'granted' && !sharingLocation
-                                ? 'Location off'
-                                : myLoc?.lat
-                                  ? 'GPS active'
+                                ? 'GPS active'
+                                : !isOnline
+                                  ? 'Location paused'
                                   : 'Locating…')}
                         </div>
                         <div className="truncate text-[11px] text-[var(--text-muted)]">
                           {!isOnline
                             ? partnerLoc?.updatedAt
-                              ? `Last synced · ${formatRelative(partnerLoc.updatedAt)}`
-                              : 'Offline · Will refresh when connected'
+                              ? `${partnerName} · ${formatRelative(partnerLoc.updatedAt)}`
+                              : 'Waiting for connection'
                             : partnerLoc?.lat && partnerLoc?.updatedAt
                               ? `${partnerName} · ${formatRelative(partnerLoc.updatedAt)}`
                               : myLoc?.updatedAt
@@ -1942,7 +1931,6 @@ export default function CoupleSpaceView({
                             haptic?.(6);
                             setLocalMoodOverride(mood);
                             MoodsRepo.updateMood(me, mood).catch(() => {});
-                            if (!isOnline) flashSent('Saved offline ⏱');
                           }}
                           className={`flex h-9 w-full min-w-0 items-center justify-center rounded-full px-3 text-[11.5px] transition-colors cursor-pointer ${
                             editingMoods ? 'pr-7' : ''

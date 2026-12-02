@@ -13,7 +13,6 @@ import {
   SquaresFour,
   TextT,
   Trash,
-  WifiSlash,
   X
 } from '@phosphor-icons/react';
 import { Camera3D, SparkStar3D } from './Icons3D.jsx';
@@ -360,27 +359,6 @@ export default function AlbumView({
         className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+126px)] md:px-6 md:pt-5 md:pb-[128px]"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
-        {!isOnline && (
-          <div className="mx-auto mb-4 flex w-full max-w-2xl items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-2.5 shadow-sm">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <WifiSlash className="h-4 w-4 shrink-0 text-[var(--status-warning)]" />
-              <span className="truncate text-[12px] text-[var(--text-muted)]">
-                Offline · Viewing cached &amp; curated memories
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                haptic?.(6);
-                onChangeHomeMode('living');
-              }}
-              className="shrink-0 rounded-full bg-[var(--accent-tint)] px-3 py-1 text-[11px] font-semibold text-[var(--accent)] cursor-pointer"
-            >
-              Living Portrait
-            </button>
-          </div>
-        )}
-
         <div className="mx-auto mb-6 w-full max-w-2xl">
           {loadingPortraits && !featuredPortrait ? (
             <SkeletonBlock className="aspect-[4/4.35] max-h-[430px] w-full rounded-[26px] border border-[var(--border-subtle)] md:min-h-[370px]" />

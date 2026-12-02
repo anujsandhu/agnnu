@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.io.BufferedReader;
@@ -20,7 +21,7 @@ import java.util.concurrent.Executors;
 import org.json.JSONObject;
 
 /**
- * Agnnu Home Screen App Widget showing Day badge, Partner live status/battery/distance,
+ * Agnnu Home Screen App Widget showing latest Album photo, Day badge, Partner status/battery/distance,
  * Mood, and Latest Whisper outside the app.
  */
 public class AgnnuCoupleWidgetProvider extends AppWidgetProvider {
@@ -83,6 +84,13 @@ public class AgnnuCoupleWidgetProvider extends AppWidgetProvider {
         AgnnuWidgetStore.Snapshot snap = AgnnuWidgetStore.read(ctx);
         RemoteViews views = new RemoteViews(ctx.getPackageName(), R.layout.widget_agnnu_couple);
 
+        Bitmap albumBmp = AgnnuWidgetStore.readAlbumBitmap(ctx);
+        if (albumBmp != null) {
+            views.setImageViewBitmap(R.id.widget_album_image, albumBmp);
+        } else {
+            views.setImageViewResource(R.id.widget_album_image, R.mipmap.ic_launcher);
+        }
+        views.setTextViewText(R.id.widget_album_label, snap.albumLabel);
         views.setTextViewText(R.id.widget_day_badge, snap.dayLabel);
         views.setTextViewText(R.id.widget_status_text, snap.statusLine);
         views.setTextViewText(R.id.widget_mood_text, snap.moodLine);
@@ -135,23 +143,25 @@ public class AgnnuCoupleWidgetProvider extends AppWidgetProvider {
             conn.setReadTimeout(6000);
             conn.setRequestMethod("GET");
             conn.setRequestProperty("X-Goog-Api-Key", apiKey);
-            if (conn.getResponseCode() != 200) return;
-
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = br.readLine()) != null) {
-                    sb.append(line);
+            if (conn.getResponseCode() == 200) {
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        sb.append(line);
+                    }
                 }
-            }
-            JSONObject docJson = new JSONObject(sb.toString());
-            JSONObject fields = docJson.optJSONObject("fields");
-            if (fields != null) {
-                AgnnuWidgetStore.updateFromFirestoreFields(ctx, fields, me, partnerId, partnerName);
+                JSONObject docJson = new JSONObject(sb.toString());
+                JSONObject fields = docJson.optJSONObject("fields");
+                if (fields != null) {
+                    AgnnuWidgetStore.updateFromFirestoreFields(ctx, fields, me, partnerId, partnerName);
+                }
             }
         } catch (Throwable ignored) {
         } finally {
             if (conn != null) conn.disconnect();
         }
+
+        AgnnuWidgetStore.refreshLatestAlbumFromFirestore(ctx, projectId, apiKey);
     }
 }

@@ -1557,6 +1557,11 @@ export default function App() {
         (validWhisper.from === 'anuj' ? 'Anuj' : 'Anvesha')
       : '';
 
+    const customPortraits = (Array.isArray(portraits) ? portraits : [])
+      .filter((p) => p?.isCustom && p?.src)
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const latestPhoto = customPortraits[0] || (Array.isArray(portraits) ? portraits[0] : null);
+
     updateNativeWidget({
       partnerName: pName,
       dayLabel: `Day ${formatOrdinal(istStatus?.days || 0)}`,
@@ -1567,9 +1572,11 @@ export default function App() {
       distanceLabel: liveDistanceText ? liveDistanceText.replace(' apart', '') : '',
       whisperText: validWhisper?.text || '',
       whisperSender: wSender,
-      whisperAt: validWhisper ? validWhisper.at || validWhisper.createdAt || 0 : 0
+      whisperAt: validWhisper ? validWhisper.at || validWhisper.createdAt || 0 : 0,
+      albumImageUrl: latestPhoto?.src || '',
+      albumLabel: latestPhoto?.label || 'Our Album'
     });
-  }, [coupleState, partnerKey, partnerMood, partnerPresence, liveDistanceText, istStatus?.days]);
+  }, [coupleState, partnerKey, partnerMood, partnerPresence, liveDistanceText, istStatus?.days, portraits]);
 
   const handleRequestLocationPermission = useCallback(async () => {
     haptic(8);
@@ -1775,7 +1782,7 @@ export default function App() {
             let finalImg = localImg;
             let cloudinaryPublicId = null;
 
-            if (isCloudinaryConfigured()) {
+            if (isOnline && isCloudinaryConfigured()) {
               try {
                 const cloudRes = await uploadToCloudinary(localDataUrl);
                 finalUrl = cloudRes.secureUrl;

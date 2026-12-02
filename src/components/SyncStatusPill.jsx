@@ -23,19 +23,17 @@ export default function SyncStatusPill({ haptic, compact = false }) {
   const failedCount = useAppStore((s) => s.failedCount);
   const lastSyncAt = useAppStore((s) => s.lastSyncAt);
 
-  const visible =
-    connectionState !== SYNC_UI_STATE.ONLINE ||
-    pendingCount > 0 ||
-    uploadingCount > 0 ||
-    failedCount > 0;
+  const isError = connectionState === SYNC_UI_STATE.SYNC_ERROR || failedCount > 0;
+  const visible = compact ? isError : connectionState !== SYNC_UI_STATE.ONLINE || pendingCount > 0 || uploadingCount > 0 || failedCount > 0;
 
   if (!visible && compact) return null;
+
+  if (!visible) return null;
 
   let toneClass = 'border-[var(--border-subtle)] bg-[var(--surface-card-strong)] text-[var(--text-muted)]';
   let label = lastSyncAt ? `Synced ${formatSyncTime(lastSyncAt)}` : 'Online';
   let Icon = CheckCircle;
   let spin = false;
-  const isError = connectionState === SYNC_UI_STATE.SYNC_ERROR || failedCount > 0;
 
   if (connectionState === SYNC_UI_STATE.OFFLINE) {
     toneClass = 'border-amber-400/35 bg-[var(--surface-card-strong)] text-amber-400';

@@ -18,7 +18,7 @@ import { CardArtwork } from './ui/CardArtwork.jsx';
 const CameraCaptureModal = lazy(() => import('./CameraCaptureModal.jsx'));
 import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
 import { sendCouplePing, submitDailyCheckin } from '../services/firestore.js';
-import { CheckinsRepo } from '../services/offline/index.js';
+import { CheckinsRepo, LocalDatabase } from '../services/offline/index.js';
 import { compressImageForCache } from '../utils/imageCache.js';
 import { getCurrentCheckinSlot, getIstDateKey } from '../utils/istTime.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
@@ -67,6 +67,7 @@ export default function DailyCheckinView({
   const [cameraSlot, setCameraSlot] = useState(null); // 'morning' | 'evening' | null
   const [lightboxPhoto, setLightboxPhoto] = useState(null);
   const [toast, setToast] = useState('');
+  const [localTodayEntries, setLocalTodayEntries] = useState([]);
   const { notifyTyping, stopTyping } = useTypingReporter(me, 'daily');
 
   const todayKey = getIstDateKey();
@@ -77,10 +78,31 @@ export default function DailyCheckinView({
   const myName = myProfile.displayName || (me === 'anuj' ? 'Anuj' : 'Anvesha');
   const partnerName = partnerProfile.displayName || (me === 'anuj' ? 'Anvesha' : 'Anuj');
 
-  const todayRecord = useMemo(
-    () => checkins.find((c) => c.dateKey === todayKey) || { dateKey: todayKey, morning: {}, evening: {} },
-    [checkins, todayKey]
-  );
+  useEffect(() => {
+    const refresh = () => {
+      CheckinsRepo.listByDate(todayKey)
+        .then((rows) => setLocalTodayEntries(rows || []))
+        .catch(() => {});
+    };
+    refresh();
+    return LocalDatabase.subscribe('checkins', refresh);
+  }, [todayKey]);
+
+  const todayRecord = useMemo(() => {
+    const remote = checkins.find((c) => c.dateKey === todayKey) || { dateKey: todayKey, morning: {}, evening: {} };
+    const merged = {
+      ...remote,
+      morning: { ...(remote.morning || {}) },
+      evening: { ...(remote.evening || {}) }
+    };
+    for (const row of localTodayEntries) {
+      if (!row?.slot || !row?.who || !row?.imageUrl) continue;
+      if (!merged[row.slot]?.[row.who]?.imageUrl) {
+        merged[row.slot][row.who] = { imageUrl: row.imageUrl, note: row.note || '', at: row.at || row.clientCreatedAt };
+      }
+    }
+    return merged;
+  }, [checkins, localTodayEntries, todayKey]);
 
   const historyDays = useMemo(
     () => checkins.filter((c) => c.dateKey !== todayKey).slice(0, 14),
@@ -180,11 +202,7 @@ export default function DailyCheckinView({
         colors: ['#eab6aa', '#ffffff', '#e47d99']
       });
       onTrackActivity?.('sent_photo', `${slot === 'morning' ? 'Morning' : 'Evening'} photo 📸`);
-      showToast(
-        isOnline
-          ? `${slot === 'morning' ? 'Morning' : 'Evening'} photo checked in`
-          : `${slot === 'morning' ? 'Morning' : 'Evening'} saved offline — will sync`
-      );
+      showToast(`${slot === 'morning' ? 'Morning' : 'Evening'} photo checked in`);
     } finally {
       setUploadingSlot(null);
     }

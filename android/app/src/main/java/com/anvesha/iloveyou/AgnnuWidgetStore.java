@@ -2,19 +2,40 @@ package com.anvesha.iloveyou;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.location.Location;
+import android.util.Base64;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.Calendar;
 import java.util.Locale;
 import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Persistent local snapshot store backing AgnnuCoupleWidgetProvider.
- * Survives offline restarts and updates smoothly from both foreground UI and background sync.
+ * Persistent local snapshot & album-image cache backing AgnnuCoupleWidgetProvider.
+ * Survives offline restarts and updates from foreground UI, WorkManager, and PartnerSyncService.
  */
 public final class AgnnuWidgetStore {
 
     private static final String WIDGET_PREFS = "agnnu_widget_snapshot_v1";
+    private static final String WIDGET_PHOTO_FILE = "agnnu_widget_photo.jpg";
+    private static final String DEFAULT_ASSET_PHOTO = "public/4316140A-7135-4D72-A9FE-65826D973A9C_1_105_c.jpeg";
+    private static final ExecutorService MEDIA_EXEC = Executors.newSingleThreadExecutor();
 
     private AgnnuWidgetStore() {}
 
@@ -26,6 +47,7 @@ public final class AgnnuWidgetStore {
         public final String metaLine;
         public final String whisperText;
         public final String whisperMeta;
+        public final String albumLabel;
 
         Snapshot(
             String partnerName,
@@ -34,7 +56,8 @@ public final class AgnnuWidgetStore {
             String moodLine,
             String metaLine,
             String whisperText,
-            String whisperMeta
+            String whisperMeta,
+            String albumLabel
         ) {
             this.partnerName = partnerName;
             this.dayLabel = dayLabel;
@@ -43,6 +66,7 @@ public final class AgnnuWidgetStore {
             this.metaLine = metaLine;
             this.whisperText = whisperText;
             this.whisperMeta = whisperMeta;
+            this.albumLabel = albumLabel;
         }
     }
 
@@ -57,10 +81,13 @@ public final class AgnnuWidgetStore {
         String distanceLabel,
         String whisperText,
         String whisperSender,
-        long whisperAt
+        long whisperAt,
+        String albumImageUrl,
+        String albumLabel
     ) {
         if (ctx == null) return;
-        SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE);
+        Context appCtx = ctx.getApplicationContext();
+        SharedPreferences sp = appCtx.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE);
         SharedPreferences.Editor ed = sp.edit();
         if (partnerName != null && !partnerName.isEmpty()) ed.putString("partnerName", partnerName);
         if (dayLabel != null && !dayLabel.isEmpty()) ed.putString("dayLabel", dayLabel);
@@ -74,8 +101,24 @@ public final class AgnnuWidgetStore {
             if (whisperSender != null) ed.putString("whisperSender", whisperSender);
             if (whisperAt > 0) ed.putLong("whisperAt", whisperAt);
         }
+        if (albumLabel != null && !albumLabel.isEmpty()) {
+            ed.putString("albumLabel", albumLabel);
+        }
         ed.putLong("updatedAt", System.currentTimeMillis());
         ed.apply();
+
+        if (albumImageUrl != null && !albumImageUrl.isEmpty()) {
+            String prevKey = sp.getString("albumImageKey", "");
+            String nextKey = String.valueOf(albumImageUrl.hashCode()) + ":" + albumImageUrl.length();
+            if (!nextKey.equals(prevKey) || !new File(appCtx.getFilesDir(), WIDGET_PHOTO_FILE).exists()) {
+                MEDIA_EXEC.execute(() -> {
+                    if (cacheAlbumPhotoSync(appCtx, albumImageUrl)) {
+                        sp.edit().putString("albumImageKey", nextKey).apply();
+                        AgnnuCoupleWidgetProvider.refreshAll(appCtx);
+                    }
+                });
+            }
+        }
     }
 
     public static void updateFromFirestoreFields(Context ctx, JSONObject fields, String me, String partnerId, String defaultPartnerName) {
@@ -94,7 +137,6 @@ public final class AgnnuWidgetStore {
         }
         ed.putString("partnerName", partnerName);
 
-        // Presence
         JSONObject pPres = getMapFields(getMapFields(fields, "presence"), partnerId);
         boolean pOnline = false;
         long pLastSeen = 0;
@@ -105,21 +147,18 @@ public final class AgnnuWidgetStore {
         ed.putBoolean("partnerOnline", pOnline && (now - pLastSeen) < 90_000L);
         if (pLastSeen > 0) ed.putLong("partnerLastSeenAt", pLastSeen);
 
-        // Mood
         JSONObject moods = getMapFields(fields, "moods");
         if (moods != null) {
             String mood = optString(moods, partnerId);
             if (!mood.isEmpty()) ed.putString("mood", mood);
         }
 
-        // Device Battery
         JSONObject dev = getMapFields(getMapFields(fields, "deviceStatus"), partnerId);
         if (dev != null) {
             int pct = (int) optLong(dev, "batteryPct");
             if (pct > 0) ed.putInt("batteryPct", pct);
         }
 
-        // Distance
         JSONObject locs = getMapFields(fields, "locations");
         if (locs != null) {
             JSONObject myLoc = getMapFields(locs, me);
@@ -143,7 +182,6 @@ public final class AgnnuWidgetStore {
             }
         }
 
-        // Latest Whisper
         JSONObject sw = getMapFields(fields, "secretWhisper");
         if (sw != null) {
             String wId = optString(sw, "id");
@@ -159,6 +197,166 @@ public final class AgnnuWidgetStore {
 
         ed.putLong("updatedAt", now);
         ed.apply();
+    }
+
+    public static void refreshLatestAlbumFromFirestore(Context ctx, String projectId, String apiKey) {
+        if (ctx == null || projectId == null || projectId.isEmpty() || apiKey == null || apiKey.isEmpty()) return;
+        Context appCtx = ctx.getApplicationContext();
+        HttpURLConnection conn = null;
+        try {
+            String endpoint = String.format(
+                Locale.US,
+                "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents:runQuery",
+                projectId
+            );
+            String queryJson = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"portraits\"}],\"orderBy\":[{\"field\":{\"fieldPath\":\"createdAt\"},\"direction\":\"DESCENDING\"}],\"limit\":1}}";
+            conn = (HttpURLConnection) new URL(endpoint).openConnection();
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(6000);
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("X-Goog-Api-Key", apiKey);
+            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            conn.setDoOutput(true);
+            conn.getOutputStream().write(queryJson.getBytes("UTF-8"));
+            if (conn.getResponseCode() != 200) return;
+
+            byte[] bytes = readAllBytes(conn.getInputStream());
+            JSONArray arr = new JSONArray(new String(bytes, "UTF-8"));
+            if (arr.length() == 0) return;
+            JSONObject first = arr.optJSONObject(0);
+            JSONObject doc = first != null ? first.optJSONObject("document") : null;
+            JSONObject fields = doc != null ? doc.optJSONObject("fields") : null;
+            if (fields == null) return;
+
+            String imageUrl = optString(fields, "imageUrl");
+            String label = optString(fields, "label");
+            SharedPreferences sp = appCtx.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE);
+            if (!label.isEmpty()) {
+                sp.edit().putString("albumLabel", label).apply();
+            }
+            if (!imageUrl.isEmpty()) {
+                String nextKey = String.valueOf(imageUrl.hashCode()) + ":" + imageUrl.length();
+                String prevKey = sp.getString("albumImageKey", "");
+                if (!nextKey.equals(prevKey) || !new File(appCtx.getFilesDir(), WIDGET_PHOTO_FILE).exists()) {
+                    if (cacheAlbumPhotoSync(appCtx, imageUrl)) {
+                        sp.edit().putString("albumImageKey", nextKey).apply();
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    public static Bitmap readAlbumBitmap(Context ctx) {
+        if (ctx == null) return null;
+        Context appCtx = ctx.getApplicationContext();
+        Bitmap raw = null;
+        File cachedFile = new File(appCtx.getFilesDir(), WIDGET_PHOTO_FILE);
+        if (cachedFile.exists()) {
+            try {
+                raw = BitmapFactory.decodeFile(cachedFile.getAbsolutePath());
+            } catch (Throwable ignored) {
+            }
+        }
+        if (raw == null) {
+            try (InputStream is = appCtx.getAssets().open(DEFAULT_ASSET_PHOTO)) {
+                raw = decodeSampledBytes(readAllBytes(is), 240, 300);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (raw == null) return null;
+        return toRoundedWidgetBitmap(raw, 220, 280, 26f);
+    }
+
+    private static boolean cacheAlbumPhotoSync(Context ctx, String source) {
+        try {
+            byte[] rawBytes = null;
+            if (source.startsWith("data:image/")) {
+                int comma = source.indexOf(',');
+                if (comma > 0) {
+                    rawBytes = Base64.decode(source.substring(comma + 1), Base64.DEFAULT);
+                }
+            } else if (source.startsWith("https://") || source.startsWith("http://")) {
+                HttpURLConnection conn = null;
+                try {
+                    conn = (HttpURLConnection) new URL(source).openConnection();
+                    conn.setConnectTimeout(6000);
+                    conn.setReadTimeout(8000);
+                    if (conn.getResponseCode() == 200) {
+                        rawBytes = readAllBytes(conn.getInputStream());
+                    }
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+            } else if (source.startsWith("/")) {
+                try (InputStream is = ctx.getAssets().open("public" + source)) {
+                    rawBytes = readAllBytes(is);
+                }
+            }
+
+            if (rawBytes == null || rawBytes.length == 0) return false;
+            Bitmap decoded = decodeSampledBytes(rawBytes, 260, 340);
+            if (decoded == null) return false;
+
+            File outFile = new File(ctx.getFilesDir(), WIDGET_PHOTO_FILE);
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                decoded.compress(Bitmap.CompressFormat.JPEG, 86, fos);
+            }
+            decoded.recycle();
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static Bitmap decodeSampledBytes(byte[] data, int reqW, int reqH) {
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(data, 0, data.length, opts);
+        int inSampleSize = 1;
+        while ((opts.outHeight / inSampleSize) > reqH * 2 || (opts.outWidth / inSampleSize) > reqW * 2) {
+            inSampleSize *= 2;
+        }
+        opts.inJustDecodeBounds = false;
+        opts.inSampleSize = Math.max(1, inSampleSize);
+        return BitmapFactory.decodeByteArray(data, 0, data.length, opts);
+    }
+
+    private static Bitmap toRoundedWidgetBitmap(Bitmap src, int targetW, int targetH, float radiusPx) {
+        Bitmap output = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(output);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        RectF dst = new RectF(0, 0, targetW, targetH);
+        canvas.drawRoundRect(dst, radiusPx, radiusPx, paint);
+        paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+
+        float srcAspect = (float) src.getWidth() / Math.max(1, src.getHeight());
+        float dstAspect = (float) targetW / targetH;
+        Rect srcRect;
+        if (srcAspect > dstAspect) {
+            int cropW = Math.round(src.getHeight() * dstAspect);
+            int x = Math.max(0, (src.getWidth() - cropW) / 2);
+            srcRect = new Rect(x, 0, x + cropW, src.getHeight());
+        } else {
+            int cropH = Math.round(src.getWidth() / dstAspect);
+            int y = Math.max(0, (src.getHeight() - cropH) / 2);
+            srcRect = new Rect(0, y, src.getWidth(), y + cropH);
+        }
+        canvas.drawBitmap(src, srcRect, dst, paint);
+        return output;
+    }
+
+    private static byte[] readAllBytes(InputStream is) throws Exception {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = is.read(buf)) != -1) {
+            bos.write(buf, 0, n);
+            if (bos.size() > 6 * 1024 * 1024) break;
+        }
+        return bos.toByteArray();
     }
 
     public static Snapshot read(Context ctx) {
@@ -181,12 +379,12 @@ public final class AgnnuWidgetStore {
 
         String statusLine;
         if (activeNow) {
-            statusLine = "🟢 " + partnerName + " · Online";
+            statusLine = "🟢 Online";
         } else if (lastSeen > 0) {
-            statusLine = partnerName + " · " + formatRelative(lastSeen);
+            statusLine = formatRelative(lastSeen);
         } else {
             long updatedAt = sp.getLong("updatedAt", 0);
-            statusLine = updatedAt > 0 ? "Synced " + formatRelative(updatedAt) : partnerName;
+            statusLine = updatedAt > 0 ? formatRelative(updatedAt) : partnerName;
         }
 
         String mood = sp.getString("mood", "Happy 😊");
@@ -211,7 +409,8 @@ public final class AgnnuWidgetStore {
             whisperMeta = "Tap to open Agnnu";
         }
 
-        return new Snapshot(partnerName, dayLabel, statusLine, moodLine, meta.toString(), whisperText, whisperMeta);
+        String albumLabel = sp.getString("albumLabel", "Our Album");
+        return new Snapshot(partnerName, dayLabel, statusLine, moodLine, meta.toString(), whisperText, whisperMeta, albumLabel);
     }
 
     private static String computeIstDayBadge() {

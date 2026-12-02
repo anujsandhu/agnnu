@@ -64,6 +64,7 @@ public class PartnerSyncService extends Service implements LocationListener {
     private String lastSeenAlarmId = null;
     private long lastSeenTypingAt = 0;
     private long lastTypingNotifyAt = 0;
+    private long lastWidgetAlbumFetchAt = 0;
     private boolean baselineLoaded = false;
 
     private String lastStatusFingerprint = "";
@@ -552,10 +553,13 @@ public class PartnerSyncService extends Service implements LocationListener {
         JSONObject fields = docJson.optJSONObject("fields");
         if (fields == null) return;
 
+        long now = System.currentTimeMillis();
+        if (now - lastWidgetAlbumFetchAt > 120_000L) {
+            lastWidgetAlbumFetchAt = now;
+            AgnnuWidgetStore.refreshLatestAlbumFromFirestore(this, projectId, apiKey);
+        }
         AgnnuWidgetStore.updateFromFirestoreFields(this, fields, me, partnerId, partnerName);
         AgnnuCoupleWidgetProvider.refreshAll(this);
-
-        long now = System.currentTimeMillis();
 
         // 1. Partner Typing Detection (simple silent notification while typing)
         JSONObject partnerTyping = getMapFields(getMapFields(fields, "typing"), partnerId);

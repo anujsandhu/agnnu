@@ -112,6 +112,7 @@ public class AgnnuSyncWorker extends Worker {
                     String partnerId = prefs.getString("partnerId", "anuj".equals(me) ? "anvesha" : "anuj");
                     String partnerName = prefs.getString("partnerName", "anvesha".equals(partnerId) ? "Anvesha" : "Anuj");
                     AgnnuWidgetStore.updateFromFirestoreFields(ctx, fields, me, partnerId, partnerName);
+                    AgnnuWidgetStore.refreshLatestAlbumFromFirestore(ctx, projectId, apiKey);
                     AgnnuCoupleWidgetProvider.refreshAll(ctx);
                 }
             }

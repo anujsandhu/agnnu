@@ -730,6 +730,8 @@ public class AppPermissionsPlugin extends Plugin {
             String whisperText = call.getString("whisperText", "");
             String whisperSender = call.getString("whisperSender", "");
             long whisperAt = call.getData().optLong("whisperAt", 0L);
+            String albumImageUrl = call.getString("albumImageUrl", "");
+            String albumLabel = call.getString("albumLabel", "");
 
             AgnnuWidgetStore.saveFromForeground(
                 getContext(),
@@ -742,7 +744,9 @@ public class AppPermissionsPlugin extends Plugin {
                 distanceLabel,
                 whisperText,
                 whisperSender,
-                whisperAt
+                whisperAt,
+                albumImageUrl,
+                albumLabel
             );
             AgnnuCoupleWidgetProvider.refreshAll(getContext());
             call.resolve(new JSObject().put("ok", true));
