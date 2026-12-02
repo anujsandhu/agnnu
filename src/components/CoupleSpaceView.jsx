@@ -1119,43 +1119,44 @@ export default function CoupleSpaceView({
 
             if (tileId === 'hero') return wrapTile(
               <UsCard tileId="hero">
-                {/* Personalized Editorial Greeting + Identity Pair */}
-                <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                  <div className="flex min-w-0 items-center gap-3.5">
+                {/* Personalized Editorial Greeting + Organized Status & Quick Actions */}
+                <div className="flex flex-col gap-3">
+                  {/* Row 1: Identity Pair + Greeting + Day Pill */}
+                  <div className="flex items-center gap-3.5">
                     <div className="relative flex shrink-0 items-center">
                       <AvatarChip
                         src={myProfile.avatarUrl}
                         name={myDisplayName}
-                        size="h-13 w-13"
-                        textSize="text-[15px]"
+                        size="h-12 w-12"
+                        textSize="text-[14px]"
                         isPartner={me === 'anvesha'}
                       />
                       <div className="relative -ml-3.5">
                         <AvatarChip
                           src={partnerProfile.avatarUrl}
                           name={partnerName}
-                          size="h-13 w-13"
-                          textSize="text-[15px]"
+                          size="h-12 w-12"
+                          textSize="text-[14px]"
                           isPartner={partnerKey === 'anvesha'}
                         />
                         {partnerOnline && (
-                          <span className="absolute right-0 bottom-0 h-3.5 w-3.5 rounded-full bg-[var(--status-success)] ring-2 ring-[var(--surface-card-strong)]" />
+                          <span className="absolute right-0 bottom-0 h-3 w-3 rounded-full bg-[var(--status-success)] ring-2 ring-[var(--surface-card-strong)]" />
                         )}
                       </div>
                     </div>
 
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="font-editorial m-0 text-[24px] leading-tight font-medium italic text-[var(--text-primary)]">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="font-editorial m-0 truncate text-[22px] sm:text-[24px] leading-tight font-medium italic text-[var(--text-primary)]">
                           {istStatus.greeting.title}, {myDisplayName}
                         </h2>
                         {istStatus?.dayLabel && (
-                          <span className="font-mono-num rounded-full border border-[var(--accent)]/25 bg-[var(--accent-tint)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
+                          <span className="font-mono-num shrink-0 rounded-full border border-[var(--accent)]/25 bg-[var(--accent-tint)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--accent)]">
                             {istStatus.dayLabel}
                           </span>
                         )}
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <div className="mt-1 flex items-center gap-2">
                         {partnerTyping ? (
                           <StatusBadge tone="online" pulse>
                             {partnerName} · {getTypingContextLabel(partnerTypingEntry?.target)}
@@ -1165,113 +1166,112 @@ export default function CoupleSpaceView({
                             {partnerName} active · {coupleState.presence[partnerKey].platform || 'Device'}
                           </StatusBadge>
                         ) : (
-                          <span className="type-caption text-[var(--text-muted)]">
+                          <span className="type-caption truncate text-[var(--text-muted)]">
                             {istStatus.greeting.subtitle}
                           </span>
                         )}
-
-                        {/* Partner-Only Compact Phone Status + Last Open + Battery Health Icons at Top of Card */}
-                        {(() => {
-                          const lastOpenAt = Math.max(
-                            partnerStatusUpdatedAt || 0,
-                            coupleState?.lastActivity?.who === partnerKey
-                              ? coupleState.lastActivity.at || 0
-                              : 0
-                          );
-                          const healthCode = partnerDevice?.batteryHealth || 'good';
-                          const healthText =
-                            healthCode === 'overheat'
-                              ? 'Hot'
-                              : healthCode === 'cold'
-                                ? 'Cold'
-                                : healthCode === 'dead' || healthCode === 'over_voltage'
-                                  ? 'Weak'
-                                  : 'Good';
-                          const healthWarn = healthCode !== 'good';
-                          const mutedOffline = !partnerReachable ? 'opacity-75' : '';
-
-                          return (
-                            <div
-                              className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 py-1 text-[11px] font-medium leading-none text-[var(--text-primary)]"
-                              title={`${partnerName}'s last known phone status`}
-                            >
-                              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                                <span
-                                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                                    partnerOnline
-                                      ? 'bg-emerald-500'
-                                      : partnerShutDown
-                                        ? 'bg-[var(--status-danger)]'
-                                        : !partnerReachable
-                                          ? 'bg-amber-500'
-                                          : 'bg-[var(--text-muted)]'
-                                  }`}
-                                />
-                                <span className="text-[11px] font-medium text-[var(--text-primary)]">
-                                  {partnerOnline ? 'Live' : lastOpenAt > 0 ? formatRelative(lastOpenAt) : 'Offline'}
-                                </span>
-                                {partnerShutDown ? (
-                                  <Power className="h-3.5 w-3.5 shrink-0 text-[var(--status-danger)]" weight="bold" aria-label="Switched off" />
-                                ) : !partnerReachable ? (
-                                  <Power className="h-3.5 w-3.5 shrink-0 text-amber-500" weight="bold" aria-label="Offline" />
-                                ) : null}
-                              </span>
-
-                              {partnerDevice && (
-                                <>
-                                  <span className="h-3 w-px shrink-0 bg-[var(--border-strong)] opacity-60" aria-hidden="true" />
-                                  <span className="inline-flex items-center gap-1.5 shrink-0">
-                                    {partnerDevice.dndActive ? (
-                                      <Moon className={`h-3.5 w-3.5 shrink-0 text-[var(--accent)] ${mutedOffline}`} weight="fill" aria-label="Do Not Disturb" />
-                                    ) : partnerDevice.ringerMode === 'silent' ? (
-                                      <BellSlash className={`h-3.5 w-3.5 shrink-0 text-amber-500 ${mutedOffline}`} weight="fill" aria-label="Silent" />
-                                    ) : partnerDevice.ringerMode === 'vibrate' ? (
-                                      <Vibrate className={`h-3.5 w-3.5 shrink-0 text-[var(--accent)] ${mutedOffline}`} weight="fill" aria-label="Vibrate" />
-                                    ) : (
-                                      <BellRinging className={`h-3.5 w-3.5 shrink-0 text-emerald-500 ${mutedOffline}`} weight="fill" aria-label="Sound on" />
-                                    )}
-
-                                    {partnerDevice.airplaneMode ? (
-                                      <AirplaneTilt className={`h-3.5 w-3.5 shrink-0 text-amber-500 ${mutedOffline}`} weight="fill" aria-label="Flight mode" />
-                                    ) : partnerDevice.network === 'wifi' ? (
-                                      <WifiHigh className={`h-3.5 w-3.5 shrink-0 text-emerald-500 ${mutedOffline}`} weight="bold" aria-label="Wi-Fi" />
-                                    ) : partnerDevice.network === 'mobile' ? (
-                                      <CellSignalFull className={`h-3.5 w-3.5 shrink-0 text-emerald-500 ${mutedOffline}`} weight="fill" aria-label="Mobile data" />
-                                    ) : null}
-                                  </span>
-
-                                  {typeof partnerDevice.batteryPct === 'number' && (
-                                    <>
-                                      <span className="h-3 w-px shrink-0 bg-[var(--border-strong)] opacity-60" aria-hidden="true" />
-                                      <span
-                                        className={`font-mono-num inline-flex items-center gap-1 whitespace-nowrap text-[10.5px] ${mutedOffline} ${
-                                          healthWarn || (partnerDevice.batteryPct <= 15 && !partnerDevice.charging)
-                                            ? 'text-amber-500'
-                                            : 'text-[var(--text-muted)]'
-                                        }`}
-                                        aria-label={`Battery ${partnerDevice.batteryPct}%, health ${healthText}`}
-                                      >
-                                        {partnerDevice.charging ? (
-                                          <BatteryCharging className="h-3.5 w-3.5 shrink-0 text-emerald-500" weight="fill" />
-                                        ) : (
-                                          <BatteryMedium className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" weight="fill" />
-                                        )}
-                                        <span>
-                                          {partnerDevice.batteryPct}%{partnerDevice.batteryHealth ? ` · ${healthText}` : ''}
-                                        </span>
-                                      </span>
-                                    </>
-                                  )}
-                                </>
-                              )}
-                            </div>
-                          );
-                        })()}
                       </div>
                     </div>
                   </div>
 
-                  {/* Quick-Access Actions Row */}
+                  {/* Row 2: Full-Width One-Line Partner Phone Status Strip */}
+                  {(() => {
+                    const lastOpenAt = Math.max(
+                      partnerStatusUpdatedAt || 0,
+                      coupleState?.lastActivity?.who === partnerKey
+                        ? coupleState.lastActivity.at || 0
+                        : 0
+                    );
+                    const healthCode = partnerDevice?.batteryHealth || 'good';
+                    const healthText =
+                      healthCode === 'overheat'
+                        ? 'Hot'
+                        : healthCode === 'cold'
+                          ? 'Cold'
+                          : healthCode === 'dead' || healthCode === 'over_voltage'
+                            ? 'Weak'
+                            : 'Good';
+                    const healthWarn = healthCode !== 'good';
+                    const mutedOffline = !partnerReachable ? 'opacity-75' : '';
+
+                    return (
+                      <div
+                        className="flex w-full items-center justify-between gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3.5 py-1.5 text-[11px] font-medium leading-none text-[var(--text-primary)] whitespace-nowrap"
+                        title={`${partnerName}'s last known phone status`}
+                      >
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
+                          <span
+                            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                              partnerOnline
+                                ? 'bg-emerald-500'
+                                : partnerShutDown
+                                  ? 'bg-[var(--status-danger)]'
+                                  : !partnerReachable
+                                    ? 'bg-amber-500'
+                                    : 'bg-[var(--text-muted)]'
+                            }`}
+                          />
+                          <span className="truncate text-[11px] font-medium text-[var(--text-primary)]">
+                            {partnerOnline ? 'Live' : lastOpenAt > 0 ? formatRelative(lastOpenAt) : 'Offline'}
+                          </span>
+                          {partnerShutDown ? (
+                            <Power className="h-3.5 w-3.5 shrink-0 text-[var(--status-danger)]" weight="bold" aria-label="Switched off" />
+                          ) : !partnerReachable ? (
+                            <Power className="h-3.5 w-3.5 shrink-0 text-amber-500" weight="bold" aria-label="Offline" />
+                          ) : null}
+                        </span>
+
+                        {partnerDevice && (
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="inline-flex items-center gap-1.5">
+                              {partnerDevice.dndActive ? (
+                                <Moon className={`h-3.5 w-3.5 shrink-0 text-[var(--accent)] ${mutedOffline}`} weight="fill" aria-label="Do Not Disturb" />
+                              ) : partnerDevice.ringerMode === 'silent' ? (
+                                <BellSlash className={`h-3.5 w-3.5 shrink-0 text-amber-500 ${mutedOffline}`} weight="fill" aria-label="Silent" />
+                              ) : partnerDevice.ringerMode === 'vibrate' ? (
+                                <Vibrate className={`h-3.5 w-3.5 shrink-0 text-[var(--accent)] ${mutedOffline}`} weight="fill" aria-label="Vibrate" />
+                              ) : (
+                                <BellRinging className={`h-3.5 w-3.5 shrink-0 text-emerald-500 ${mutedOffline}`} weight="fill" aria-label="Sound on" />
+                              )}
+
+                              {partnerDevice.airplaneMode ? (
+                                <AirplaneTilt className={`h-3.5 w-3.5 shrink-0 text-amber-500 ${mutedOffline}`} weight="fill" aria-label="Flight mode" />
+                              ) : partnerDevice.network === 'wifi' ? (
+                                <WifiHigh className={`h-3.5 w-3.5 shrink-0 text-emerald-500 ${mutedOffline}`} weight="bold" aria-label="Wi-Fi" />
+                              ) : partnerDevice.network === 'mobile' ? (
+                                <CellSignalFull className={`h-3.5 w-3.5 shrink-0 text-emerald-500 ${mutedOffline}`} weight="fill" aria-label="Mobile data" />
+                              ) : null}
+                            </span>
+
+                            {typeof partnerDevice.batteryPct === 'number' && (
+                              <>
+                                <span className="h-3 w-px shrink-0 bg-[var(--border-strong)] opacity-60" aria-hidden="true" />
+                                <span
+                                  className={`font-mono-num inline-flex items-center gap-1 text-[11px] ${mutedOffline} ${
+                                    healthWarn || (partnerDevice.batteryPct <= 15 && !partnerDevice.charging)
+                                      ? 'text-amber-500'
+                                      : 'text-[var(--text-muted)]'
+                                  }`}
+                                  aria-label={`Battery ${partnerDevice.batteryPct}%, health ${healthText}`}
+                                >
+                                  {partnerDevice.charging ? (
+                                    <BatteryCharging className="h-3.5 w-3.5 shrink-0 text-emerald-500" weight="fill" />
+                                  ) : (
+                                    <BatteryMedium className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" weight="fill" />
+                                  )}
+                                  <span>
+                                    {partnerDevice.batteryPct}%{partnerDevice.batteryHealth ? ` · ${healthText}` : ''}
+                                  </span>
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Row 3: Quick-Access Actions Row */}
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
                       variant={myCurrentSlotMissing ? 'primary' : 'secondary'}
