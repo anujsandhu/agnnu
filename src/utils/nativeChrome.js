@@ -31,32 +31,84 @@ export function useNativeChrome(resolvedTheme = 'dark') {
     if (typeof document === 'undefined') return undefined;
 
     let cleanups = [];
-    if (isCapacitorNative()) {
-      Keyboard.addListener('keyboardWillShow', () => {
-        document.documentElement.dataset.keyboardOpen = '1';
-        setKeyboardOpen(true);
-      })
-        .then((handle) => cleanups.push(() => handle.remove()))
-        .catch(() => {});
+    let nativeKeyboardVisible = false;
+    let baselineHeight = Math.max(window.innerHeight || 0, window.visualViewport?.height || 0);
 
-      Keyboard.addListener('keyboardWillHide', () => {
-        delete document.documentElement.dataset.keyboardOpen;
-        setKeyboardOpen(false);
-      })
-        .then((handle) => cleanups.push(() => handle.remove()))
-        .catch(() => {});
-    }
+    const isEditableTarget = (el) => {
+      if (!el || !(el instanceof HTMLElement)) return false;
+      if (el.isContentEditable) return true;
+      if (el.tagName === 'TEXTAREA') return !el.readOnly && !el.disabled;
+      if (el.tagName === 'INPUT') {
+        const type = (el.getAttribute('type') || 'text').toLowerCase();
+        return !['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'file', 'color'].includes(type);
+      }
+      return false;
+    };
 
-    // VisualViewport fallback works cleanly on Android Chrome & WebView PWA too
-    const onResize = () => {
-      if (!window.visualViewport) return;
-      const open = window.innerHeight - window.visualViewport.height > 140;
+    const syncKeyboardFlag = (open) => {
       if (open) document.documentElement.dataset.keyboardOpen = '1';
       else delete document.documentElement.dataset.keyboardOpen;
       setKeyboardOpen(open);
     };
+
+    if (isCapacitorNative()) {
+      const showHandler = () => {
+        nativeKeyboardVisible = true;
+        syncKeyboardFlag(true);
+      };
+      const hideHandler = () => {
+        nativeKeyboardVisible = false;
+        syncKeyboardFlag(false);
+      };
+      ['keyboardWillShow', 'keyboardDidShow'].forEach((evt) => {
+        Keyboard.addListener(evt, showHandler)
+          .then((handle) => cleanups.push(() => handle.remove()))
+          .catch(() => {});
+      });
+      ['keyboardWillHide', 'keyboardDidHide'].forEach((evt) => {
+        Keyboard.addListener(evt, hideHandler)
+          .then((handle) => cleanups.push(() => handle.remove()))
+          .catch(() => {});
+      });
+    }
+
+    const onFocusIn = (e) => {
+      if (isEditableTarget(e.target)) {
+        syncKeyboardFlag(true);
+      }
+    };
+    const onFocusOut = () => {
+      setTimeout(() => {
+        if (!nativeKeyboardVisible && !isEditableTarget(document.activeElement)) {
+          const vpHeight = window.visualViewport?.height || window.innerHeight || 0;
+          const viewportShrunk = baselineHeight - vpHeight > 140;
+          if (!viewportShrunk) {
+            syncKeyboardFlag(false);
+          }
+        }
+      }, 60);
+    };
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    cleanups.push(() => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+    });
+
+    // VisualViewport fallback comparing against initial un-shrunk baseline height (works even with adjustResize)
+    const onResize = () => {
+      const vpHeight = window.visualViewport?.height || window.innerHeight || 0;
+      if (vpHeight > baselineHeight) baselineHeight = vpHeight;
+      const openByViewport = baselineHeight - vpHeight > 140;
+      const open = nativeKeyboardVisible || openByViewport || isEditableTarget(document.activeElement);
+      syncKeyboardFlag(open);
+    };
     window.visualViewport?.addEventListener('resize', onResize);
-    cleanups.push(() => window.visualViewport?.removeEventListener('resize', onResize));
+    window.addEventListener('resize', onResize);
+    cleanups.push(() => {
+      window.visualViewport?.removeEventListener('resize', onResize);
+      window.removeEventListener('resize', onResize);
+    });
 
     return () => {
       cleanups.forEach((fn) => fn());
