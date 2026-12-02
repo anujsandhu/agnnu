@@ -1,6 +1,6 @@
 # Database & Persistence Audit (Live Snapshot)
 
-> **Generated:** 2026-12-02T11:47:13.777Z
+> **Generated:** 2026-12-02T12:44:52.957Z
 
 - **Provider:** Google Cloud Firestore (NoSQL) + Client IndexedDB (living_portrait_cache_v1) + localStorage
 
@@ -30,5 +30,4 @@
 ## Consistency & Scaling Risks
 
 - coupleLive.dailyAnswers grows monotonically inside one 1 MiB document
-- bucketList/loveNotes fall back to defaults when collection becomes empty
 - Dual-write mirrorSignalToLegacy doubles write volume

@@ -2,6 +2,7 @@ package com.anvesha.iloveyou;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
@@ -77,6 +78,17 @@ public class AppPermissionsPlugin extends Plugin {
         return channelEnabled;
     }
 
+    private boolean isAlarmGranted() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return true;
+        }
+        AlarmManager am = (AlarmManager) getContext().getSystemService(Context.ALARM_SERVICE);
+        if (am == null) {
+            return false;
+        }
+        return am.canScheduleExactAlarms();
+    }
+
     private String resolveDeniedOrPrompt(String group, String... perms) {
         if (!getPrefs().getBoolean("asked_" + group, false)) {
             return "prompt";
@@ -115,10 +127,15 @@ public class AppPermissionsPlugin extends Plugin {
             notifications = "denied";
         }
 
+        String alarms = isAlarmGranted()
+            ? "granted"
+            : (getPrefs().getBoolean("asked_alarms", false) ? "denied" : "prompt");
+
         JSObject ret = new JSObject();
         ret.put("camera", camera);
         ret.put("location", location);
         ret.put("notifications", notifications);
+        ret.put("alarms", alarms);
         return ret;
     }
 
@@ -145,6 +162,10 @@ public class AppPermissionsPlugin extends Plugin {
         }
 
         if (aliases.isEmpty()) {
+            if (!isAlarmGranted() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                markAsked("alarms");
+                openExactAlarmSettingsInternal();
+            }
             call.resolve(buildStatus());
             return;
         }
@@ -190,7 +211,35 @@ public class AppPermissionsPlugin extends Plugin {
             }
             return;
         }
+        if ("alarms".equals(target)) {
+            if (!isAlarmGranted() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                markAsked("alarms");
+                openExactAlarmSettingsInternal();
+            }
+            call.resolve(buildStatus());
+            return;
+        }
         call.resolve(buildStatus());
+    }
+
+    private void openExactAlarmSettingsInternal() {
+        Intent intent = new Intent();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            intent.setAction(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+            intent.setData(Uri.fromParts("package", getContext().getPackageName(), null));
+        } else {
+            intent.setAction(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.fromParts("package", getContext().getPackageName(), null));
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(intent);
+        } catch (Exception e) {
+            Intent fallback = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            fallback.setData(Uri.fromParts("package", getContext().getPackageName(), null));
+            fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(fallback);
+        }
     }
 
     @PermissionCallback

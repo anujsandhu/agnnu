@@ -13,6 +13,19 @@
 
   --space-section: 16px;
   --space-card: 18px;
+
+  --duration-fast: 160ms;
+  --duration-normal: 240ms;
+  --duration-slow: 400ms;
+
+  --z-base: 10;
+  --z-header: 20;
+  --z-nav: 30;
+  --z-sheet: 40;
+  --z-modal: 50;
+  --z-dialog: 60;
+  --z-lock: 70;
+  --z-toast: 80;
 }
 
 @layer base {

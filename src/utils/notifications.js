@@ -46,8 +46,8 @@ export async function requestNotificationAccess() {
 }
 
 /**
- * Checks status of Camera, Geolocation, and Notification permissions.
- * Returns { camera, location, notifications } each in 'granted' | 'prompt' | 'denied'.
+ * Checks status of Camera, Geolocation, Notification, and Exact Alarm permissions.
+ * Returns { camera, location, notifications, alarms } each in 'granted' | 'prompt' | 'denied'.
  */
 export async function checkMandatoryPermissions() {
   if (isCapacitorNative()) {
@@ -60,7 +60,8 @@ export async function checkMandatoryPermissions() {
         return {
           camera: nativeStatus.camera,
           location: nativeStatus.location,
-          notifications: nativeStatus.notifications
+          notifications: nativeStatus.notifications,
+          alarms: nativeStatus.alarms || 'granted'
         };
       }
     } catch {
@@ -71,7 +72,8 @@ export async function checkMandatoryPermissions() {
   const result = {
     camera: 'prompt',
     location: 'prompt',
-    notifications: 'prompt'
+    notifications: 'prompt',
+    alarms: 'granted'
   };
 
   if (isCapacitorNative()) {
@@ -166,6 +168,18 @@ export async function requestLocationPermission() {
   });
 }
 
+export async function requestAlarmPermission() {
+  if (isCapacitorNative()) {
+    try {
+      const res = await AppPermissions.requestOne({ permission: 'alarms' });
+      if (res?.alarms) return res.alarms;
+    } catch {
+      // Ignore fallback
+    }
+  }
+  return 'granted';
+}
+
 export async function requestAllMandatoryPermissions() {
   if (isCapacitorNative()) {
     try {
@@ -177,7 +191,8 @@ export async function requestAllMandatoryPermissions() {
         return {
           camera: res.camera,
           location: res.location,
-          notifications: res.notifications
+          notifications: res.notifications,
+          alarms: res.alarms || 'granted'
         };
       }
     } catch {
@@ -189,6 +204,7 @@ export async function requestAllMandatoryPermissions() {
   if (current.camera !== 'granted') await requestCameraPermission();
   if (current.location !== 'granted') await requestLocationPermission();
   if (current.notifications !== 'granted') await requestNotificationAccess();
+  if (current.alarms !== 'granted') await requestAlarmPermission();
   return checkMandatoryPermissions();
 }
 

@@ -23,6 +23,10 @@ import {
   sendCouplePing,
   updatePartnerMood
 } from '../services/firestore.js';
+import {
+  generateFreshAlarmMessage,
+  generateFreshQuickNote
+} from '../services/groq.js';
 import { primeAlarmAudio } from '../utils/alarmAudio.js';
 import { getTypingContextLabel, isTypingFresh, useTypingReporter } from '../utils/typingIndicator.js';
 import AvatarChip from './AvatarChip.jsx';
@@ -78,11 +82,18 @@ export default function QuickTraySheet({
   };
 
   const handleBuzz = async (messageText) => {
-    const clean = (messageText ?? alarmDraft).trim() || 'Look at your phone!';
+    const raw = (messageText ?? alarmDraft).trim() || 'Look at your phone!';
     primeAlarmAudio();
     haptic?.(16);
     if (!messageText) setAlarmDraft('');
-    flash(`Alarm sent to ${partnerName}`);
+    const clean = messageText
+      ? await generateFreshAlarmMessage({
+          myName: myDisplayName,
+          partnerName,
+          baseIntent: raw
+        })
+      : raw;
+    flash(`Sent: "${clean.slice(0, 24)}${clean.length > 24 ? '…' : ''}"`);
     await sendCoupleAlarm({
       from: me,
       fromName: myDisplayName,
@@ -93,8 +104,16 @@ export default function QuickTraySheet({
 
   const handlePing = async (ping) => {
     haptic?.(10);
-    flash(`Sent ${ping.emoji} ${ping.label}`);
-    await sendCouplePing(me, `${ping.label} ${ping.emoji}`);
+    const fresh = await generateFreshQuickNote({
+      myName: myDisplayName,
+      partnerName,
+      period: istStatus?.greeting?.period || 'evening',
+      intent: ping.label,
+      myMood,
+      fallbackText: `${ping.label} ${ping.emoji}`
+    });
+    flash(`Sent ${ping.emoji}`);
+    await sendCouplePing(me, fresh);
   };
 
   const handleMood = async (mood) => {

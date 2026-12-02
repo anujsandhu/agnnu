@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  Alarm,
   ArrowsClockwise,
   Bell,
   Camera,
@@ -13,6 +14,7 @@ import {
 } from '@phosphor-icons/react';
 import {
   openNativeAppSettings,
+  requestAlarmPermission,
   requestAllMandatoryPermissions,
   requestCameraPermission,
   requestLocationPermission,
@@ -48,7 +50,19 @@ export default function PermissionGateModal({ status, onRefreshStatus, haptic })
       state: status.notifications,
       Icon: Bell,
       request: async () => ((await requestNotificationAccess()) ? 'granted' : 'denied')
-    }
+    },
+    ...(isNative
+      ? [
+          {
+            id: 'alarms',
+            title: 'Alarms & reminders',
+            desc: 'Required for exact partner wake-up buzz & daily reminder alarms',
+            state: status.alarms || 'granted',
+            Icon: Alarm,
+            request: requestAlarmPermission
+          }
+        ]
+      : [])
   ];
 
   const hasDenied = items.some((item) => item.state === 'denied');
@@ -98,7 +112,7 @@ export default function PermissionGateModal({ status, onRefreshStatus, haptic })
               Permissions required
             </h2>
             <p className="m-0 mt-0.5 text-[12px] text-[var(--text-muted)]">
-              All three permissions are mandatory to use the app
+              All mandatory permissions are required to use the app
             </p>
           </div>
         </div>
@@ -163,7 +177,7 @@ export default function PermissionGateModal({ status, onRefreshStatus, haptic })
           <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 p-2.5 text-[11px] leading-relaxed text-[var(--text-primary)]">
             <WarningCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" weight="fill" />
             <span>
-              Blocked by system settings. Enable Camera, Location, and Notifications in your phone&apos;s App Permissions (or browser site settings), then tap Recheck.
+              Blocked by system settings. Enable Camera, Location, Notifications, and Alarms in your phone&apos;s App Permissions (or browser site settings), then tap Recheck.
             </span>
           </div>
         )}

@@ -28,20 +28,27 @@
   },
   "dependencies": {
     "@capacitor/core": "^9.0.0",
+    "@capacitor/haptics": "9.0.0",
+    "@capacitor/keyboard": "9.0.0",
     "@capacitor/local-notifications": "^9.0.0",
+    "@capacitor/status-bar": "9.0.2",
     "@phosphor-icons/react": "^2.1.10",
+    "@sentry/react": "11.22.0",
+    "@tanstack/react-query": "5.108.4",
     "canvas-confetti": "^1.9.4",
     "firebase": "^13.4.0",
     "framer-motion": "^12.38.0",
     "lucide-react": "^1.12.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "zustand": "5.1.0"
   },
   "devDependencies": {
     "@capacitor/android": "^9.0.0",
     "@capacitor/cli": "^9.0.0",
     "@tailwindcss/vite": "^4.2.2",
     "@vitejs/plugin-react": "^6.0.1",
+    "rollup-plugin-visualizer": "7.3.0",
     "tailwindcss": "^4.2.2",
     "vite": "^8.0.3"
   }

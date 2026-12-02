@@ -9,7 +9,9 @@ import {
   DownloadSimple,
   Heart,
   Image as ImageIcon,
+  Rows,
   Sparkle,
+  SquaresFour,
   TextT,
   Trash,
   WifiSlash,
@@ -19,7 +21,6 @@ import { SparkStar3D } from './Icons3D.jsx';
 import { cacheRemoteMedia, getCachedMediaUrl } from '../utils/imageCache.js';
 import {
   M3_EMPHASIZED_EASE,
-  M3_LIGHTBOX_MOTION,
   M3_TOAST_MOTION,
   m3CardProps
 } from '../utils/androidMotion.js';
@@ -27,6 +28,9 @@ import { getIstDateKey } from '../utils/istTime.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
 import AvatarChip from './AvatarChip.jsx';
 import { SkeletonBlock } from './Skeletons.jsx';
+import { PinchZoomViewer } from './gestures/PinchZoomViewer.jsx';
+import { PullToRefresh } from './gestures/PullToRefresh.jsx';
+import { SwipeCardDeck } from './gestures/SwipeCardDeck.jsx';
 import { Button } from './ui/Button.jsx';
 import { ConfirmDialog } from './ui/Dialog.jsx';
 import { EmptyState } from './ui/EmptyState.jsx';
@@ -143,10 +147,13 @@ export default function AlbumView({
   onOpenCamera,
   onPlayPortrait,
   onDeletePhoto,
+  onToggleLike,
   haptic
 }) {
   const [filter, setFilter] = useState('all');
+  const [viewLayout, setViewLayout] = useState('grid'); // 'grid' | 'stack'
   const [lightboxId, setLightboxId] = useState(null);
+  const [lightboxMetaVisible, setLightboxMetaVisible] = useState(true);
   const [toast, setToast] = useState('');
   const [heroRenderMode, setHeroRenderMode] = useState('text'); // 'text' | 'emoji'
   const [confirmDeletePhoto, setConfirmDeletePhoto] = useState(null);
@@ -351,8 +358,9 @@ export default function AlbumView({
         )}
       </AnimatePresence>
 
-      {/* Scrollable Editorial Gallery (Offline Cached Photos Remain Browsable!) */}
-      <div
+      {/* Scrollable Editorial Gallery (Offline Cached Photos + Pull-to-Refresh!) */}
+      <PullToRefresh
+        onRefresh={() => new Promise((r) => setTimeout(r, 350))}
         className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+106px)] md:px-6 md:pt-5 md:pb-[112px]"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
@@ -464,13 +472,41 @@ export default function AlbumView({
           ) : null}
         </div>
 
-        {/* All Memories Header + Filter Chips */}
+        {/* All Memories Header + Layout Switcher + Filter Chips */}
         <div className="mx-auto mb-4 flex w-full max-w-6xl flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
             <h2 className="font-editorial m-0 text-[19px] font-medium italic text-[var(--text-primary)]">
               Timeline
             </h2>
             <StatusBadge tone="muted">{filteredPhotos.length}</StatusBadge>
+            <div className="ml-1 inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] p-0.5" role="group" aria-label="Gallery layout">
+              <button
+                type="button"
+                onClick={() => {
+                  haptic?.(5);
+                  setViewLayout('grid');
+                }}
+                aria-label="Grid layout"
+                className={`inline-flex h-6.5 w-7 items-center justify-center rounded-full text-[11px] transition-colors cursor-pointer ${
+                  viewLayout === 'grid' ? 'bg-[var(--accent)] text-[var(--accent-ink)]' : 'text-[var(--text-muted)]'
+                }`}
+              >
+                <SquaresFour className="h-3.5 w-3.5" weight={viewLayout === 'grid' ? 'fill' : 'regular'} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  haptic?.(5);
+                  setViewLayout('stack');
+                }}
+                aria-label="Interactive swipe stack"
+                className={`inline-flex h-6.5 w-7 items-center justify-center rounded-full text-[11px] transition-colors cursor-pointer ${
+                  viewLayout === 'stack' ? 'bg-[var(--accent)] text-[var(--accent-ink)]' : 'text-[var(--text-muted)]'
+                }`}
+              >
+                <Rows className="h-3.5 w-3.5" weight={viewLayout === 'stack' ? 'fill' : 'regular'} />
+              </button>
+            </div>
           </div>
 
           <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
@@ -522,6 +558,22 @@ export default function AlbumView({
               }}
             />
           </div>
+        ) : viewLayout === 'stack' ? (
+          <div className="py-2">
+            <SwipeCardDeck
+              items={filteredPhotos}
+              onFavorite={(photo) => {
+                if (!photo.liked) onToggleLike?.(photo);
+                setToast('Marked favorite ❤️');
+                setTimeout(() => setToast(''), 1800);
+              }}
+              onOpenPhoto={(photo) => {
+                haptic?.(6);
+                setLightboxMetaVisible(true);
+                setLightboxId(photo.id);
+              }}
+            />
+          </div>
         ) : (
           <div className="mx-auto w-full max-w-6xl space-y-6">
             {photoSections.map((group, gIdx) => (
@@ -546,6 +598,7 @@ export default function AlbumView({
                         index={idx}
                         onClick={() => {
                           haptic?.(6);
+                          setLightboxMetaVisible(true);
                           onTrackActivity?.('viewed_album_photo', 'viewed an Album photo 🖼️');
                           setLightboxId(photo.id);
                         }}
@@ -557,9 +610,9 @@ export default function AlbumView({
             ))}
           </div>
         )}
-      </div>
+      </PullToRefresh>
 
-      {/* Editorial Memory Lightbox & Detail View */}
+      {/* Editorial Pinch-to-Zoom & Swipe-to-Dismiss Lightbox */}
       <AnimatePresence>
         {activePhoto && sanitizeImageUrl(activePhoto.src) && (
           <motion.div
@@ -569,7 +622,9 @@ export default function AlbumView({
             className="fixed inset-0 z-50 flex flex-col bg-[#0D0B0D]/96 text-[#F6F1EE]"
           >
             <div
-              className="flex items-center justify-between gap-3 px-4 pb-2"
+              className={`flex items-center justify-between gap-3 px-4 pb-2 transition-opacity duration-200 ${
+                lightboxMetaVisible ? 'opacity-100' : 'opacity-20'
+              }`}
               style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 12px)' }}
             >
               <div className="min-w-0">
@@ -605,21 +660,34 @@ export default function AlbumView({
                     setLightboxId(prev.id);
                   }}
                   aria-label="Previous photo"
-                  className="absolute left-2 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white cursor-pointer md:left-5"
+                  className="hidden md:inline-flex absolute left-5 z-20 h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white cursor-pointer"
                 >
                   <CaretLeft className="h-5 w-5" />
                 </button>
               )}
 
-              <AnimatePresence mode="wait">
-                <motion.img
-                  key={activePhoto.id}
-                  {...M3_LIGHTBOX_MOTION}
-                  src={sanitizeImageUrl(activePhoto.src)}
-                  alt={activePhoto.caption || activePhoto.label || 'Our photo'}
-                  className="max-h-full max-w-full rounded-2xl object-contain shadow-2xl"
-                />
-              </AnimatePresence>
+              <PinchZoomViewer
+                src={sanitizeImageUrl(activePhoto.src)}
+                alt={activePhoto.caption || activePhoto.label || 'Our photo'}
+                itemKey={activePhoto.id}
+                onDismiss={() => setLightboxId(null)}
+                onNext={() => {
+                  if (filteredPhotos.length > 1) {
+                    const next = filteredPhotos[(lightboxIndex + 1) % filteredPhotos.length];
+                    setLightboxId(next.id);
+                  }
+                }}
+                onPrev={() => {
+                  if (filteredPhotos.length > 1) {
+                    const prev = filteredPhotos[(lightboxIndex - 1 + filteredPhotos.length) % filteredPhotos.length];
+                    setLightboxId(prev.id);
+                  }
+                }}
+                onDoubleTapAction={() => {
+                  if (!activePhoto.liked) onToggleLike?.(activePhoto);
+                }}
+                onLongPressAction={() => setLightboxMetaVisible((v) => !v)}
+              />
 
               {filteredPhotos.length > 1 && (
                 <button
@@ -629,7 +697,7 @@ export default function AlbumView({
                     setLightboxId(next.id);
                   }}
                   aria-label="Next photo"
-                  className="absolute right-2 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white cursor-pointer md:right-5"
+                  className="hidden md:inline-flex absolute right-5 z-20 h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white cursor-pointer"
                 >
                   <CaretRight className="h-5 w-5" />
                 </button>

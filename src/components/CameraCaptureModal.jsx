@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowCounterClockwise,
@@ -10,8 +11,8 @@ import {
 } from '@phosphor-icons/react';
 
 /**
- * Full-screen in-app camera + direct gallery picker modal using live WebRTC viewfinder,
- * front/rear flip, instant snapshot preview, native camera fallback, and direct gallery upload.
+ * Full-screen portal camera + gallery picker modal rendered on document.body
+ * so tab transitions never trap it underneath the bottom navigation dock.
  */
 export default function CameraCaptureModal({
   open,
@@ -27,10 +28,13 @@ export default function CameraCaptureModal({
 
   const [facingMode, setFacingMode] = useState('user');
   const [starting, setStarting] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
   const [error, setError] = useState('');
   const [captured, setCaptured] = useState(null); // { url, file }
+  const [capturing, setCapturing] = useState(false);
 
   const stopStream = useCallback(() => {
+    setVideoReady(false);
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => {
         try {
@@ -54,27 +58,45 @@ export default function CameraCaptureModal({
 
       if (!navigator.mediaDevices?.getUserMedia) {
         setStarting(false);
-        setError('Live camera preview is unavailable here. Use Native Camera below.');
+        setError('Live camera preview is unavailable here. Use System Cam below.');
         return;
       }
 
       try {
+        // Request uncropped standard 4:3 sensor resolution so Android WebView uses natural 1x FOV
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: mode },
-            width: { ideal: 1440 },
-            height: { ideal: 1920 }
+            width: { ideal: 1280 },
+            height: { ideal: 960 }
           },
           audio: false
         });
         streamRef.current = stream;
+
+        const [track] = stream.getVideoTracks();
+        if (track?.getCapabilities && track?.applyConstraints) {
+          try {
+            const caps = track.getCapabilities();
+            if (caps?.zoom) {
+              const normalZoom = caps.zoom.min <= 1 && caps.zoom.max >= 1 ? 1 : caps.zoom.min;
+              await track.applyConstraints({ advanced: [{ zoom: normalZoom }] });
+            }
+          } catch {
+            // Optional zoom reset
+          }
+        }
+
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           await videoRef.current.play().catch(() => {});
+          if (videoRef.current.videoWidth > 0) {
+            setVideoReady(true);
+          }
         }
       } catch (err) {
         console.warn('getUserMedia failed:', err);
-        setError('Camera access needed. Allow camera permission or tap Native Camera below.');
+        setError('Camera access needed. Allow camera permission or tap System Cam below.');
       } finally {
         setStarting(false);
       }
@@ -111,34 +133,51 @@ export default function CameraCaptureModal({
     setFacingMode((prev) => (prev === 'user' ? 'environment' : 'user'));
   };
 
-  const handleSnap = () => {
+  const handleSnap = async () => {
     const video = videoRef.current;
-    if (!video || !video.videoWidth || !video.videoHeight) return;
+    if (!video || capturing) return;
+    const vw = video.videoWidth || 1280;
+    const vh = video.videoHeight || 960;
+    if (!vw || !vh) return;
+
     haptic?.(14);
+    setCapturing(true);
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = vw;
+      canvas.height = vh;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
 
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const ctx = canvas.getContext('2d');
+      // Mirror selfie snaps so saved photo matches preview
+      if (facingMode === 'user') {
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-    // Mirror selfie snaps so saved photo matches preview
-    if (facingMode === 'user') {
-      ctx.translate(canvas.width, 0);
-      ctx.scale(-1, 1);
+      let blob = await new Promise((resolve) => {
+        if (canvas.toBlob) {
+          canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.92);
+        } else {
+          resolve(null);
+        }
+      });
+
+      if (!blob) {
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+        const res = await fetch(dataUrl);
+        blob = await res.blob();
+      }
+      if (!blob) return;
+
+      const file = new File([blob], `agnnu-cam-${Date.now()}.jpg`, { type: 'image/jpeg' });
+      const url = URL.createObjectURL(blob);
+      stopStream();
+      setCaptured({ url, file });
+    } finally {
+      setCapturing(false);
     }
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) return;
-        const file = new File([blob], `anvesha-cam-${Date.now()}.jpg`, { type: 'image/jpeg' });
-        const url = URL.createObjectURL(blob);
-        stopStream();
-        setCaptured({ url, file });
-      },
-      'image/jpeg',
-      0.92
-    );
   };
 
   const handleNativeFallback = async (e) => {
@@ -181,15 +220,17 @@ export default function CameraCaptureModal({
     await onCapture(file);
   };
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-50 flex flex-col bg-black text-white"
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-[120] flex flex-col bg-[#080608] text-[#F6F1EE]"
         >
           {/* Top Camera Controls */}
           <div
@@ -203,15 +244,15 @@ export default function CameraCaptureModal({
                 onClose();
               }}
               aria-label="Close camera"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/12 text-white active:scale-95"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/12 text-white active:scale-95 cursor-pointer"
             >
               <X className="h-5 w-5" />
             </button>
 
             <div className="text-center">
-              <div className="font-editorial text-[16px] font-medium italic text-white">{title}</div>
+              <div className="font-editorial text-[17px] font-medium italic text-[#F6F1EE]">{title}</div>
               <div className="text-[10px] tracking-wider text-white/50 uppercase">
-                {facingMode === 'user' ? 'Front Camera' : 'Rear Camera'}
+                {facingMode === 'user' ? 'Front Camera · 1x' : 'Rear Camera · 1x'}
               </div>
             </div>
 
@@ -219,19 +260,19 @@ export default function CameraCaptureModal({
               type="button"
               onClick={handleFlip}
               aria-label="Switch front or rear camera"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/12 text-white active:scale-95"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/12 text-white active:scale-95 cursor-pointer"
             >
               <ArrowsClockwise className="h-5 w-5" />
             </button>
           </div>
 
-          {/* Live Viewfinder or Snapshot Preview */}
-          <div className="relative mx-3 flex-1 overflow-hidden rounded-3xl border border-white/15 bg-[#0d0709]">
+          {/* Uncropped Normal-FOV Viewfinder */}
+          <div className="relative mx-3 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-3xl border border-white/15 bg-black">
             {captured ? (
               <img
                 src={captured.url}
                 alt="Captured preview"
-                className="h-full w-full object-cover"
+                className="h-full w-full object-contain"
               />
             ) : (
               <>
@@ -240,21 +281,23 @@ export default function CameraCaptureModal({
                   autoPlay
                   playsInline
                   muted
-                  className={`h-full w-full object-cover ${facingMode === 'user' ? '-scale-x-100' : ''}`}
+                  onLoadedMetadata={() => setVideoReady(true)}
+                  onPlaying={() => setVideoReady(true)}
+                  className={`h-full w-full object-contain ${facingMode === 'user' ? '-scale-x-100' : ''}`}
                 />
                 {starting && (
                   <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-[13px] text-white/75">
-                    Starting camera...
+                    Starting camera…
                   </div>
                 )}
                 {error && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/80 px-6 text-center">
-                    <Camera className="h-9 w-9 text-[#eab6aa]" />
+                    <Camera className="h-9 w-9 text-[#D98A99]" />
                     <p className="m-0 text-[13px] leading-relaxed text-white/85">{error}</p>
                     <button
                       type="button"
                       onClick={() => startCamera(facingMode)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-1.5 text-[12px] font-medium text-white"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-1.5 text-[12px] font-medium text-white cursor-pointer"
                     >
                       <ArrowsClockwise className="h-3.5 w-3.5" />
                       <span>Retry Live Camera</span>
@@ -265,7 +308,7 @@ export default function CameraCaptureModal({
             )}
           </div>
 
-          {/* Bottom Shutter / Confirm Bar */}
+          {/* Clear Shutter / Confirm Bar above Safe Area */}
           <div
             className="flex items-center justify-around px-6 pt-5"
             style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 12px) + 22px)' }}
@@ -275,7 +318,7 @@ export default function CameraCaptureModal({
                 <button
                   type="button"
                   onClick={handleRetake}
-                  className="inline-flex h-12 items-center gap-2 rounded-full border border-white/20 bg-white/10 px-5 text-[14px] font-semibold text-white active:scale-95"
+                  className="inline-flex h-12 items-center gap-2 rounded-full border border-white/20 bg-white/10 px-5 text-[14px] font-semibold text-white active:scale-95 cursor-pointer"
                 >
                   <ArrowCounterClockwise className="h-4 w-4" />
                   <span>Retake</span>
@@ -283,7 +326,7 @@ export default function CameraCaptureModal({
                 <button
                   type="button"
                   onClick={handleConfirm}
-                  className="inline-flex h-12 items-center gap-2 rounded-full bg-[#eab6aa] px-6 text-[14px] font-bold text-[#0b0b0e] shadow-lg active:scale-95"
+                  className="inline-flex h-12 items-center gap-2 rounded-full bg-[#D98A99] px-6 text-[14px] font-bold text-[#180D11] shadow-lg active:scale-95 cursor-pointer"
                 >
                   <Check className="h-4 w-4 stroke-[2.5]" />
                   <span>Use Photo</span>
@@ -292,7 +335,7 @@ export default function CameraCaptureModal({
             ) : (
               <>
                 <label className="inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 text-[11.5px] font-medium text-white/90 active:scale-95">
-                  <Camera className="h-3.5 w-3.5 text-[#eab6aa]" />
+                  <Camera className="h-3.5 w-3.5 text-[#D98A99]" />
                   <span>System Cam</span>
                   <input
                     type="file"
@@ -306,15 +349,15 @@ export default function CameraCaptureModal({
                 <button
                   type="button"
                   onClick={handleSnap}
-                  disabled={Boolean(error) || starting}
+                  disabled={Boolean(error) || starting || capturing || !videoReady}
                   aria-label="Capture photo"
-                  className="flex h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-white/90 bg-white/15 p-1 transition-transform active:scale-90 disabled:opacity-40"
+                  className="flex h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-white/95 bg-white/15 p-1 transition-transform active:scale-90 disabled:opacity-40 cursor-pointer"
                 >
                   <span className="h-full w-full rounded-full bg-white" />
                 </button>
 
                 <label className="inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 text-[11.5px] font-medium text-white/90 active:scale-95">
-                  <Images className="h-3.5 w-3.5 text-[#eab6aa]" />
+                  <Images className="h-3.5 w-3.5 text-[#D98A99]" />
                   <span>Gallery</span>
                   <input
                     type="file"
@@ -329,6 +372,7 @@ export default function CameraCaptureModal({
           </div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

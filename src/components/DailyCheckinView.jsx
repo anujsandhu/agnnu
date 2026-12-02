@@ -14,6 +14,7 @@ import { launchConfetti } from '../utils/confetti.js';
 import { M3_LIGHTBOX_MOTION, M3_TOAST_MOTION, m3CardProps } from '../utils/androidMotion.js';
 import AvatarChip from './AvatarChip.jsx';
 import { SkeletonBlock } from './Skeletons.jsx';
+import { PullToRefresh } from './gestures/PullToRefresh.jsx';
 
 const CameraCaptureModal = lazy(() => import('./CameraCaptureModal.jsx'));
 import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
@@ -258,8 +259,9 @@ export default function DailyCheckinView({
         )}
       </AnimatePresence>
 
-      {/* Scrollable Content */}
-      <div
+      {/* Scrollable Content with Pull-to-Refresh */}
+      <PullToRefresh
+        onRefresh={() => new Promise((r) => setTimeout(r, 350))}
         className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+104px)] md:px-6 md:pt-5 md:pb-[112px]"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
@@ -499,7 +501,7 @@ export default function DailyCheckinView({
             </motion.div>
           )}
         </div>
-      </div>
+      </PullToRefresh>
 
       {/* In-App Camera for Morning / Evening Check-In */}
       {Boolean(cameraSlot) && (

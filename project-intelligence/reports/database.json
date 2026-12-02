@@ -84,7 +84,6 @@
   ],
   "dataConsistencyRisks": [
     "coupleLive.dailyAnswers grows monotonically inside one 1 MiB document",
-    "bucketList/loveNotes fall back to defaults when collection becomes empty",
     "Dual-write mirrorSignalToLegacy doubles write volume"
   ]
 }

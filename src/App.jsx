@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Camera,
   CircleNotch,
@@ -28,6 +29,11 @@ import {
   subscribeWebServiceWorkerUpdates
 } from './utils/appUpdater.js';
 import { launchConfetti } from './utils/confetti.js';
+import { triggerHaptic } from './utils/haptics.js';
+import { useNativeChrome } from './utils/nativeChrome.js';
+import { captureSafeError, recordStartupReady } from './utils/monitoring.js';
+import { warmPortraitWorker } from './workers/portraitWorkerClient.js';
+import { useAppStore } from './store/useAppStore.js';
 import { M3_SHARED_AXIS_X, M3_SPRING, M3_TOAST_MOTION } from './utils/androidMotion.js';
 import { getNavigatorOnline, probeInternetConnection } from './utils/network.js';
 import { sanitizeImageUrl } from './utils/sanitizeUrl.js';
@@ -79,6 +85,7 @@ import {
   subscribeCoupleState,
   subscribeDailyCheckins,
   subscribeFirestorePortraits,
+  subscribeFirestoreStatus,
   subscribeSpecialDates,
   toggleFirestorePortraitLike,
   updatePartnerActivity,
@@ -214,15 +221,7 @@ const getSystemPrefersDark = () => {
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
 };
 
-const haptic = (ms = 8) => {
-  if (navigator.vibrate) {
-    try {
-      navigator.vibrate(ms);
-    } catch {
-      // Ignore
-    }
-  }
-};
+const haptic = (ms = 8) => triggerHaptic(ms);
 
 class TabErrorBoundary extends Component {
   constructor(props) {
@@ -232,6 +231,10 @@ class TabErrorBoundary extends Component {
 
   static getDerivedStateFromError(error) {
     return { error };
+  }
+
+  componentDidCatch(error) {
+    captureSafeError(error, { area: 'TabErrorBoundary' });
   }
 
   componentDidUpdate(prevProps) {
@@ -274,6 +277,7 @@ export default function App() {
   const lastAlarmIdRef = useRef(null);
   const lastActivityIdRef = useRef(null);
   const lastPartnerOnlineRef = useRef(null);
+  const lastWallpaperAtRef = useRef(0);
   const lastOnlineNotifyAtRef = useRef(0);
   const activityCooldownRef = useRef({});
   const lastTypingAtRef = useRef(null);
@@ -348,7 +352,8 @@ export default function App() {
   const [permStatus, setPermStatus] = useState({
     camera: 'prompt',
     location: 'prompt',
-    notifications: 'prompt'
+    notifications: 'prompt',
+    alarms: 'prompt'
   });
   const [permsChecked, setPermsChecked] = useState(false);
 
@@ -391,9 +396,31 @@ export default function App() {
   const [dismissedMilestoneKey, setDismissedMilestoneKey] = useState(null);
 
   const resolvedTheme = themePref === 'system' ? (systemDark ? 'dark' : 'light') : themePref;
+  const { keyboardOpen } = useNativeChrome(resolvedTheme);
   const activeLines = resolvedTheme === 'romance'
     ? [...DARK_ROMANCE_LINES, ...ROMANTIC_LINES]
     : ROMANTIC_LINES;
+
+  // Record startup readiness and warm Living Portrait Web Worker on idle
+  useEffect(() => {
+    recordStartupReady();
+    const id = setTimeout(() => warmPortraitWorker(), 350);
+    return () => clearTimeout(id);
+  }, []);
+
+  // Bridge real-time Firestore connection status into lightweight Zustand UI store
+  useEffect(() => {
+    return subscribeFirestoreStatus((st) => {
+      if (!isOnline) {
+        useAppStore.getState().setSyncStatus('offline');
+        return;
+      }
+      if (st.status === 'connected') useAppStore.getState().setSyncStatus('synced');
+      else if (st.status === 'connecting') useAppStore.getState().setSyncStatus('syncing');
+      else if (st.status === 'error') useAppStore.getState().setSyncStatus('error');
+      else useAppStore.getState().setSyncStatus('cached');
+    });
+  }, [isOnline]);
 
   const handleChangeHomeMode = (nextMode) => {
     setHomeMode(nextMode);
@@ -413,14 +440,25 @@ export default function App() {
     }
   };
 
-  const handleChangeWallpaper = useCallback((nextWallpaper) => {
-    setDeviceWallpaper(nextWallpaper);
-    try {
-      localStorage.setItem(WALLPAPER_STORAGE_KEY, JSON.stringify(nextWallpaper));
-    } catch {
-      // Ignore
-    }
-  }, []);
+  const handleChangeWallpaper = useCallback(
+    (nextWallpaper) => {
+      setDeviceWallpaper(nextWallpaper);
+      lastWallpaperAtRef.current = Date.now();
+      try {
+        localStorage.setItem(WALLPAPER_STORAGE_KEY, JSON.stringify(nextWallpaper));
+      } catch {
+        // Ignore
+      }
+      if (nextWallpaper?.id && isOnline) {
+        updateSharedWallpaper({
+          id: nextWallpaper.id,
+          customUrl: null,
+          updatedBy: meRef.current
+        }).catch(() => {});
+      }
+    },
+    [isOnline]
+  );
 
   const handleChangeBgStyle = (nextStyle) => {
     setBgStyle(nextStyle);
@@ -660,6 +698,22 @@ export default function App() {
           deviceId
         });
       }
+      const wp = next?.wallpaper;
+      if (
+        wp?.id &&
+        (wp.updatedAt || 0) > lastWallpaperAtRef.current &&
+        BUILT_IN_WALLPAPERS.some((w) => w.id === wp.id)
+      ) {
+        lastWallpaperAtRef.current = wp.updatedAt || Date.now();
+        const syncedWp = { id: wp.id, customUrl: null };
+        setDeviceWallpaper((prev) => (prev?.id === syncedWp.id ? prev : syncedWp));
+        try {
+          localStorage.setItem(WALLPAPER_STORAGE_KEY, JSON.stringify(syncedWp));
+        } catch {
+          // Ignore
+        }
+      }
+
       const currentMe = meRef.current;
       const lp = next?.lastPing;
       if (lp && lp.id !== lastPingIdRef.current) {
@@ -771,6 +825,22 @@ export default function App() {
           });
         });
       }, 1200);
+      const wp = next?.wallpaper;
+      if (
+        wp?.id &&
+        (wp.updatedAt || 0) > lastWallpaperAtRef.current &&
+        BUILT_IN_WALLPAPERS.some((w) => w.id === wp.id)
+      ) {
+        lastWallpaperAtRef.current = wp.updatedAt || Date.now();
+        const syncedWp = { id: wp.id, customUrl: null };
+        setDeviceWallpaper((prev) => (prev?.id === syncedWp.id ? prev : syncedWp));
+        try {
+          localStorage.setItem(WALLPAPER_STORAGE_KEY, JSON.stringify(syncedWp));
+        } catch {
+          // Ignore
+        }
+      }
+
       const currentMe = meRef.current;
       const partner = currentMe === 'anuj' ? 'anvesha' : 'anuj';
       const partnerName = partner === 'anuj' ? 'Anuj' : 'Anvesha';
@@ -966,16 +1036,43 @@ export default function App() {
     return true;
   }, []);
 
+  const queryClient = useQueryClient();
+
+  const { data: queriedReleaseCandidate } = useQuery({
+    queryKey: ['app-release-manifest'],
+    queryFn: async () => {
+      const [manifest, releaseDoc] = await Promise.all([
+        fetchRemoteVersionManifest(),
+        fetchAppReleaseDoc()
+      ]);
+      return manifest || releaseDoc || null;
+    },
+    enabled: isNativeAppPlatform() && isOnline,
+    staleTime: 5 * 60_000
+  });
+
+  useEffect(() => {
+    if (queriedReleaseCandidate) {
+      surfaceAvailableUpdate(queriedReleaseCandidate);
+    }
+  }, [queriedReleaseCandidate, surfaceAvailableUpdate]);
+
   const checkForUpdates = useCallback(
     async ({ manual = false } = {}) => {
       if (!isNativeAppPlatform()) {
         return { available: false, info: null };
       }
-      const [manifest, releaseDoc] = await Promise.all([
-        fetchRemoteVersionManifest(),
-        fetchAppReleaseDoc()
-      ]);
-      const candidate = manifest || releaseDoc;
+      const candidate = await queryClient.fetchQuery({
+        queryKey: ['app-release-manifest'],
+        queryFn: async () => {
+          const [manifest, releaseDoc] = await Promise.all([
+            fetchRemoteVersionManifest(),
+            fetchAppReleaseDoc()
+          ]);
+          return manifest || releaseDoc || null;
+        },
+        staleTime: 0
+      });
       if (candidate && surfaceAvailableUpdate(candidate, { manual })) {
         return { available: true, info: candidate };
       }
@@ -985,7 +1082,7 @@ export default function App() {
       }
       return { available: false, info: candidate };
     },
-    [availableUpdate, surfaceAvailableUpdate]
+    [availableUpdate, queryClient, surfaceAvailableUpdate]
   );
 
   // Check Play Store updates ONLY inside the native Android app; on web, keep SW fresh silently.
@@ -1008,17 +1105,8 @@ export default function App() {
       surfaceAvailableUpdate(release);
     });
 
-    const timer = setTimeout(() => {
-      if (alive && getNavigatorOnline()) {
-        fetchRemoteVersionManifest().then((manifest) => {
-          if (alive && manifest) surfaceAvailableUpdate(manifest);
-        });
-      }
-    }, 1500);
-
     return () => {
       alive = false;
-      clearTimeout(timer);
       unsubRelease?.();
     };
   }, [surfaceAvailableUpdate]);
@@ -1572,7 +1660,8 @@ export default function App() {
   const allPermissionsGranted =
     permStatus.camera === 'granted' &&
     permStatus.location === 'granted' &&
-    permStatus.notifications === 'granted';
+    permStatus.notifications === 'granted' &&
+    (!isNativeAppPlatform() || permStatus.alarms === 'granted');
 
   const currentSlot = getCurrentCheckinSlot();
   const todayIstKey = getIstDateKey();
@@ -1814,6 +1903,7 @@ export default function App() {
                   onPlayPortrait={handlePlayPortrait}
                   onSetWallpaper={handleSetAlbumWallpaper}
                   onDeletePhoto={handleRemovePhoto}
+                  onToggleLike={handleTogglePhotoLike}
                   haptic={haptic}
                 />
               )}
@@ -2425,7 +2515,8 @@ export default function App() {
         </button>
       )}
 
-      {/* Editorial Floating Navigation Dock */}
+      {/* Editorial Floating Navigation Dock (tucks cleanly when Android keyboard or camera is open) */}
+      {!keyboardOpen && !portraitCamOpen && (
       <nav
         aria-label="Primary navigation"
         onTouchStart={(e) => {
@@ -2494,6 +2585,7 @@ export default function App() {
           })}
         </div>
       </nav>
+      )}
 
       {/* Portrait & Album In-App Camera Modal */}
       {portraitCamOpen && (

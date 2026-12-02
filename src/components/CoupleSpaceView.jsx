@@ -3,21 +3,28 @@ import { AnimatePresence, Reorder, motion, useDragControls } from 'framer-motion
 import {
   Alarm,
   ArrowClockwise,
+  ArrowsDownUp,
   ArrowSquareOut,
   Camera,
+  CaretDown,
+  CaretUp,
   Check,
   DotsSixVertical,
   Eye,
   EyeSlash,
   Heart,
   Images,
+  MusicNotes,
   PaperPlaneTilt,
+  Pause,
   PencilSimple,
+  Play,
   Plus,
   Sparkle,
   SpeakerHigh,
   Trash,
-  Vibrate
+  Vibrate,
+  YoutubeLogo
 } from '@phosphor-icons/react';
 import {
   Bell3D,
@@ -31,14 +38,19 @@ import {
   SparkStar3D
 } from './Icons3D.jsx';
 import { launchConfetti } from '../utils/confetti.js';
-import { M3_ITEM_MOTION, m3CardProps } from '../utils/androidMotion.js';
+import { M3_CARD_EXPAND, M3_ITEM_MOTION, m3CardProps } from '../utils/androidMotion.js';
+import { hapticLight, hapticSuccess } from '../utils/haptics.js';
+import { useAppStore } from '../store/useAppStore.js';
 import {
   DEFAULT_US_TILE_ORDER,
+  loadBucketOrder,
   loadTileOrder,
+  saveBucketOrder,
   saveTileOrder
 } from '../utils/tileOrder.js';
 import AvatarChip from './AvatarChip.jsx';
 import { SkeletonBlock } from './Skeletons.jsx';
+import { PullToRefresh } from './gestures/PullToRefresh.jsx';
 import { Button } from './ui/Button.jsx';
 import { ConfirmDialog } from './ui/Dialog.jsx';
 import { EmptyState } from './ui/EmptyState.jsx';
@@ -54,7 +66,9 @@ import {
   getCachedLoveNotes,
   isFirebaseConfigured,
   saveDailyAnswer,
+  saveDailyQuestionPrompt,
   saveSecretWhisper,
+  saveSongOfTheDay,
   sendCoupleAlarm,
   sendCouplePing,
   subscribeBucketList,
@@ -64,6 +78,14 @@ import {
   updateLoveNote,
   updatePartnerMood
 } from '../services/firestore.js';
+import {
+  generateDailyReflectionQuestion,
+  generateFreshAlarmMessage,
+  generateFreshLoveNoteSuggestion,
+  generateFreshQuickNote,
+  generateFreshWhisperSuggestion,
+  generateHeroLoveLine
+} from '../services/groq.js';
 import { primeAlarmAudio, startAlarmFeedback } from '../utils/alarmAudio.js';
 import { getTypingContextLabel, isTypingFresh, useTypingReporter } from '../utils/typingIndicator.js';
 import { DARK_ROMANCE_PINGS } from '../data/themesAndWallpapers.js';
@@ -109,9 +131,59 @@ const BUCKET_BADGE_MAP = {
   milestone: 'Milestone'
 };
 
+const US_CARD_ART = {
+  hero: '/us-cards/hero.webp',
+  song: '/us-cards/mood.webp',
+  whisper: '/us-cards/whisper.webp',
+  alarm: '/us-cards/alarm.webp',
+  mood: '/us-cards/mood.webp',
+  question: '/us-cards/question.webp',
+  quickNotes: '/us-cards/quicknotes.webp',
+  specialDays: '/us-cards/specialdays.webp',
+  bucket: '/us-cards/bucket.webp',
+  loveNotes: '/us-cards/lovenotes.webp'
+};
+
+function parseYoutubeVideoId(raw = '') {
+  const input = String(raw || '').trim();
+  if (!input) return null;
+  if (/^[a-zA-Z0-9_-]{11}$/.test(input)) return input;
+  try {
+    const parsed = new URL(input.startsWith('http') ? input : `https://${input}`);
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.split('/').filter(Boolean)[0] || '';
+      return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+    }
+    if (host.endsWith('youtube.com')) {
+      const v = parsed.searchParams.get('v');
+      if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      if (parts.length >= 2 && ['shorts', 'embed', 'live', 'v'].includes(parts[0])) {
+        return /^[a-zA-Z0-9_-]{11}$/.test(parts[1]) ? parts[1] : null;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function getSafeExternalSongUrl(raw = '') {
+  const input = String(raw || '').trim();
+  if (!input) return null;
+  try {
+    const parsed = new URL(input.startsWith('http') ? input : `https://${input}`);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
 function UsCard({ tileId, children }) {
   const isHero = tileId === 'hero';
   const isWhisper = tileId === 'whisper';
+  const artSrc = US_CARD_ART[tileId] || null;
 
   if (isWhisper) {
     return (
@@ -119,14 +191,49 @@ function UsCard({ tileId, children }) {
         className="relative overflow-hidden rounded-[var(--radius-card-strong)] border border-[var(--border-strong)] p-5 shadow-[var(--shadow-card)]"
         style={{ background: 'var(--surface-whisper)', color: 'var(--text-whisper)' }}
       >
-        {children}
+        {artSrc && (
+          <img
+            src={artSrc}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            decoding="async"
+            className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover opacity-[0.22] saturate-[1.08]"
+          />
+        )}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-[1]"
+          style={{
+            background: 'linear-gradient(155deg, rgba(22, 12, 18, 0.72), rgba(34, 15, 24, 0.6))'
+          }}
+        />
+        <div className="relative z-10">{children}</div>
       </div>
     );
   }
 
   return (
-    <div className={isHero ? 'app-card-strong p-5 md:p-6' : 'app-card p-5'}>
-      {children}
+    <div className={`relative overflow-hidden ${isHero ? 'app-card-strong p-5 md:p-6' : 'app-card p-5'}`}>
+      {artSrc && (
+        <img
+          src={artSrc}
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          decoding="async"
+          className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover opacity-[0.22] saturate-[1.06]"
+        />
+      )}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-[1]"
+        style={{
+          background:
+            'linear-gradient(160deg, var(--surface-card-strong) 12%, transparent 62%, var(--surface-card) 100%)'
+        }}
+      />
+      <div className="relative z-10">{children}</div>
     </div>
   );
 }
@@ -222,6 +329,8 @@ export default function CoupleSpaceView({
   const [bucketList, setBucketList] = useState(getCachedBucketList);
   const [bucketLoading, setBucketLoading] = useState(false);
   const [bucketFilter, setBucketFilter] = useState('all');
+  const [bucketReorderMode, setBucketReorderMode] = useState(false);
+  const [bucketOrder, setBucketOrder] = useState(() => loadBucketOrder(me));
   const [newBucketCategory, setNewBucketCategory] = useState('dream');
   const [newDateText, setNewDateText] = useState('');
   const [editingBucketId, setEditingBucketId] = useState(null);
@@ -230,10 +339,12 @@ export default function CoupleSpaceView({
 
   const [loveNotes, setLoveNotes] = useState(getCachedLoveNotes);
   const [notesLoading, setNotesLoading] = useState(false);
+  const [expandedNoteId, setExpandedNoteId] = useState(null);
   const [newNoteTitle, setNewNoteTitle] = useState('');
   const [newNoteText, setNewNoteText] = useState('');
   const [editingNoteId, setEditingNoteId] = useState(null);
   const [editingNoteText, setEditingNoteText] = useState('');
+  const syncStatus = useAppStore((s) => s.syncStatus);
 
   const [dailyDraft, setDailyDraft] = useState('');
   const [occTitle, setOccTitle] = useState('');
@@ -248,8 +359,22 @@ export default function CoupleSpaceView({
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
+  const [heroLoveLine, setHeroLoveLine] = useState('');
+  const [heroLineBusy, setHeroLineBusy] = useState(false);
+  const [questionBusy, setQuestionBusy] = useState(false);
+  const [quickBusyLabel, setQuickBusyLabel] = useState('');
+  const [lastQuickSentText, setLastQuickSentText] = useState('');
+  const [alarmBusy, setAlarmBusy] = useState(false);
+  const [whisperInspireBusy, setWhisperInspireBusy] = useState(false);
+  const [noteInspireBusy, setNoteInspireBusy] = useState(false);
+  const [songUrlDraft, setSongUrlDraft] = useState('');
+  const [songTitleDraft, setSongTitleDraft] = useState('');
+  const [songPlayEmbedded, setSongPlayEmbedded] = useState(false);
+  const [songSaving, setSongSaving] = useState(false);
+
   useEffect(() => {
     setTileOrder(loadTileOrder(me));
+    setBucketOrder(loadBucketOrder(me));
   }, [me]);
 
   const handleReorderTiles = (nextOrder) => {
@@ -322,13 +447,110 @@ export default function CoupleSpaceView({
   );
 
   const dailyPrompt = useMemo(() => getTodaysQuestion(), [istStatus.days]);
+  const syncedDailyQuestion = coupleState?.customQuestions?.[dailyPrompt.dayKey] || '';
+  const activeDailyQuestion = syncedDailyQuestion || dailyPrompt.question;
   const myAnswer = coupleState?.dailyAnswers?.[dailyPrompt.dayKey]?.[me] || '';
   const partnerAnswer = coupleState?.dailyAnswers?.[dailyPrompt.dayKey]?.[partnerKey] || '';
 
+  const refreshHeroLoveLine = async (manual = false) => {
+    if (heroLineBusy) return;
+    if (manual) hapticLight();
+    setHeroLineBusy(true);
+    try {
+      const next = await generateHeroLoveLine({
+        myName: myDisplayName,
+        partnerName,
+        period: istStatus.greeting.period,
+        dayLabel: istStatus?.dayLabel || '',
+        mood: myMood,
+        exclude: heroLoveLine
+      });
+      if (next) setHeroLoveLine(next);
+    } finally {
+      setHeroLineBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    refreshHeroLoveLine(false);
+  }, [me, istStatus.greeting.period]);
+
+  useEffect(() => {
+    if (!isOnline || syncedDailyQuestion) return;
+    let alive = true;
+    generateDailyReflectionQuestion({
+      myName: myDisplayName,
+      partnerName,
+      period: istStatus.greeting.period,
+      exclude: dailyPrompt.question
+    }).then((q) => {
+      if (alive && q) {
+        saveDailyQuestionPrompt(dailyPrompt.dayKey, q).catch(() => {});
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [dailyPrompt.dayKey, isOnline, Boolean(syncedDailyQuestion)]);
+
+  const handleGenerateNewQuestion = async () => {
+    if (!ensureOnline('generate a new daily reflection question')) return;
+    if (questionBusy) return;
+    hapticLight();
+    setQuestionBusy(true);
+    try {
+      const nextQ = await generateDailyReflectionQuestion({
+        myName: myDisplayName,
+        partnerName,
+        period: istStatus.greeting.period,
+        exclude: activeDailyQuestion
+      });
+      if (nextQ) {
+        await saveDailyQuestionPrompt(dailyPrompt.dayKey, nextQ);
+        hapticSuccess();
+      }
+    } finally {
+      setQuestionBusy(false);
+    }
+  };
+
+  const orderedBucketList = useMemo(() => {
+    if (!bucketOrder.length) return bucketList;
+    const rank = new Map(bucketOrder.map((id, i) => [id, i]));
+    return bucketList.slice().sort((a, b) => {
+      const ra = rank.has(a.id) ? rank.get(a.id) : 9999;
+      const rb = rank.has(b.id) ? rank.get(b.id) : 9999;
+      return ra - rb;
+    });
+  }, [bucketList, bucketOrder]);
+
+  const handleReorderBucket = (nextItems) => {
+    const nextIds = nextItems.map((x) => x.id);
+    const fullIds = [
+      ...nextIds,
+      ...orderedBucketList.filter((x) => !nextIds.includes(x.id)).map((x) => x.id)
+    ];
+    setBucketOrder(fullIds);
+    saveBucketOrder(me, fullIds);
+  };
+
+  const moveBucketBy = (itemId, delta) => {
+    const curIds = orderedBucketList.map((x) => x.id);
+    const idx = curIds.indexOf(itemId);
+    const target = idx + delta;
+    if (idx < 0 || target < 0 || target >= curIds.length) return;
+    const next = curIds.slice();
+    const [moved] = next.splice(idx, 1);
+    next.splice(target, 0, moved);
+    hapticLight();
+    setBucketOrder(next);
+    saveBucketOrder(me, next);
+  };
+
   const filteredBucketList = useMemo(() => {
-    if (bucketFilter === 'all') return bucketList;
-    return bucketList.filter((item) => (item.category || 'dream') === bucketFilter);
-  }, [bucketList, bucketFilter]);
+    if (bucketFilter === 'all') return orderedBucketList;
+    return orderedBucketList.filter((item) => (item.category || 'dream') === bucketFilter);
+  }, [orderedBucketList, bucketFilter]);
 
   const bucketDoneCount = bucketList.filter((b) => b.done).length;
   const bucketProgressPct = bucketList.length
@@ -361,11 +583,27 @@ export default function CoupleSpaceView({
     await sendCouplePing(me, `${ping.label} ${ping.emoji}`);
   };
 
-  const handleQuickMessage = async (label, text) => {
+  const handleQuickMessage = async (label, fallbackText) => {
     if (!ensureOnline('send live alerts to your partner')) return;
+    if (quickBusyLabel) return;
     haptic?.(10);
-    flashSent('Alert sent');
-    await sendCouplePing(me, text || label);
+    setQuickBusyLabel(label);
+    try {
+      const fresh = await generateFreshQuickNote({
+        myName: myDisplayName,
+        partnerName,
+        period: istStatus.greeting.period,
+        intent: label,
+        myMood,
+        fallbackText: fallbackText || label
+      });
+      flashSent('Fresh note sent');
+      setLastQuickSentText(fresh);
+      await sendCouplePing(me, fresh);
+      hapticSuccess();
+    } finally {
+      setQuickBusyLabel('');
+    }
   };
 
   const handleSaveWhisper = async (e) => {
@@ -441,20 +679,94 @@ export default function CoupleSpaceView({
     await saveDailyAnswer(dailyPrompt.dayKey, me, text);
   };
 
-  const handleSendAlarm = async (messageText) => {
+  const handleSendAlarm = async (messageText, { freshFromAi = false } = {}) => {
     if (!ensureOnline('ring your partner’s phone alarm')) return;
-    const clean = (messageText ?? alarmDraft).trim() || 'Check your phone!';
+    const raw = (messageText ?? alarmDraft).trim() || 'Check your phone!';
     primeAlarmAudio();
     haptic?.(16);
     if (!messageText) setAlarmDraft('');
-    setAlarmStatus(`Alarm sent (${alarmMode === 'both' ? 'Vibrate + Ring' : alarmMode === 'vibrate' ? 'Vibrate' : 'Ring'})`);
-    setTimeout(() => setAlarmStatus(''), 2500);
+    let clean = raw;
+    if (freshFromAi && isOnline) {
+      setAlarmBusy(true);
+      try {
+        clean = await generateFreshAlarmMessage({
+          myName: myDisplayName,
+          partnerName,
+          baseIntent: raw
+        });
+      } finally {
+        setAlarmBusy(false);
+      }
+    }
+    setAlarmStatus(`Sent: "${clean.slice(0, 26)}${clean.length > 26 ? '…' : ''}"`);
+    setTimeout(() => setAlarmStatus(''), 2800);
     await sendCoupleAlarm({
       from: me,
       fromName: myDisplayName,
       message: clean,
       mode: alarmMode
     });
+  };
+
+  const handleInspireWhisper = async () => {
+    if (whisperInspireBusy) return;
+    hapticLight();
+    setWhisperInspireBusy(true);
+    try {
+      const text = await generateFreshWhisperSuggestion({
+        myName: myDisplayName,
+        partnerName,
+        period: istStatus.greeting.period
+      });
+      if (text) setWhisperDraft(text);
+    } finally {
+      setWhisperInspireBusy(false);
+    }
+  };
+
+  const handleSaveSong = async (e) => {
+    e.preventDefault();
+    const rawUrl = songUrlDraft.trim();
+    if (!rawUrl || songSaving) return;
+    if (!ensureOnline('share today’s YouTube song with your partner')) return;
+    const videoId = parseYoutubeVideoId(rawUrl);
+    const safeUrl = videoId
+      ? `https://youtu.be/${videoId}`
+      : getSafeExternalSongUrl(rawUrl);
+    if (!safeUrl) return;
+    setSongSaving(true);
+    haptic?.(8);
+    try {
+      await saveSongOfTheDay(me, {
+        url: safeUrl,
+        videoId: videoId || '',
+        title: songTitleDraft.trim()
+      });
+      setSongUrlDraft('');
+      setSongTitleDraft('');
+      setSongPlayEmbedded(false);
+      flashSent('Song shared 🎵');
+      onTrackActivity?.('shared_song', 'shared Song of the Day 🎵');
+      hapticSuccess();
+    } finally {
+      setSongSaving(false);
+    }
+  };
+
+  const handleInspireLoveNote = async () => {
+    if (noteInspireBusy) return;
+    hapticLight();
+    setNoteInspireBusy(true);
+    try {
+      const text = await generateFreshLoveNoteSuggestion({
+        myName: myDisplayName,
+        partnerName,
+        period: istStatus.greeting.period
+      });
+      if (text) setNewNoteText(text);
+    } finally {
+      setNoteInspireBusy(false);
+    }
   };
 
   const handleTestAlarm = () => {
@@ -527,9 +839,11 @@ export default function CoupleSpaceView({
             <h1 className="font-editorial m-0 truncate text-[22px] font-medium italic tracking-tight text-[var(--text-primary)]">
               Anuj &amp; Anvesha
             </h1>
-            {!isOnline && (
-              <StatusBadge tone="offline">Offline</StatusBadge>
-            )}
+            {!isOnline ? (
+              <StatusBadge tone="offline">Offline · Cached</StatusBadge>
+            ) : syncStatus === 'error' ? (
+              <StatusBadge tone="offline">Sync issue</StatusBadge>
+            ) : null}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
@@ -558,8 +872,9 @@ export default function CoupleSpaceView({
         </div>
       </header>
 
-      {/* Scrollable Couple Home Space */}
-      <div
+      {/* Scrollable Couple Home Space with Pull-to-Refresh */}
+      <PullToRefresh
+        onRefresh={() => new Promise((r) => setTimeout(r, 350))}
         className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+106px)] md:px-6 md:pt-6 md:pb-[112px]"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
@@ -592,6 +907,7 @@ export default function CoupleSpaceView({
           const tileItems = tileOrder.map((tileId, tileIndex) => {
             const tileMeta = {
               hero: { spanClass: 'md:col-span-2 lg:col-span-3', label: 'Couple sanctuary' },
+              song: { spanClass: '', label: 'Song of the day' },
               whisper: { spanClass: '', label: 'Secret whisper' },
               alarm: { spanClass: '', label: 'One-click alarm' },
               mood: { spanClass: '', label: 'Mood & pings' },
@@ -709,12 +1025,37 @@ export default function CoupleSpaceView({
                     <Button
                       variant="primary"
                       size="sm"
+                      disabled={quickBusyLabel === istStatus.greeting.title}
                       onClick={() => handleQuickMessage(istStatus.greeting.title, istStatus.greeting.quickMsg)}
                     >
                       <PaperPlaneTilt className="h-3.5 w-3.5" weight="fill" />
-                      <span>{istStatus.greeting.buttonLabel || istStatus.greeting.title}</span>
+                      <span>
+                        {quickBusyLabel === istStatus.greeting.title
+                          ? 'Crafting…'
+                          : istStatus.greeting.buttonLabel || istStatus.greeting.title}
+                      </span>
                     </Button>
                   </div>
+                </div>
+
+                {/* Romantic Live Quote Strip powered by Groq */}
+                <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--accent-tint)] px-3.5 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Sparkle className="h-4 w-4 shrink-0 text-[var(--accent)]" weight="fill" />
+                    <p className="font-editorial m-0 text-[14px] italic leading-snug text-[var(--text-primary)] select-text">
+                      “{heroLoveLine || 'Every small ordinary hour feels softer knowing we share the same sky.'}”
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={heroLineBusy}
+                    onClick={() => refreshHeroLoveLine(true)}
+                    aria-label="New romantic love line"
+                    title="Fresh love line"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface-card)] text-[var(--accent)] border border-[var(--border-subtle)] cursor-pointer disabled:opacity-50"
+                  >
+                    <ArrowClockwise className={`h-3.5 w-3.5 ${heroLineBusy ? 'animate-spin' : ''}`} weight="bold" />
+                  </button>
                 </div>
 
                 {/* Live Connection Strip + Mood + Recent Memories */}
@@ -818,6 +1159,162 @@ export default function CoupleSpaceView({
               </UsCard>
             );
 
+            if (tileId === 'song') {
+              const songEntry = coupleState?.songOfTheDay || null;
+              const songVideoId = parseYoutubeVideoId(songEntry?.videoId || songEntry?.url);
+              const songExternalHref = getSafeExternalSongUrl(songEntry?.url);
+              const songAuthorName =
+                songEntry?.addedBy === 'anvesha'
+                  ? partnerKey === 'anvesha'
+                    ? partnerName
+                    : myDisplayName
+                  : partnerKey === 'anuj'
+                    ? partnerName
+                    : myDisplayName;
+
+              return wrapTile(
+                <UsCard tileId="song">
+                  <CardHeader
+                    Icon={MusicNotes}
+                    eyebrow="Our soundtrack"
+                    title="Song of the day"
+                    right={
+                      songEntry ? (
+                        <StatusBadge tone="accent">
+                          <YoutubeLogo className="h-3.5 w-3.5" weight="fill" />
+                          <span>{songAuthorName}</span>
+                        </StatusBadge>
+                      ) : null
+                    }
+                  />
+
+                  {songEntry && (songVideoId || songExternalHref) ? (
+                    <div className="mb-3.5 space-y-2.5">
+                      {songVideoId ? (
+                        songPlayEmbedded ? (
+                          <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-black">
+                            <div className="aspect-video w-full">
+                              <iframe
+                                src={`https://www.youtube-nocookie.com/embed/${songVideoId}?autoplay=1&rel=0`}
+                                title={songEntry.title || 'Song of the day'}
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                allowFullScreen
+                                className="h-full w-full border-0"
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              haptic?.(8);
+                              setSongPlayEmbedded(true);
+                            }}
+                            className="group relative block w-full overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-black text-left cursor-pointer"
+                          >
+                            <div className="aspect-video w-full overflow-hidden">
+                              <img
+                                src={`https://img.youtube.com/vi/${songVideoId}/hqdefault.jpg`}
+                                alt={songEntry.title || 'YouTube song preview'}
+                                loading="lazy"
+                                className="h-full w-full object-cover opacity-85 transition-transform duration-300 group-hover:scale-[1.03]"
+                              />
+                            </div>
+                            <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/35 p-3 text-white">
+                              <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)] shadow-lg">
+                                <Play className="ml-0.5 h-5 w-5" weight="fill" />
+                              </span>
+                              <span className="mt-2 rounded-full bg-black/55 px-3 py-1 text-[11px] font-semibold">
+                                Tap to play in app
+                              </span>
+                            </div>
+                          </button>
+                        )
+                      ) : null}
+
+                      <div className="app-well flex items-center justify-between gap-2 px-3 py-2.5">
+                        <div className="min-w-0">
+                          <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                            {songEntry.title || 'Shared YouTube song'}
+                          </div>
+                          <div className="text-[11px] text-[var(--text-muted)]">
+                            Added by {songAuthorName}
+                            {songEntry.updatedAt ? ` · ${formatRelative(songEntry.updatedAt)}` : ''}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {songVideoId && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                haptic?.(6);
+                                setSongPlayEmbedded((v) => !v);
+                              }}
+                              className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-2.5 text-[11px] font-semibold text-[var(--text-primary)] cursor-pointer"
+                            >
+                              {songPlayEmbedded ? (
+                                <>
+                                  <Pause className="h-3.5 w-3.5" weight="fill" />
+                                  <span>Hide</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Play className="h-3.5 w-3.5" weight="fill" />
+                                  <span>Play</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                          {songExternalHref && (
+                            <a
+                              href={songExternalHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-2.5 text-[11px] font-semibold text-[var(--accent)]"
+                            >
+                              <span>YouTube</span>
+                              <ArrowSquareOut className="h-3 w-3" />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mb-3.5">
+                      <EmptyState
+                        icon={MusicNotes}
+                        title="No song picked today"
+                        body="Drop a YouTube link for a song reminding you of us today."
+                      />
+                    </div>
+                  )}
+
+                  <form onSubmit={handleSaveSong} className="space-y-2">
+                    <input
+                      type="url"
+                      value={songUrlDraft}
+                      onChange={(e) => setSongUrlDraft(e.target.value)}
+                      placeholder="Paste YouTube song link (youtu.be / youtube.com)…"
+                      className="h-10 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={songTitleDraft}
+                        onChange={(e) => setSongTitleDraft(e.target.value)}
+                        placeholder="Song title or dedication (optional)…"
+                        maxLength={80}
+                        className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3.5 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                      />
+                      <Button type="submit" disabled={!songUrlDraft.trim() || songSaving}>
+                        {songSaving ? 'Saving…' : 'Share'}
+                      </Button>
+                    </div>
+                  </form>
+                </UsCard>
+              );
+            }
+
             if (tileId === 'whisper') return wrapTile(
               <UsCard tileId="whisper">
                 <div className="mb-3.5 flex items-center justify-between gap-2">
@@ -901,6 +1398,16 @@ export default function CoupleSpaceView({
                     placeholder="Write a secret whisper…"
                     className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-black/15 px-3.5 text-[13px] placeholder:opacity-55 focus:outline-none select-text"
                   />
+                  <button
+                    type="button"
+                    disabled={whisperInspireBusy}
+                    onClick={handleInspireWhisper}
+                    title="Craft a fresh romantic whisper"
+                    aria-label="Generate whisper idea"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-black/15 text-[var(--accent)] cursor-pointer disabled:opacity-50"
+                  >
+                    <Sparkle className={`h-4 w-4 ${whisperInspireBusy ? 'animate-spin' : ''}`} weight="fill" />
+                  </button>
                   <Button type="submit" size="sm" disabled={!whisperDraft.trim()} className="h-10 px-4">
                     Seal
                   </Button>
@@ -957,8 +1464,9 @@ export default function CoupleSpaceView({
                       key={msg}
                       whileTap={{ scale: 0.96 }}
                       type="button"
-                      onClick={() => handleSendAlarm(msg)}
-                      className="app-well flex h-10 items-center justify-center px-2.5 text-[12px] font-medium text-[var(--text-primary)] cursor-pointer hover:border-[var(--border-strong)]"
+                      disabled={alarmBusy}
+                      onClick={() => handleSendAlarm(msg, { freshFromAi: true })}
+                      className="app-well flex h-10 items-center justify-center px-2.5 text-[12px] font-medium text-[var(--text-primary)] cursor-pointer hover:border-[var(--border-strong)] disabled:opacity-60"
                     >
                       {msg}
                     </motion.button>
@@ -1075,10 +1583,25 @@ export default function CoupleSpaceView({
 
             if (tileId === 'question') return wrapTile(
               <UsCard tileId="question">
-                <CardHeader Icon={ChatBubble3D} eyebrow="Daily reflection" title="Today’s question" />
+                <CardHeader
+                  Icon={ChatBubble3D}
+                  eyebrow="Daily reflection"
+                  title="Today’s question"
+                  right={
+                    <button
+                      type="button"
+                      disabled={questionBusy}
+                      onClick={handleGenerateNewQuestion}
+                      className="inline-flex h-7.5 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--accent-tint)] px-2.5 text-[11px] font-semibold text-[var(--accent)] cursor-pointer disabled:opacity-55"
+                    >
+                      <Sparkle className={`h-3 w-3 ${questionBusy ? 'animate-spin' : ''}`} weight="fill" />
+                      <span>{questionBusy ? 'Generating…' : 'New prompt'}</span>
+                    </button>
+                  }
+                />
 
-                <p className="font-editorial m-0 mb-3.5 text-[17px] italic leading-snug text-[var(--text-primary)]">
-                  {dailyPrompt.question}
+                <p className="font-editorial m-0 mb-3.5 text-[17px] italic leading-snug text-[var(--text-primary)] select-text">
+                  {activeDailyQuestion}
                 </p>
 
                 <div className="mb-3 grid grid-cols-2 gap-2.5">
@@ -1117,20 +1640,39 @@ export default function CoupleSpaceView({
 
             if (tileId === 'quickNotes') return wrapTile(
               <UsCard tileId="quickNotes">
-                <CardHeader Icon={SparkStar3D} eyebrow="Instant touch" title="Quick notes" />
+                <CardHeader
+                  Icon={SparkStar3D}
+                  eyebrow="Fresh every tap"
+                  title="Quick notes"
+                  right={
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-tint)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--accent)]">
+                      <Sparkle className="h-3 w-3" weight="fill" />
+                      <span>Unique</span>
+                    </span>
+                  }
+                />
                 <div className="grid grid-cols-2 gap-2">
-                  {QUICK_NOTES.map((item) => (
-                    <motion.button
-                      key={item.label}
-                      whileTap={{ scale: 0.96 }}
-                      type="button"
-                      onClick={() => handleQuickMessage(item.label, item.text)}
-                      className="app-well flex h-11 items-center justify-center px-3 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer hover:border-[var(--border-strong)]"
-                    >
-                      {item.label}
-                    </motion.button>
-                  ))}
+                  {QUICK_NOTES.map((item) => {
+                    const isBusy = quickBusyLabel === item.label;
+                    return (
+                      <motion.button
+                        key={item.label}
+                        whileTap={{ scale: 0.96 }}
+                        type="button"
+                        disabled={Boolean(quickBusyLabel)}
+                        onClick={() => handleQuickMessage(item.label, item.text)}
+                        className="app-well flex h-11 items-center justify-center px-3 text-[12.5px] font-medium text-[var(--text-primary)] cursor-pointer hover:border-[var(--border-strong)] disabled:opacity-65"
+                      >
+                        {isBusy ? 'Crafting…' : item.label}
+                      </motion.button>
+                    );
+                  })}
                 </div>
+                {lastQuickSentText && (
+                  <div className="mt-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 py-2 text-[11.5px] italic text-[var(--text-muted)]">
+                    Sent: “{lastQuickSentText}”
+                  </div>
+                )}
               </UsCard>
             );
 
@@ -1228,9 +1770,28 @@ export default function CoupleSpaceView({
                   eyebrow="Shared dreams"
                   title="Bucket list"
                   right={
-                    <span className="font-mono-num rounded-full bg-[var(--accent-tint)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)]">
-                      {bucketDoneCount}/{bucketList.length} · {bucketProgressPct}%
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {bucketList.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            hapticLight();
+                            setBucketReorderMode((v) => !v);
+                          }}
+                          className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                            bucketReorderMode
+                              ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                              : 'border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-muted)]'
+                          }`}
+                        >
+                          <ArrowsDownUp className="h-3 w-3" weight="bold" />
+                          <span>{bucketReorderMode ? 'Done' : 'Order'}</span>
+                        </button>
+                      )}
+                      <span className="font-mono-num rounded-full bg-[var(--accent-tint)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)]">
+                        {bucketDoneCount}/{bucketList.length} · {bucketProgressPct}%
+                      </span>
+                    </div>
                   }
                 />
 
@@ -1278,6 +1839,48 @@ export default function CoupleSpaceView({
                       title="Nothing in this list yet"
                       description="Add a date, cozy night, or trip you want to share together."
                     />
+                  ) : bucketReorderMode ? (
+                    <Reorder.Group
+                      axis="y"
+                      values={filteredBucketList}
+                      onReorder={handleReorderBucket}
+                      className="m-0 list-none space-y-2 p-0"
+                    >
+                      {filteredBucketList.map((item) => (
+                        <Reorder.Item
+                          key={item.id}
+                          value={item}
+                          whileDrag={{ scale: 1.015, zIndex: 20 }}
+                          data-no-tab-swipe
+                          className="app-well flex items-center justify-between gap-2 px-3.5 py-2.5 select-none"
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                            <DotsSixVertical className="h-4 w-4 shrink-0 text-[var(--accent)] cursor-grab" weight="bold" />
+                            <span className="truncate text-[13px] font-medium text-[var(--text-primary)]">
+                              {item.title}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => moveBucketBy(item.id, -1)}
+                              aria-label={`Move ${item.title} up`}
+                              className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                            >
+                              <CaretUp className="h-3.5 w-3.5" weight="bold" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => moveBucketBy(item.id, 1)}
+                              aria-label={`Move ${item.title} down`}
+                              className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                            >
+                              <CaretDown className="h-3.5 w-3.5" weight="bold" />
+                            </button>
+                          </div>
+                        </Reorder.Item>
+                      ))}
+                    </Reorder.Group>
                   ) : (
                     <AnimatePresence initial={false}>
                       {filteredBucketList.map((item) => {
@@ -1333,8 +1936,19 @@ export default function CoupleSpaceView({
                                   type="button"
                                   onClick={() => {
                                     if (!ensureOnline('update your shared bucket list')) return;
-                                    haptic?.(6);
-                                    toggleBucketItem(item.id, !item.done);
+                                    const nextDone = !item.done;
+                                    if (nextDone) {
+                                      hapticSuccess();
+                                      launchConfetti({
+                                        particleCount: 24,
+                                        spread: 52,
+                                        origin: { y: 0.45 },
+                                        colors: ['#d98a99', '#ffffff', '#b85c6e']
+                                      });
+                                    } else {
+                                      haptic?.(6);
+                                    }
+                                    toggleBucketItem(item.id, nextDone);
                                   }}
                                   className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
                                 >
@@ -1474,10 +2088,22 @@ export default function CoupleSpaceView({
                     placeholder={`Write a quiet note from ${me === 'anuj' ? 'Anuj' : 'Anvesha'}…`}
                     className="app-input w-full resize-none p-3 text-[13px] focus:outline-none select-text"
                   />
-                  <Button type="submit" size="md" disabled={!newNoteText.trim()} className="w-full">
-                    <Heart className="h-4 w-4" weight="fill" />
-                    <span>Save love note</span>
-                  </Button>
+                  <div className="grid grid-cols-[1fr_auto] gap-2">
+                    <Button type="submit" size="md" disabled={!newNoteText.trim()} className="w-full">
+                      <Heart className="h-4 w-4" weight="fill" />
+                      <span>Save love note</span>
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      disabled={noteInspireBusy}
+                      onClick={handleInspireLoveNote}
+                      aria-label="Generate love note idea"
+                    >
+                      <Sparkle className={`h-4 w-4 text-[var(--accent)] ${noteInspireBusy ? 'animate-spin' : ''}`} weight="fill" />
+                      <span>Inspire</span>
+                    </Button>
+                  </div>
                 </form>
 
                 <div className="space-y-2.5">
@@ -1496,11 +2122,12 @@ export default function CoupleSpaceView({
                     <AnimatePresence initial={false}>
                       {loveNotes.map((note) => {
                         const isEditing = editingNoteId === note.id;
+                        const isExpanded = expandedNoteId === note.id;
                         return (
                           <motion.div
                             key={note.id}
                             layout
-                            {...M3_ITEM_MOTION}
+                            {...M3_CARD_EXPAND}
                             className="app-well p-3.5"
                           >
                             {isEditing ? (
@@ -1527,14 +2154,27 @@ export default function CoupleSpaceView({
                               </form>
                             ) : (
                               <>
-                                {note.title && (
-                                  <div className="mb-1 text-[12px] font-semibold text-[var(--accent)]">
-                                    {note.title}
-                                  </div>
-                                )}
-                                <p className="font-editorial m-0 text-[14.5px] italic leading-relaxed text-[var(--text-primary)] select-text">
-                                  “{note.body}”
-                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    hapticLight();
+                                    setExpandedNoteId(isExpanded ? null : note.id);
+                                  }}
+                                  className="w-full text-left cursor-pointer"
+                                >
+                                  {note.title && (
+                                    <div className="mb-1 text-[12px] font-semibold text-[var(--accent)]">
+                                      {note.title}
+                                    </div>
+                                  )}
+                                  <p
+                                    className={`font-editorial m-0 text-[14.5px] italic leading-relaxed text-[var(--text-primary)] select-text ${
+                                      isExpanded ? '' : 'line-clamp-3'
+                                    }`}
+                                  >
+                                    “{note.body}”
+                                  </p>
+                                </button>
                                 <div className="mt-2.5 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
                                   <span>
                                     — {note.author === 'anuj' ? 'Anuj' : 'Anvesha'}
@@ -1596,7 +2236,7 @@ export default function CoupleSpaceView({
             </div>
           );
         })()}
-      </div>
+      </PullToRefresh>
 
       {/* Confirmation dialog for deleting bucket items, love notes, or special days */}
       <ConfirmDialog

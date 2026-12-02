@@ -104,8 +104,43 @@ const LOCAL_KEYS = {
   notes: 'anvesha_love_notes_v1',
   occasions: 'anvesha_special_dates_v1',
   couple: 'anvesha_couple_state_v1',
-  portraits: 'anvesha_remote_portraits_v1'
+  portraits: 'anvesha_remote_portraits_v1',
+  deletedSeeds: 'anvesha_deleted_seeds_v1'
 };
+
+const seedRefreshListeners = {
+  bucket: new Set(),
+  notes: new Set()
+};
+
+function readDeletedSeeds() {
+  const local = readLocal(LOCAL_KEYS.deletedSeeds, {});
+  const couple = readLocal(LOCAL_KEYS.couple, {});
+  const remote = couple?.deletedSeedIds || {};
+  return {
+    bucket: { ...(remote.bucket || {}), ...(local.bucket || {}) },
+    notes: { ...(remote.notes || {}), ...(local.notes || {}) },
+    bucketTouched: Boolean(remote.bucketTouched || local.bucketTouched),
+    notesTouched: Boolean(remote.notesTouched || local.notesTouched)
+  };
+}
+
+function markDeletedSeedLocal(kind, id) {
+  const cur = readLocal(LOCAL_KEYS.deletedSeeds, {});
+  const next = {
+    ...cur,
+    [kind]: { ...(cur[kind] || {}), [id]: true },
+    [`${kind}Touched`]: true
+  };
+  saveLocalQuiet(LOCAL_KEYS.deletedSeeds, next);
+  seedRefreshListeners[kind]?.forEach((fn) => fn());
+}
+
+function markCollectionTouchedLocal(kind) {
+  const cur = readLocal(LOCAL_KEYS.deletedSeeds, {});
+  if (cur[`${kind}Touched`]) return;
+  saveLocalQuiet(LOCAL_KEYS.deletedSeeds, { ...cur, [`${kind}Touched`]: true });
+}
 
 function saveLocalQuiet(key, value) {
   try {
@@ -116,6 +151,7 @@ function saveLocalQuiet(key, value) {
 }
 
 const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('anvesha_couple_live') : null;
+bc?.unref?.();
 const localListeners = new Map();
 
 function readLocal(key, fallback) {
@@ -340,6 +376,7 @@ const DEFAULT_COUPLE_STATE = {
   lastPing: null,
   lastActivity: null,
   activeAlarm: null,
+  songOfTheDay: null,
   pairing: null,
   typing: {
     anuj: null,
@@ -400,9 +437,11 @@ export function mergeCoupleState(liveData, signalData) {
     lastPing: pickNewerEntry(safeSig.lastPing, safeLive.lastPing, 'at'),
     lastActivity: pickNewerEntry(safeSig.lastActivity, safeLive.lastActivity, 'at'),
     activeAlarm,
+    songOfTheDay: pickNewerEntry(safeSig.songOfTheDay, safeLive.songOfTheDay, 'updatedAt') || null,
     secretWhisper: pickNewerByAnyTs(safeSig.secretWhisper, safeLive.secretWhisper) || DEFAULT_COUPLE_STATE.secretWhisper,
     wallpaper: pickNewerEntry(safeSig.wallpaper, safeLive.wallpaper, 'updatedAt') || DEFAULT_COUPLE_STATE.wallpaper,
     dailyAnswers: mergeDailyAnswers(safeLive.dailyAnswers, safeSig.dailyAnswers),
+    customQuestions: { ...(safeLive.customQuestions || {}), ...(safeSig.customQuestions || {}) },
     pairing: pickNewerEntry(safeSig.pairing, safeLive.pairing, 'pairedAt') || pickNewerEntry(safeSig.pairing, safeLive.pairing, 'createdAt'),
     profiles: {
       anuj: { ...DEFAULT_COUPLE_STATE.profiles.anuj, ...(safeLive.profiles?.anuj || {}), ...(safeSig.profiles?.anuj || {}) },
@@ -475,6 +514,10 @@ export function subscribeCoupleState(cb) {
       latestLive = snap.exists() ? snap.data() : {};
       gotAny = true;
       emit();
+      if (latestLive?.deletedSeedIds) {
+        seedRefreshListeners.bucket.forEach((fn) => fn());
+        seedRefreshListeners.notes.forEach((fn) => fn());
+      }
     },
     (err) => {
       setFirestoreStatus({ status: 'error', error: err?.code || err?.message || 'sync-error' });
@@ -634,6 +677,25 @@ export async function saveDailyAnswer(dayKey, who, answer) {
   );
 }
 
+export async function saveDailyQuestionPrompt(dayKey, question) {
+  const clean = String(question || '').trim();
+  if (!clean || !dayKey) return;
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    writeLocal(LOCAL_KEYS.couple, {
+      ...cur,
+      customQuestions: { ...(cur.customQuestions || {}), [dayKey]: clean }
+    });
+    return;
+  }
+  await setDoc(
+    doc(db, ...COUPLE_DOC_PATH),
+    { customQuestions: { [dayKey]: clean } },
+    { merge: true }
+  );
+}
+
 export async function sendCouplePing(from, kind) {
   const ping = {
     id: `ping-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
@@ -707,6 +769,29 @@ export async function updateSharedWallpaper(wallpaper) {
   return payload;
 }
 
+export async function saveSongOfTheDay(who, { url, title = '', videoId = '' } = {}) {
+  const cleanUrl = String(url || '').trim();
+  const cleanVideoId = String(videoId || '').trim();
+  if (!cleanUrl && !cleanVideoId) return null;
+  const entry = {
+    url: cleanUrl,
+    videoId: cleanVideoId,
+    title: String(title || '').trim(),
+    addedBy: who || 'anuj',
+    updatedAt: Date.now()
+  };
+  const db = getDb();
+  if (!db) {
+    const cur = mergeCoupleState(readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE));
+    writeLocal(LOCAL_KEYS.couple, { ...cur, songOfTheDay: entry });
+    return entry;
+  }
+  const patch = { songOfTheDay: entry };
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+  mirrorSignalToLegacy(db, patch);
+  return entry;
+}
+
 export async function saveSecretWhisper(from, text) {
   const clean = text.trim();
   if (!clean) return null;
@@ -735,25 +820,57 @@ const DEFAULT_BUCKET_LIST = [
   { id: 'b-3', title: 'Take 100 cute photos in matching outfits', addedBy: 'anvesha', done: false, createdAt: 3 }
 ];
 
+function resolveSeededCollection(items, defaults, kind) {
+  const deleted = readDeletedSeeds();
+  const deletedMap = deleted[kind] || {};
+  if (items.length > 0) {
+    markCollectionTouchedLocal(kind);
+    return items.filter((item) => !deletedMap[item.id]);
+  }
+  if (deleted[`${kind}Touched`]) {
+    return [];
+  }
+  return defaults.filter((item) => !deletedMap[item.id]);
+}
+
 export function getCachedBucketList() {
-  return readLocal(LOCAL_KEYS.bucket, DEFAULT_BUCKET_LIST);
+  const cached = readLocal(LOCAL_KEYS.bucket, null);
+  if (Array.isArray(cached)) {
+    const deleted = readDeletedSeeds();
+    return cached.filter((item) => !deleted.bucket[item.id]);
+  }
+  return resolveSeededCollection([], DEFAULT_BUCKET_LIST, 'bucket');
 }
 
 export function subscribeBucketList(cb) {
   const db = getDb();
-  if (!db) return subscribeLocal(LOCAL_KEYS.bucket, DEFAULT_BUCKET_LIST, cb);
+  if (!db) {
+    return subscribeLocal(LOCAL_KEYS.bucket, resolveSeededCollection([], DEFAULT_BUCKET_LIST, 'bucket'), (items) => {
+      cb(resolveSeededCollection(Array.isArray(items) ? items : [], DEFAULT_BUCKET_LIST, 'bucket'));
+    });
+  }
+
+  let lastRawItems = [];
+  const emit = () => {
+    const resolved = resolveSeededCollection(lastRawItems, DEFAULT_BUCKET_LIST, 'bucket');
+    saveLocalQuiet(LOCAL_KEYS.bucket, resolved);
+    cb(resolved);
+  };
+  seedRefreshListeners.bucket.add(emit);
 
   const q = query(collection(db, BUCKET_COL), orderBy('createdAt', 'asc'));
-  return onSnapshot(
+  const unsub = onSnapshot(
     q,
     (snap) => {
-      const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      const resolved = items.length ? items : DEFAULT_BUCKET_LIST;
-      saveLocalQuiet(LOCAL_KEYS.bucket, resolved);
-      cb(resolved);
+      lastRawItems = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      emit();
     },
-    () => cb(readLocal(LOCAL_KEYS.bucket, DEFAULT_BUCKET_LIST))
+    () => cb(getCachedBucketList())
   );
+  return () => {
+    seedRefreshListeners.bucket.delete(emit);
+    unsub?.();
+  };
 }
 
 export async function addBucketItem(title, addedBy, extras = {}) {
@@ -766,9 +883,10 @@ export async function addBucketItem(title, addedBy, extras = {}) {
     targetDate: extras.targetDate || '',
     createdAt: Date.now()
   };
+  markCollectionTouchedLocal('bucket');
   const db = getDb();
   if (!db) {
-    const cur = readLocal(LOCAL_KEYS.bucket, DEFAULT_BUCKET_LIST);
+    const cur = getCachedBucketList();
     writeLocal(LOCAL_KEYS.bucket, [...cur, item]);
     return item;
   }
@@ -787,35 +905,49 @@ export async function updateBucketItem(id, patch) {
 
   const db = getDb();
   if (!db) {
-    const cur = readLocal(LOCAL_KEYS.bucket, DEFAULT_BUCKET_LIST).map((x) =>
+    const cur = getCachedBucketList().map((x) =>
       x.id === id ? { ...x, ...cleanPatch } : x
     );
     writeLocal(LOCAL_KEYS.bucket, cur);
     return;
   }
-  await updateDoc(doc(db, BUCKET_COL, id), cleanPatch);
+  const seed = DEFAULT_BUCKET_LIST.find((x) => x.id === id);
+  const payload = seed ? { ...seed, ...cleanPatch } : cleanPatch;
+  await setDoc(doc(db, BUCKET_COL, id), payload, { merge: true });
 }
 
 export async function toggleBucketItem(id, done) {
   const db = getDb();
   if (!db) {
-    const cur = readLocal(LOCAL_KEYS.bucket, DEFAULT_BUCKET_LIST).map((x) =>
+    const cur = getCachedBucketList().map((x) =>
       x.id === id ? { ...x, done } : x
     );
     writeLocal(LOCAL_KEYS.bucket, cur);
     return;
   }
-  await updateDoc(doc(db, BUCKET_COL, id), { done });
+  const seed = DEFAULT_BUCKET_LIST.find((x) => x.id === id);
+  const payload = seed ? { ...seed, done, updatedAt: Date.now() } : { done, updatedAt: Date.now() };
+  await setDoc(doc(db, BUCKET_COL, id), payload, { merge: true });
 }
 
 export async function deleteBucketItem(id) {
+  markDeletedSeedLocal('bucket', id);
+  const curFiltered = getCachedBucketList().filter((x) => x.id !== id);
+  saveLocalQuiet(LOCAL_KEYS.bucket, curFiltered);
+
   const db = getDb();
   if (!db) {
-    const cur = readLocal(LOCAL_KEYS.bucket, DEFAULT_BUCKET_LIST).filter((x) => x.id !== id);
-    writeLocal(LOCAL_KEYS.bucket, cur);
+    writeLocal(LOCAL_KEYS.bucket, curFiltered);
     return;
   }
-  await deleteDoc(doc(db, BUCKET_COL, id));
+  await Promise.allSettled([
+    deleteDoc(doc(db, BUCKET_COL, id)),
+    setDoc(
+      doc(db, ...COUPLE_DOC_PATH),
+      { deletedSeedIds: { bucket: { [id]: true }, bucketTouched: true } },
+      { merge: true }
+    )
+  ]);
 }
 
 // ---------- Love Notes ----------
@@ -829,24 +961,43 @@ const DEFAULT_LOVE_NOTES = [
 ];
 
 export function getCachedLoveNotes() {
-  return readLocal(LOCAL_KEYS.notes, DEFAULT_LOVE_NOTES);
+  const cached = readLocal(LOCAL_KEYS.notes, null);
+  if (Array.isArray(cached)) {
+    const deleted = readDeletedSeeds();
+    return cached.filter((item) => !deleted.notes[item.id]);
+  }
+  return resolveSeededCollection([], DEFAULT_LOVE_NOTES, 'notes');
 }
 
 export function subscribeLoveNotes(cb) {
   const db = getDb();
-  if (!db) return subscribeLocal(LOCAL_KEYS.notes, DEFAULT_LOVE_NOTES, cb);
+  if (!db) {
+    return subscribeLocal(LOCAL_KEYS.notes, resolveSeededCollection([], DEFAULT_LOVE_NOTES, 'notes'), (items) => {
+      cb(resolveSeededCollection(Array.isArray(items) ? items : [], DEFAULT_LOVE_NOTES, 'notes'));
+    });
+  }
+
+  let lastRawItems = [];
+  const emit = () => {
+    const resolved = resolveSeededCollection(lastRawItems, DEFAULT_LOVE_NOTES, 'notes');
+    saveLocalQuiet(LOCAL_KEYS.notes, resolved);
+    cb(resolved);
+  };
+  seedRefreshListeners.notes.add(emit);
 
   const q = query(collection(db, NOTES_COL), orderBy('createdAt', 'desc'));
-  return onSnapshot(
+  const unsub = onSnapshot(
     q,
     (snap) => {
-      const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      const resolved = items.length ? items : DEFAULT_LOVE_NOTES;
-      saveLocalQuiet(LOCAL_KEYS.notes, resolved);
-      cb(resolved);
+      lastRawItems = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      emit();
     },
-    () => cb(readLocal(LOCAL_KEYS.notes, DEFAULT_LOVE_NOTES))
+    () => cb(getCachedLoveNotes())
   );
+  return () => {
+    seedRefreshListeners.notes.delete(emit);
+    unsub?.();
+  };
 }
 
 export async function addLoveNote(body, author, extras = {}) {
@@ -857,9 +1008,10 @@ export async function addLoveNote(body, author, extras = {}) {
     body: body.trim(),
     createdAt: Date.now()
   };
+  markCollectionTouchedLocal('notes');
   const db = getDb();
   if (!db) {
-    const cur = readLocal(LOCAL_KEYS.notes, DEFAULT_LOVE_NOTES);
+    const cur = getCachedLoveNotes();
     writeLocal(LOCAL_KEYS.notes, [note, ...cur]);
     return note;
   }
@@ -877,23 +1029,35 @@ export async function updateLoveNote(id, body, extras = {}) {
   }
   const db = getDb();
   if (!db) {
-    const cur = readLocal(LOCAL_KEYS.notes, DEFAULT_LOVE_NOTES).map((x) =>
+    const cur = getCachedLoveNotes().map((x) =>
       x.id === id ? { ...x, ...cleanPatch } : x
     );
     writeLocal(LOCAL_KEYS.notes, cur);
     return;
   }
-  await updateDoc(doc(db, NOTES_COL, id), cleanPatch);
+  const seed = DEFAULT_LOVE_NOTES.find((x) => x.id === id);
+  const payload = seed ? { ...seed, ...cleanPatch } : cleanPatch;
+  await setDoc(doc(db, NOTES_COL, id), payload, { merge: true });
 }
 
 export async function deleteLoveNote(id) {
+  markDeletedSeedLocal('notes', id);
+  const curFiltered = getCachedLoveNotes().filter((x) => x.id !== id);
+  saveLocalQuiet(LOCAL_KEYS.notes, curFiltered);
+
   const db = getDb();
   if (!db) {
-    const cur = readLocal(LOCAL_KEYS.notes, DEFAULT_LOVE_NOTES).filter((x) => x.id !== id);
-    writeLocal(LOCAL_KEYS.notes, cur);
+    writeLocal(LOCAL_KEYS.notes, curFiltered);
     return;
   }
-  await deleteDoc(doc(db, NOTES_COL, id));
+  await Promise.allSettled([
+    deleteDoc(doc(db, NOTES_COL, id)),
+    setDoc(
+      doc(db, ...COUPLE_DOC_PATH),
+      { deletedSeedIds: { notes: { [id]: true }, notesTouched: true } },
+      { merge: true }
+    )
+  ]);
 }
 
 // ---------- Custom Special Occasions ----------

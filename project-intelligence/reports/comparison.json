@@ -1,17 +1,53 @@
 {
   "hasPrevious": true,
-  "previousSnapshotId": "2026-12-02T073630Z",
-  "previousCommit": "a39289b",
-  "codeDeltaLines": 337,
-  "codeDeltaFiles": 1,
+  "previousSnapshotId": "2026-12-02T114713Z",
+  "previousCommit": "e2895c0",
+  "codeDeltaLines": 2950,
+  "codeDeltaFiles": 13,
   "readinessScoreDelta": 0,
-  "buildDurationDeltaMs": 251,
-  "bundleSizeDeltaKb": -0.74,
+  "buildDurationDeltaMs": 20741,
+  "bundleSizeDeltaKb": 100.4,
   "newIssues": [],
   "resolvedIssues": [],
   "reopenedIssues": [],
   "newFeatures": [],
   "removedFeatures": [],
-  "changedDependencies": [],
+  "changedDependencies": [
+    {
+      "name": "@capacitor/haptics",
+      "change": "added",
+      "to": "9.0.0"
+    },
+    {
+      "name": "@capacitor/keyboard",
+      "change": "added",
+      "to": "9.0.0"
+    },
+    {
+      "name": "@capacitor/status-bar",
+      "change": "added",
+      "to": "9.0.2"
+    },
+    {
+      "name": "@sentry/react",
+      "change": "added",
+      "to": "11.22.0"
+    },
+    {
+      "name": "@tanstack/react-query",
+      "change": "added",
+      "to": "5.108.4"
+    },
+    {
+      "name": "zustand",
+      "change": "added",
+      "to": "5.1.0"
+    },
+    {
+      "name": "rollup-plugin-visualizer",
+      "change": "added",
+      "to": "7.3.0"
+    }
+  ],
   "featureStatusChanges": []
 }

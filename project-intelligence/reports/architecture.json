@@ -3,10 +3,10 @@
   "customBackendPresent": false,
   "layers": {
     "frontend": {
-      "components": 21,
-      "services": 2,
-      "utils": 13,
-      "entryLines": 2545
+      "components": 25,
+      "services": 3,
+      "utils": 16,
+      "entryLines": 2637
     },
     "androidNative": {
       "javaModules": 3,
@@ -27,7 +27,7 @@
       "id": "ARCH-MONO-APP",
       "severity": "MEDIUM",
       "file": "src/App.jsx",
-      "detail": "Root component has 2545 LOC combining lock, sync, GPS, updater, permissions, and tab routing."
+      "detail": "Root component has 2637 LOC combining lock, sync, GPS, updater, permissions, and tab routing."
     },
     {
       "id": "ARCH-SINGLE-TENANT",

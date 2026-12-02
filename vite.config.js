@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { visualizer } from 'rollup-plugin-visualizer';
 import { handleDashboardRequest } from './project-intelligence/scripts/serve-dashboard.mjs';
+
+const analyzeBundle = process.env.ANALYZE === '1';
 
 function projectIntelligenceDevPlugin() {
   return {
@@ -29,7 +32,20 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(pkg.version || '2.1.0'),
     __APP_BUILD__: JSON.stringify(buildCode)
   },
-  plugins: [react(), tailwindcss(), projectIntelligenceDevPlugin()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    projectIntelligenceDevPlugin(),
+    ...(analyzeBundle
+      ? [
+          visualizer({
+            filename: 'project-intelligence/reports/bundle-stats.html',
+            gzipSize: true,
+            brotliSize: false
+          })
+        ]
+      : [])
+  ],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 700,

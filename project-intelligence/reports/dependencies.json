@@ -1,10 +1,10 @@
 {
-  "totalDeclared": 15,
-  "runtimeCount": 9,
-  "devCount": 6,
+  "totalDeclared": 22,
+  "runtimeCount": 15,
+  "devCount": 7,
   "unusedRuntimeDependencies": [],
-  "outdatedStatus": "checked",
-  "outdatedCount": 4,
+  "outdatedStatus": "skipped",
+  "outdatedCount": 0,
   "auditStatus": "checked",
   "vulnerabilities": {
     "info": 0,
@@ -24,6 +24,22 @@
       "vulnerability": null
     },
     {
+      "name": "@capacitor/haptics",
+      "version": "9.0.0",
+      "kind": "runtime",
+      "usedInSource": true,
+      "outdated": null,
+      "vulnerability": null
+    },
+    {
+      "name": "@capacitor/keyboard",
+      "version": "9.0.0",
+      "kind": "runtime",
+      "usedInSource": true,
+      "outdated": null,
+      "vulnerability": null
+    },
+    {
       "name": "@capacitor/local-notifications",
       "version": "^9.0.0",
       "kind": "runtime",
@@ -32,8 +48,32 @@
       "vulnerability": null
     },
     {
+      "name": "@capacitor/status-bar",
+      "version": "9.0.2",
+      "kind": "runtime",
+      "usedInSource": true,
+      "outdated": null,
+      "vulnerability": null
+    },
+    {
       "name": "@phosphor-icons/react",
       "version": "^2.1.10",
+      "kind": "runtime",
+      "usedInSource": true,
+      "outdated": null,
+      "vulnerability": null
+    },
+    {
+      "name": "@sentry/react",
+      "version": "11.22.0",
+      "kind": "runtime",
+      "usedInSource": true,
+      "outdated": null,
+      "vulnerability": null
+    },
+    {
+      "name": "@tanstack/react-query",
+      "version": "5.108.4",
       "kind": "runtime",
       "usedInSource": true,
       "outdated": null,
@@ -60,13 +100,7 @@
       "version": "^12.38.0",
       "kind": "runtime",
       "usedInSource": true,
-      "outdated": {
-        "current": "12.43.0",
-        "wanted": "12.43.0",
-        "latest": "14.14.0",
-        "dependent": "anvesha",
-        "location": "/Users/anujsandhu/Projects/anvesha/node_modules/framer-motion"
-      },
+      "outdated": null,
       "vulnerability": null
     },
     {
@@ -74,13 +108,7 @@
       "version": "^1.12.0",
       "kind": "runtime",
       "usedInSource": true,
-      "outdated": {
-        "current": "1.84.0",
-        "wanted": "1.86.0",
-        "latest": "1.86.0",
-        "dependent": "anvesha",
-        "location": "/Users/anujsandhu/Projects/anvesha/node_modules/lucide-react"
-      },
+      "outdated": null,
       "vulnerability": null
     },
     {
@@ -94,6 +122,14 @@
     {
       "name": "react-dom",
       "version": "^19.3.1",
+      "kind": "runtime",
+      "usedInSource": true,
+      "outdated": null,
+      "vulnerability": null
+    },
+    {
+      "name": "zustand",
+      "version": "5.1.0",
       "kind": "runtime",
       "usedInSource": true,
       "outdated": null,
@@ -128,13 +164,15 @@
       "version": "^6.0.1",
       "kind": "dev",
       "usedInSource": false,
-      "outdated": {
-        "current": "6.3.0",
-        "wanted": "6.3.1",
-        "latest": "6.3.1",
-        "dependent": "anvesha",
-        "location": "/Users/anujsandhu/Projects/anvesha/node_modules/@vitejs/plugin-react"
-      },
+      "outdated": null,
+      "vulnerability": null
+    },
+    {
+      "name": "rollup-plugin-visualizer",
+      "version": "7.3.0",
+      "kind": "dev",
+      "usedInSource": false,
+      "outdated": null,
       "vulnerability": null
     },
     {
@@ -150,13 +188,7 @@
       "version": "^8.0.3",
       "kind": "dev",
       "usedInSource": false,
-      "outdated": {
-        "current": "8.4.0",
-        "wanted": "8.4.1",
-        "latest": "8.4.1",
-        "dependent": "anvesha",
-        "location": "/Users/anujsandhu/Projects/anvesha/node_modules/vite"
-      },
+      "outdated": null,
       "vulnerability": null
     }
   ]

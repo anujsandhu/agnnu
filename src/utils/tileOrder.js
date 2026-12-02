@@ -1,5 +1,6 @@
 export const DEFAULT_US_TILE_ORDER = [
   'hero',
+  'song',
   'whisper',
   'alarm',
   'mood',
@@ -77,5 +78,25 @@ export function saveTileOrder(ownerKey = 'shared', order) {
     );
   } catch {
     // Ignore storage errors
+  }
+}
+
+const BUCKET_ORDER_KEY = 'agnnu_bucket_order_v1';
+
+export function loadBucketOrder(ownerKey = 'shared') {
+  try {
+    const raw = localStorage.getItem(`${BUCKET_ORDER_KEY}_${ownerKey}`);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveBucketOrder(ownerKey = 'shared', ids = []) {
+  try {
+    localStorage.setItem(`${BUCKET_ORDER_KEY}_${ownerKey}`, JSON.stringify(ids));
+  } catch {
+    // Ignore
   }
 }

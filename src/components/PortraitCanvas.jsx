@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { processPortraitPixelsInWorker } from '../workers/portraitWorkerClient.js';
 
 const PHRASE = 'i love you ';
 const TARGET_COLS_PHONE = 112;
@@ -409,6 +410,152 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
       }
     };
 
+    const samplePortraitAsync = async (portrait, destBackdropCanvas, destBackdropCtx) => {
+      const { cols, rows, cellW, cellH } = eng;
+      const img = portrait?.img;
+      const iw = img?.naturalWidth || img?.width || 0;
+      const ih = img?.naturalHeight || img?.height || 0;
+      if (!img || !iw || !ih) return null;
+      const focal = portrait.focal || { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.74 };
+
+      const totalW = cols * cellW;
+      const totalH = rows * cellH;
+      const screenAspect = totalW / totalH;
+
+      let boxCols = cols;
+      let boxRows = rows;
+      let offsetCol = 0;
+      let offsetRow = 0;
+
+      if (propsRef.current.contained) {
+        boxCols = Math.max(16, cols);
+        boxRows = Math.max(16, rows);
+      } else if (screenAspect < 0.72) {
+        const targetBoxAspect = (focal.portraitAspect || 0.82) * 0.9;
+        const boxW = totalW * 0.98;
+        const boxH = Math.min(totalH * 0.58, boxW / targetBoxAspect);
+        boxCols = Math.max(20, Math.round(boxW / cellW));
+        boxRows = Math.max(20, Math.round(boxH / cellH));
+        offsetCol = Math.floor((cols - boxCols) / 2);
+        offsetRow = Math.floor((rows - boxRows) * 0.30);
+      } else {
+        const targetBoxAspect = focal.portraitAspect || 0.82;
+        const boxH = totalH * 0.64;
+        const boxW = Math.min(totalW * 0.92, boxH * targetBoxAspect);
+        boxCols = Math.max(20, Math.round(boxW / cellW));
+        boxRows = Math.max(20, Math.round(boxH / cellH));
+        offsetCol = Math.floor((cols - boxCols) / 2);
+        offsetRow = Math.floor((rows - boxRows) * 0.32);
+      }
+
+      const startX = (eng.width - cols * cellW) * 0.5;
+      const startY = (eng.height - rows * cellH) * 0.5;
+      const boxRect = {
+        x: startX + offsetCol * cellW,
+        y: startY + offsetRow * cellH,
+        w: boxCols * cellW,
+        h: boxRows * cellH
+      };
+
+      const boxPixelAspect = (boxCols * cellW) / (boxRows * cellH);
+      let sw;
+      let sh;
+      if (iw / ih > boxPixelAspect) {
+        sh = ih / (focal.zoom || 1);
+        sw = sh * boxPixelAspect;
+      } else {
+        sw = iw / (focal.zoom || 1);
+        sh = sw / boxPixelAspect;
+      }
+      sw = Math.min(iw, sw);
+      sh = Math.min(ih, sh);
+
+      const cx = clamp(focal.x, 0.2, 0.8) * iw;
+      const cy = clamp(focal.y, 0.2, 0.8) * ih;
+      const sx = clamp(cx - sw / 2, 0, iw - sw);
+      const sy = clamp(cy - sh / 2, 0, ih - sh);
+
+      sampleCanvas.width = boxCols;
+      sampleCanvas.height = boxRows;
+      sampleCtx.imageSmoothingEnabled = true;
+      sampleCtx.imageSmoothingQuality = 'high';
+      sampleCtx.clearRect(0, 0, boxCols, boxRows);
+      sampleCtx.drawImage(img, sx, sy, sw, sh, 0, 0, boxCols, boxRows);
+
+      const imgData = sampleCtx.getImageData(0, 0, boxCols, boxRows).data;
+      const vignetteStrength = propsRef.current.contained ? 0.16 : (focal.vignette ?? 0.76);
+      const workerRes = await processPortraitPixelsInWorker({
+        boxCols,
+        boxRows,
+        vignetteStrength,
+        imgData
+      });
+      if (!workerRes?.ok) {
+        return samplePortrait(portrait, destBackdropCanvas, destBackdropCtx);
+      }
+
+      const outRgba = new Uint8ClampedArray(workerRes.outRgbaBuffer);
+      const outLum = new Float32Array(workerRes.outLumBuffer);
+      const outMask = new Float32Array(workerRes.outMaskBuffer);
+
+      destBackdropCanvas.width = boxCols;
+      destBackdropCanvas.height = boxRows;
+      const backImg = destBackdropCtx.createImageData(boxCols, boxRows);
+      backImg.data.set(outRgba);
+      destBackdropCtx.putImageData(backImg, 0, 0);
+
+      const cells = new Array(cols * rows);
+      const isEmoji = propsRef.current.renderMode === 'emoji';
+
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+          const idx = row * cols + col;
+          const bx = col - offsetCol;
+          const by = row - offsetRow;
+          const xPos = startX + (col + 0.5) * cellW;
+          const yPos = startY + (row + 0.5) * cellH;
+
+          if (bx < 0 || bx >= boxCols || by < 0 || by >= boxRows) {
+            cells[idx] = {
+              col, row, baseX: xPos, baseY: yPos, ox: 0, oy: 0, vx: 0, vy: 0,
+              lum: 0, mask: 0, color: '#000', emojiSprite: null,
+              ch: PHRASE[(col + row * 4) % PHRASE.length],
+              phase: hash2D(col, row)
+            };
+            continue;
+          }
+
+          const bi = by * boxCols + bx;
+          const p = bi * 4;
+          const r = outRgba[p];
+          const g = outRgba[p + 1];
+          const b = outRgba[p + 2];
+          const lum = outLum[bi];
+          const mask = outMask[bi];
+
+          cells[idx] = {
+            col,
+            row,
+            baseX: xPos,
+            baseY: yPos,
+            ox: 0,
+            oy: 0,
+            vx: 0,
+            vy: 0,
+            lum,
+            mask,
+            color: lum > 0.025 ? buildNaturalColorStr(lum, r, g, b) : '#000',
+            emojiSprite: (isEmoji && lum > 0.025) ? getTintedHeartSprite(r, g, b, lum) : null,
+            ch: PHRASE[(col + row * 4) % PHRASE.length],
+            phase: hash2D(col, row)
+          };
+        }
+      }
+
+      return { cells, boxRect, crop: { img, sx, sy, sw, sh } };
+    };
+
+    let morphRequestSeq = 0;
     const loadPortrait = (immediate = true) => {
       const { portraits: list, currentIndex: idx } = propsRef.current;
       const p = list[idx];
@@ -429,18 +576,20 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
         eng.morphActive = false;
         rebuildActiveIndices();
       } else {
-        const res = samplePortrait(p, targetBackdropCanvas, targetBackdropCtx);
-        if (!res) return;
+        const reqId = ++morphRequestSeq;
         eng.loadedPortraitId = p.id;
         eng.loadedPortraitSrc = p.src;
         eng.loadedMode = propsRef.current.renderMode;
         eng.lastAutoSwitch = performance.now();
-        eng.targetCells = res.cells;
-        eng.targetBoxRect = res.boxRect;
-        eng.targetCrop = res.crop;
-        eng.morphActive = true;
-        eng.morphStart = performance.now();
-        rebuildActiveIndices();
+        samplePortraitAsync(p, targetBackdropCanvas, targetBackdropCtx).then((res) => {
+          if (!res || reqId !== morphRequestSeq) return;
+          eng.targetCells = res.cells;
+          eng.targetBoxRect = res.boxRect;
+          eng.targetCrop = res.crop;
+          eng.morphActive = true;
+          eng.morphStart = performance.now();
+          rebuildActiveIndices();
+        });
       }
     };
 

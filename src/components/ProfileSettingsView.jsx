@@ -39,6 +39,7 @@ import {
   isBiometricSupported
 } from '../utils/appLock.js';
 import { CURRENT_APP_BUILD, CURRENT_APP_VERSION, isNativeAppPlatform } from '../utils/appUpdater.js';
+import { useAppStore } from '../store/useAppStore.js';
 import { compressImageForCache } from '../utils/imageCache.js';
 import AvatarChip from './AvatarChip.jsx';
 import CameraCaptureModal from './CameraCaptureModal.jsx';
@@ -92,6 +93,10 @@ export default function ProfileSettingsView({
   const [showInvite, setShowInvite] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateCheckStatus, setUpdateCheckStatus] = useState('');
+  const hapticsEnabled = useAppStore((s) => s.hapticsEnabled);
+  const toggleHapticsEnabled = useAppStore((s) => s.toggleHapticsEnabled);
+  const syncStatus = useAppStore((s) => s.syncStatus);
+  const perfTelemetry = useAppStore((s) => s.perfTelemetry);
   const [profileError, setProfileError] = useState('');
   const [profileMsg, setProfileMsg] = useState('');
   const [appearanceMsg, setAppearanceMsg] = useState('');
@@ -658,7 +663,7 @@ export default function ProfileSettingsView({
                   </div>
 
                   {onOpenArrangeTiles && (
-                    <div className="flex items-center justify-between gap-2 py-2.5">
+                    <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] py-2.5">
                       <span className="text-[12.5px]">Rearrange Us cards</span>
                       <button
                         type="button"
@@ -675,11 +680,40 @@ export default function ProfileSettingsView({
                     </div>
                   )}
 
+                  <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] py-2.5">
+                    <div>
+                      <div className="text-[12.5px]">Haptic feedback</div>
+                      <div className="text-[10.5px] text-[var(--text-muted)]">
+                        Tactile vibration for gestures &amp; celebrations
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !hapticsEnabled;
+                        toggleHapticsEnabled(next);
+                        if (next) haptic?.(8);
+                      }}
+                      className={`inline-flex h-8 items-center rounded-full px-3 text-[11px] font-semibold cursor-pointer ${
+                        hapticsEnabled
+                          ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                          : 'border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {hapticsEnabled ? 'Haptics On' : 'Haptics Off'}
+                    </button>
+                  </div>
+
                   <div className="flex items-center justify-between gap-2 pt-2.5">
                     <div>
                       <div className="font-mono-num text-[11.5px] font-medium">
-                        v{CURRENT_APP_VERSION} (#{CURRENT_APP_BUILD})
+                        v{CURRENT_APP_VERSION} (#{CURRENT_APP_BUILD}) · {syncStatus}
                       </div>
+                      {perfTelemetry?.bootMs != null && (
+                        <div className="font-mono-num text-[10px] text-[var(--text-muted)]">
+                          Boot {perfTelemetry.bootMs}ms {perfTelemetry.workerActive ? '· Worker active' : ''}
+                        </div>
+                      )}
                       {isNativeAppPlatform() && updateCheckStatus && (
                         <div className="text-[10.5px] text-[var(--text-muted)]">{updateCheckStatus}</div>
                       )}

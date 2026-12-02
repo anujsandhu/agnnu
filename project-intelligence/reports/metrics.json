@@ -4,59 +4,59 @@
     "version": "2.2.0"
   },
   "code": {
-    "totalSourceFiles": 49,
-    "totalLinesOfCode": 15874,
-    "jsModules": 41,
+    "totalSourceFiles": 62,
+    "totalLinesOfCode": 18824,
+    "jsModules": 53,
     "javaModules": 3,
-    "buildScripts": 3,
+    "buildScripts": 4,
     "largestFiles": [
       {
         "path": "src/App.jsx",
         "ext": ".jsx",
-        "lines": 2545,
-        "bytes": 96708,
-        "mtimeMs": 1796203048710,
-        "mtimeIso": "2026-12-02T09:17:28.710Z"
+        "lines": 2637,
+        "bytes": 100219,
+        "mtimeMs": 1796215185748,
+        "mtimeIso": "2026-12-02T12:39:45.747Z"
       },
       {
         "path": "src/components/CoupleSpaceView.jsx",
         "ext": ".jsx",
-        "lines": 1619,
-        "bytes": 68940,
-        "mtimeMs": 1796196713890,
-        "mtimeIso": "2026-12-02T07:31:53.890Z"
+        "lines": 2259,
+        "bytes": 97064,
+        "mtimeMs": 1796215261578,
+        "mtimeIso": "2026-12-02T12:41:01.578Z"
       },
       {
         "path": "src/services/firestore.js",
         "ext": ".js",
-        "lines": 1073,
-        "bytes": 31905,
-        "mtimeMs": 1796203111310,
-        "mtimeIso": "2026-12-02T09:18:31.309Z"
+        "lines": 1236,
+        "bytes": 37099,
+        "mtimeMs": 1796215109796,
+        "mtimeIso": "2026-12-02T12:38:29.795Z"
       },
       {
         "path": "src/components/PortraitCanvas.jsx",
         "ext": ".jsx",
-        "lines": 854,
-        "bytes": 31838,
-        "mtimeMs": 1796139706489,
-        "mtimeIso": "2026-12-01T15:41:46.488Z"
+        "lines": 1003,
+        "bytes": 37323,
+        "mtimeMs": 1796212519269,
+        "mtimeIso": "2026-12-02T11:55:19.269Z"
       },
       {
         "path": "src/components/ProfileSettingsView.jsx",
         "ext": ".jsx",
-        "lines": 853,
-        "bytes": 37269,
-        "mtimeMs": 1796196906086,
-        "mtimeIso": "2026-12-02T07:35:06.086Z"
+        "lines": 887,
+        "bytes": 39189,
+        "mtimeMs": 1796212314606,
+        "mtimeIso": "2026-12-02T11:51:54.605Z"
       },
       {
         "path": "src/components/AlbumView.jsx",
         "ext": ".jsx",
-        "lines": 700,
-        "bytes": 27815,
-        "mtimeMs": 1796196836383,
-        "mtimeIso": "2026-12-02T07:33:56.382Z"
+        "lines": 768,
+        "bytes": 31096,
+        "mtimeMs": 1796212306596,
+        "mtimeIso": "2026-12-02T11:51:46.596Z"
       },
       {
         "path": "src/components/Icons3D.jsx",
@@ -77,10 +77,10 @@
       {
         "path": "src/components/DailyCheckinView.jsx",
         "ext": ".jsx",
-        "lines": 562,
-        "bytes": 23333,
-        "mtimeMs": 1796196840529,
-        "mtimeIso": "2026-12-02T07:34:00.529Z"
+        "lines": 564,
+        "bytes": 23501,
+        "mtimeMs": 1796212253459,
+        "mtimeIso": "2026-12-02T11:50:53.458Z"
       },
       {
         "path": "src/components/IdentityPickerModal.jsx",
@@ -95,17 +95,17 @@
   },
   "build": {
     "status": "success",
-    "durationMs": 2296,
-    "bundleSizeKb": 1414.86,
-    "assetCount": 21,
+    "durationMs": 23037,
+    "bundleSizeKb": 1515.26,
+    "assetCount": 27,
     "warningsCount": 0,
     "errorsCount": 0
   },
   "testing": {
-    "totalTests": 6,
-    "passedTests": 6,
+    "totalTests": 5,
+    "passedTests": 5,
     "failedTests": 1,
-    "skippedTests": 0,
+    "skippedTests": 1,
     "functionalCoveragePct": 0
   },
   "security": {
@@ -126,7 +126,9 @@
     "VITE_FIREBASE_MESSAGING_SENDER_ID",
     "VITE_FIREBASE_PROJECT_ID",
     "VITE_FIREBASE_STORAGE_BUCKET",
-    "VITE_GITHUB_REPO"
+    "VITE_GITHUB_REPO",
+    "VITE_GROQ_API_KEY",
+    "VITE_GROQ_MODEL"
   ],
   "personalPublicMediaCount": 5
 }
