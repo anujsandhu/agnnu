@@ -33,8 +33,8 @@ export const LoveNotesRepo = {
     return note;
   },
 
-  async update({ id, body, title }) {
-    const existing = await LocalDatabase.get('loveNotes', id);
+  async update({ id, body, title, fallbackNote = null }) {
+    const existing = (await LocalDatabase.get('loveNotes', id)) || (fallbackNote ? { ...fallbackNote, id } : null);
     if (!existing) throw new Error('Note not found');
     const clean = String(body || '').trim();
     if (!clean) throw new Error('Note body required');
@@ -45,6 +45,7 @@ export const LoveNotesRepo = {
       title: typeof title === 'string' ? title.trim() : existing.title || '',
       version: Number(existing.version || 1) + 1,
       updatedAt: now,
+      deletedAt: null,
       syncStatus: 'LOCAL_PENDING'
     };
     await SyncEngine.executeLocalFirst(
@@ -110,13 +111,14 @@ export const BucketRepo = {
     return item;
   },
 
-  async updateFields(id, patch = {}) {
-    const existing = await LocalDatabase.get('bucketLists', id);
+  async updateFields(id, patch = {}, fallbackItem = null) {
+    const existing = (await LocalDatabase.get('bucketLists', id)) || (fallbackItem ? { ...fallbackItem, id } : null);
     if (!existing) throw new Error('Bucket item not found');
     const now = Math.max(Date.now(), Number(existing.updatedAt || 0) + 1);
     const next = {
       ...existing,
       updatedAt: now,
+      deletedAt: null,
       syncStatus: 'LOCAL_PENDING'
     };
     if (typeof patch.title === 'string' && patch.title.trim()) {

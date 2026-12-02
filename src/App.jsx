@@ -74,7 +74,6 @@ import {
   SyncStatusManager,
   MemoriesRepo
 } from './services/offline/index.js';
-import SyncStatusPill from './components/SyncStatusPill.jsx';
 import {
   clearCoupleAlarm,
   deleteFirestorePortrait,
@@ -2715,8 +2714,7 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Centralized Network & Synchronization Status Pill */}
-      {!offlineModalOpen && <SyncStatusPill haptic={haptic} compact />}
+      {/* Background sync runs silently; no sync status banners shown in UI */}
 
       {/* In-App Update Available Modal (Native Android App Only) */}
       {isNativeAppPlatform() && !lockState.locked && updateModalOpen && availableUpdate && (

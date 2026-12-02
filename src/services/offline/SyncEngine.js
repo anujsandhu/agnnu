@@ -26,6 +26,7 @@ import {
   updatePartnerLocation,
   updatePartnerMood
 } from '../firestore.js';
+import { getNavigatorOnline } from '../../utils/network.js';
 import { AttachmentQueue } from './AttachmentQueue.js';
 import { ConflictResolver } from './ConflictResolver.js';
 import { LocalDatabase } from './LocalDatabase.js';
@@ -47,6 +48,7 @@ class SyncEngineService {
     this.drainEpoch = 0;
     this.started = false;
     this.retryTimer = null;
+    this.sweepTimer = null;
     this.unsubNet = null;
     this.customExecutors = new Map();
     this.onNativePendingChange = null;
@@ -87,6 +89,17 @@ class SyncEngineService {
     if (NetworkMonitor.getSnapshot().online) {
       this.drainQueue();
     }
+
+    if (typeof setInterval !== 'undefined' && !this.sweepTimer) {
+      this.sweepTimer = setInterval(async () => {
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+        const summary = await SyncQueue.getPendingSummary().catch(() => ({ activeCount: 0 }));
+        if (summary.activeCount > 0 && NetworkMonitor.getSnapshot().online) {
+          this.drainQueue();
+        }
+      }, 20_000);
+      this.sweepTimer?.unref?.();
+    }
   }
 
   stop() {
@@ -100,6 +113,10 @@ class SyncEngineService {
     if (this.retryTimer) {
       clearTimeout(this.retryTimer);
       this.retryTimer = null;
+    }
+    if (this.sweepTimer) {
+      clearInterval(this.sweepTimer);
+      this.sweepTimer = null;
     }
   }
 
@@ -158,7 +175,7 @@ class SyncEngineService {
         }
         await setDoc(
           doc(db, 'attachments', uploaded.attachmentId),
-          {
+          stripUndefined({
             attachmentId: uploaded.attachmentId,
             ownerId: uploaded.ownerId || 'anuj',
             mimeType: uploaded.mimeType,
@@ -168,9 +185,9 @@ class SyncEngineService {
             thumbnailUrl: uploaded.thumbnailUrl || null,
             cloudinaryPublicId: uploaded.cloudinaryPublicId || null,
             updatedAt: Date.now()
-          },
+          }),
           { merge: true }
-        );
+        ).catch(() => {});
         await AttachmentQueue.markMetadataSynced(uploaded.attachmentId);
         return uploaded;
       }
@@ -207,26 +224,41 @@ class SyncEngineService {
           replyToMessageId: p.replyToMessageId || null,
           updatedAt: Date.now()
         };
-        await runTransaction(db, async (tx) => {
-          const snap = await tx.get(msgRef);
-          if (!snap.exists()) {
-            tx.set(msgRef, serverPayload);
-          }
-        });
-        await setDoc(
-          doc(db, 'conversations', p.conversationId || 'main'),
-          {
-            conversationId: p.conversationId || 'main',
-            lastMessageId: p.messageId,
-            lastMessagePreview: String(p.text || 'Photo').slice(0, 120),
-            lastMessageAt: Date.now(),
-            updatedAt: Date.now()
-          },
-          { merge: true }
-        );
-        // Mirror seamlessly into legacy/background Whisper feed
+        let committedAny = false;
+        let lastErr = null;
+        try {
+          await runTransaction(db, async (tx) => {
+            const snap = await tx.get(msgRef);
+            if (!snap.exists()) {
+              tx.set(msgRef, stripUndefined(serverPayload));
+            }
+          });
+          await setDoc(
+            doc(db, 'conversations', p.conversationId || 'main'),
+            {
+              conversationId: p.conversationId || 'main',
+              lastMessageId: p.messageId,
+              lastMessagePreview: String(p.text || 'Photo').slice(0, 120),
+              lastMessageAt: Date.now(),
+              updatedAt: Date.now()
+            },
+            { merge: true }
+          ).catch(() => {});
+          committedAny = true;
+        } catch (err) {
+          lastErr = err;
+        }
+        // Always mirror seamlessly into coupleSignals / coupleLive Whisper feed
         if (p.text && !p.deletedAt) {
-          await saveSecretWhisper(p.senderId, p.text).catch(() => {});
+          try {
+            await saveSecretWhisper(p.senderId, p.text);
+            committedAny = true;
+          } catch (err) {
+            lastErr = lastErr || err;
+          }
+        }
+        if (!committedAny && lastErr) {
+          throw lastErr;
         }
         const localCur = await LocalDatabase.get('messages', p.messageId);
         if (localCur && localCur.deliveryStatus === 'LOCAL_PENDING') {
@@ -307,10 +339,11 @@ class SyncEngineService {
       case OPS.LOVE_NOTE_UPDATE: {
         const noteRef = doc(db, 'loveNotes', p.id);
         const localNote = await LocalDatabase.get('loveNotes', p.id);
+        let mergedNote = null;
         await runTransaction(db, async (tx) => {
           const snap = await tx.get(noteRef);
           if (!snap.exists()) {
-            tx.set(noteRef, {
+            mergedNote = stripUndefined({
               id: p.id,
               author: p.author,
               title: p.title || '',
@@ -320,15 +353,17 @@ class SyncEngineService {
               updatedAt: Date.now(),
               deletedAt: null
             });
+            tx.set(noteRef, mergedNote);
           } else {
             const remoteNote = { id: snap.id, ...snap.data() };
             const { resolved } = await ConflictResolver.resolveLoveNote(localNote || p, remoteNote);
-            tx.set(noteRef, stripUndefined(resolved), { merge: true });
-            await LocalDatabase.put('loveNotes', { ...resolved, syncStatus: 'SYNCED' });
+            mergedNote = stripUndefined(resolved);
+            tx.set(noteRef, mergedNote, { merge: true });
           }
         });
-        const cur = await LocalDatabase.get('loveNotes', p.id);
-        if (cur) await LocalDatabase.put('loveNotes', { ...cur, syncStatus: 'SYNCED' });
+        if (mergedNote) {
+          await LocalDatabase.put('loveNotes', { ...mergedNote, syncStatus: 'SYNCED' });
+        }
         return true;
       }
 
@@ -341,19 +376,22 @@ class SyncEngineService {
       case OPS.BUCKET_UPDATE: {
         const bRef = doc(db, 'bucketList', p.id);
         const localItem = await LocalDatabase.get('bucketLists', p.id);
+        let mergedBucket = null;
         await runTransaction(db, async (tx) => {
           const snap = await tx.get(bRef);
           if (!snap.exists()) {
-            tx.set(bRef, stripUndefined(p));
+            mergedBucket = stripUndefined(p);
+            tx.set(bRef, mergedBucket);
           } else {
             const remoteItem = { id: snap.id, ...snap.data() };
             const { resolved } = await ConflictResolver.resolveBucketItem(localItem || p, remoteItem);
-            tx.set(bRef, stripUndefined(resolved), { merge: true });
-            await LocalDatabase.put('bucketLists', { ...resolved, syncStatus: 'SYNCED' });
+            mergedBucket = stripUndefined(resolved);
+            tx.set(bRef, mergedBucket, { merge: true });
           }
         });
-        const cur = await LocalDatabase.get('bucketLists', p.id);
-        if (cur) await LocalDatabase.put('bucketLists', { ...cur, syncStatus: 'SYNCED' });
+        if (mergedBucket) {
+          await LocalDatabase.put('bucketLists', { ...mergedBucket, syncStatus: 'SYNCED' });
+        }
         return true;
       }
 

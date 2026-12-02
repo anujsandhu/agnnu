@@ -492,12 +492,46 @@ export default function CoupleSpaceView({
   const noteTyping = useTypingReporter(me, 'note');
 
   useEffect(() => {
-    const unsubBucket = subscribeBucketList((items) => {
-      setBucketList(items);
+    const unsubBucket = subscribeBucketList(async (items) => {
+      await BucketRepo.reconcileRemote(items).catch(() => {});
+      const localAll = await LocalDatabase.getAll('bucketLists', { orderBy: 'createdAt', desc: true }).catch(() => []);
+      if (localAll.length > 0) {
+        const pendingById = new Map(localAll.map((x) => [x.id, x]));
+        const merged = [];
+        for (const r of items) {
+          const loc = pendingById.get(r.id);
+          if (loc?.deletedAt) continue;
+          merged.push(loc && loc.syncStatus === 'LOCAL_PENDING' ? loc : r);
+          pendingById.delete(r.id);
+        }
+        for (const extra of pendingById.values()) {
+          if (!extra.deletedAt && extra.syncStatus === 'LOCAL_PENDING') merged.unshift(extra);
+        }
+        setBucketList(merged);
+      } else {
+        setBucketList(items);
+      }
       setBucketLoading(false);
     });
-    const unsubNotes = subscribeLoveNotes((notes) => {
-      setLoveNotes(notes);
+    const unsubNotes = subscribeLoveNotes(async (notes) => {
+      await LoveNotesRepo.reconcileRemote(notes).catch(() => {});
+      const localAll = await LocalDatabase.getAll('loveNotes', { orderBy: 'createdAt', desc: true }).catch(() => []);
+      if (localAll.length > 0) {
+        const pendingById = new Map(localAll.map((x) => [x.id, x]));
+        const merged = [];
+        for (const r of notes) {
+          const loc = pendingById.get(r.id);
+          if (loc?.deletedAt) continue;
+          merged.push(loc && loc.syncStatus === 'LOCAL_PENDING' ? loc : r);
+          pendingById.delete(r.id);
+        }
+        for (const extra of pendingById.values()) {
+          if (!extra.deletedAt && extra.syncStatus === 'LOCAL_PENDING') merged.unshift(extra);
+        }
+        setLoveNotes(merged);
+      } else {
+        setLoveNotes(notes);
+      }
       setNotesLoading(false);
     });
 
@@ -534,6 +568,14 @@ export default function CoupleSpaceView({
   }, [me]);
 
   const [localMoodOverride, setLocalMoodOverride] = useState(null);
+  useEffect(() => {
+    if (localMoodOverride && coupleState?.moods?.[me] === localMoodOverride) {
+      setLocalMoodOverride(null);
+    }
+    if (coupleState?.moods) {
+      MoodsRepo.reconcileRemote(coupleState.moods).catch(() => {});
+    }
+  }, [coupleState?.moods, me, localMoodOverride]);
   const myMood = localMoodOverride || coupleState?.moods?.[me] || 'Happy 😊';
   const partnerMood = coupleState?.moods?.[partnerKey] || 'Happy 😊';
   const lastPing = coupleState?.lastPing;
@@ -554,10 +596,16 @@ export default function CoupleSpaceView({
     for (const opt of optimisticWhispers) {
       if (!opt?.text) continue;
       const optTs = opt.at || opt.createdAt || 0;
-      const alreadySynced = syncedList.some(
+      const matched = syncedList.find(
         (s) => s.id === opt.id || (s.from === opt.from && s.text === opt.text && Math.abs((s.at || 0) - optTs) < 15000)
       );
-      if (!alreadySynced && !byId.has(opt.id)) {
+      if (matched) {
+        byId.set(matched.id, {
+          ...matched,
+          deliveryStatus: opt.deliveryStatus || matched.deliveryStatus || DELIVERY_STATUS.SERVER_ACCEPTED,
+          editedAt: opt.editedAt || matched.editedAt
+        });
+      } else if (!byId.has(opt.id)) {
         byId.set(opt.id, opt);
       }
     }
@@ -875,8 +923,9 @@ export default function CoupleSpaceView({
     const targetId = editingBucketId;
     const nextTitle = editingBucketTitle.trim();
     const nextCat = editingBucketCat;
+    const currentItem = bucketList.find((b) => b.id === targetId) || null;
     setEditingBucketId(null);
-    const updated = await BucketRepo.updateFields(targetId, { title: nextTitle, category: nextCat });
+    const updated = await BucketRepo.updateFields(targetId, { title: nextTitle, category: nextCat }, currentItem);
     setBucketList((prev) => prev.map((b) => (b.id === targetId ? { ...b, ...updated } : b)));
   };
 
@@ -905,8 +954,9 @@ export default function CoupleSpaceView({
     haptic?.(8);
     const targetId = editingNoteId;
     const nextBody = editingNoteText.trim();
+    const currentNote = loveNotes.find((n) => n.id === targetId) || null;
     setEditingNoteId(null);
-    const updated = await LoveNotesRepo.update({ id: targetId, body: nextBody });
+    const updated = await LoveNotesRepo.update({ id: targetId, body: nextBody, fallbackNote: currentNote });
     setLoveNotes((prev) => prev.map((n) => (n.id === targetId ? { ...n, ...updated } : n)));
   };
 
@@ -1094,9 +1144,6 @@ export default function CoupleSpaceView({
             <h1 className="font-editorial m-0 truncate text-[22px] font-medium italic tracking-tight text-[var(--text-primary)]">
               Anuj &amp; Anvesha
             </h1>
-            {isOnline && syncStatus === 'error' ? (
-              <StatusBadge tone="offline">Sync issue</StatusBadge>
-            ) : null}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
@@ -2377,7 +2424,7 @@ export default function CoupleSpaceView({
                                     setBucketList((prev) =>
                                       prev.map((b) => (b.id === item.id ? { ...b, done: nextDone } : b))
                                     );
-                                    BucketRepo.updateFields(item.id, { done: nextDone }).catch(() => {});
+                                    BucketRepo.updateFields(item.id, { done: nextDone }, item).catch(() => {});
                                   }}
                                   className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
                                 >

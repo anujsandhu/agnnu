@@ -94,18 +94,32 @@ class NetworkMonitorService {
         this.verifyConnectivity();
       }
     };
+    const onFocus = () => {
+      this.verifyConnectivity();
+    };
 
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisible);
+
+    // Periodic recovery probe when OS reports connected but state is still OFFLINE/RECONNECTING
+    const recoveryTimer = setInterval(() => {
+      if (this.state !== CONNECTION_STATE.ONLINE && getNavigatorOnline() && document.visibilityState === 'visible') {
+        this.verifyConnectivity();
+      }
+    }, 8000);
+    recoveryTimer?.unref?.();
 
     // Initial async probe without blocking startup
     this.verifyConnectivity();
 
     return () => {
       this.started = false;
+      clearInterval(recoveryTimer);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }
