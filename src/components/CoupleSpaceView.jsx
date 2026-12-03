@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, Reorder, motion, useDragControls } from 'framer-motion';
 import {
   Alarm,
@@ -354,7 +354,7 @@ function DraggableUsTile({ tileId, tileMeta, index, haptic, children }) {
   );
 }
 
-export default function CoupleSpaceView({
+const CoupleSpaceView = memo(function CoupleSpaceView({
   me,
   onOpenSettings,
   coupleState,
@@ -3224,4 +3224,6 @@ export default function CoupleSpaceView({
       </Suspense>
     </section>
   );
-}
+});
+
+export default CoupleSpaceView;

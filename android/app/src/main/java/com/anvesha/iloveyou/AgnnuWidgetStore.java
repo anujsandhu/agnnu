@@ -299,7 +299,11 @@ public final class AgnnuWidgetStore {
             }
         }
         if (raw == null) return null;
-        return toRoundedWidgetBitmap(raw, 240, 260, 28f);
+        Bitmap rounded = toRoundedWidgetBitmap(raw, 240, 260, 28f);
+        if (rounded != raw && !raw.isRecycled()) {
+            raw.recycle();
+        }
+        return rounded;
     }
 
     private static boolean cacheAlbumPhotoSync(Context ctx, String source) {

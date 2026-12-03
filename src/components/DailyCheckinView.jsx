@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   BellRinging,
@@ -54,7 +54,7 @@ function formatDayShort(dateKey) {
   }
 }
 
-export default function DailyCheckinView({
+const DailyCheckinView = memo(function DailyCheckinView({
   me,
   profiles,
   onOpenSettings,
@@ -850,4 +850,6 @@ export default function DailyCheckinView({
       </AnimatePresence>
     </section>
   );
-}
+});
+
+export default DailyCheckinView;

@@ -44,6 +44,16 @@ export function getCloudinaryThumbUrl(url, width = 420) {
   return `${prefix}/image/upload/w_${Math.max(120, Math.min(900, Number(width) || 420))},c_fill,q_auto,f_auto/${suffix}`;
 }
 
+export function getCloudinarySrcSet(url) {
+  const raw = String(url || '').trim();
+  if (!raw || !raw.includes('res.cloudinary.com') || !raw.includes('/image/upload/')) {
+    return undefined;
+  }
+  return [360, 560, 840]
+    .map((w) => `${getCloudinaryThumbUrl(raw, w)} ${w}w`)
+    .join(', ');
+}
+
 export function inferMediaMeta(fileOrDataUrl) {
   if (typeof fileOrDataUrl === 'string') {
     const match = fileOrDataUrl.match(/^data:([^;]+);base64,/i);

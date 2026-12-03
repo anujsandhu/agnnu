@@ -788,7 +788,6 @@ export async function updatePartnerLocation(who, locationPayload) {
   }
   const patch = { locations: { [who]: locationPayload } };
   await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
-  mirrorSignalToLegacy(db, patch);
 }
 
 export async function updatePartnerPresence(who, presencePayload) {
@@ -803,7 +802,6 @@ export async function updatePartnerPresence(who, presencePayload) {
   }
   const patch = { presence: { [who]: presencePayload } };
   await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
-  mirrorSignalToLegacy(db, patch);
 }
 
 export async function updatePartnerDeviceStatus(who, statusPayload) {
@@ -819,7 +817,6 @@ export async function updatePartnerDeviceStatus(who, statusPayload) {
   }
   const patch = { deviceStatus: { [who]: statusPayload } };
   await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
-  mirrorSignalToLegacy(db, patch);
 }
 
 export async function updatePartnerActivity(who, { kind = 'active', label = 'is active' } = {}) {
@@ -859,7 +856,6 @@ export async function updatePartnerTyping(who, active, target = 'message') {
   }
   const patch = { typing: { [who]: payload } };
   await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
-  mirrorSignalToLegacy(db, patch);
 }
 
 export async function updatePartnerProfile(who, patch) {

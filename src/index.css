@@ -265,6 +265,11 @@ label[role="button"] {
   display: none;
 }
 
+.offscreen-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 220px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .app-card,
   .app-card-strong,

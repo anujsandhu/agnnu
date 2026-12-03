@@ -18,7 +18,17 @@ export const useAppStore = create((set) => ({
   perfTelemetry: {
     bootMs: null,
     lastRenderMs: null,
-    workerActive: false
+    workerActive: false,
+    lastTransitionTab: '',
+    lastTransitionMs: null,
+    longTaskCount: 0,
+    maxLongTaskMs: 0,
+    imageCacheHits: 0,
+    imageCacheMisses: 0,
+    imageLoadAvgMs: null,
+    syncAvgMs: null,
+    syncFailureCount: 0,
+    memoryWarning: false
   },
 
   setSyncStatus: (syncStatus) =>

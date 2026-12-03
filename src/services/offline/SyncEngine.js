@@ -31,6 +31,7 @@ import {
   updatePartnerMood
 } from '../firestore.js';
 import { getNavigatorOnline } from '../../utils/network.js';
+import { recordSyncTelemetry } from '../../utils/monitoring.js';
 import { AttachmentQueue } from './AttachmentQueue.js';
 import { ConflictResolver } from './ConflictResolver.js';
 import { LocalDatabase } from './LocalDatabase.js';
@@ -577,12 +578,21 @@ class SyncEngineService {
     }
 
     const executeOneOp = async (op) => {
+      const opT0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
       await SyncQueue.markInFlight(op.opId);
       try {
         await this._executeDefaultOp(op);
         await SyncQueue.acknowledge(op.opId);
         syncedCount += 1;
+        recordSyncTelemetry({
+          durationMs: (typeof performance !== 'undefined' ? performance.now() : Date.now()) - opT0,
+          success: true
+        });
       } catch (err) {
+        recordSyncTelemetry({
+          durationMs: (typeof performance !== 'undefined' ? performance.now() : Date.now()) - opT0,
+          success: false
+        });
         const outcome = evaluateFailure(err, op.attempts || 0);
         if (outcome.fatal) {
           await SyncQueue.markFailed(op.opId, outcome);

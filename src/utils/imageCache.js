@@ -1,3 +1,5 @@
+import { recordImageCacheEvent } from './monitoring.js';
+
 const DB_NAME = 'living_portrait_cache_v1';
 const DB_VERSION = 2;
 const STORE_NAME = 'portraits';
@@ -88,9 +90,17 @@ function openCacheDb() {
 
 export async function getCachedMediaUrl(url) {
   if (!isRemoteHttpUrl(url)) return url || null;
-  if (blobUrlCache.has(url)) return blobUrlCache.get(url);
+  if (blobUrlCache.has(url)) {
+    // Refresh LRU order on hit
+    const val = blobUrlCache.get(url);
+    blobUrlCache.delete(url);
+    blobUrlCache.set(url, val);
+    recordImageCacheEvent({ hit: true });
+    return val;
+  }
 
   try {
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const db = await openCacheDb();
     const record = await new Promise((resolve, reject) => {
       const tx = db.transaction(MEDIA_STORE_NAME, 'readonly');
@@ -101,26 +111,36 @@ export async function getCachedMediaUrl(url) {
     if (record?.blob) {
       const objectUrl = URL.createObjectURL(record.blob);
       setCachedBlobUrl(url, objectUrl);
+      recordImageCacheEvent({
+        hit: true,
+        durationMs: (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0
+      });
       return objectUrl;
     }
   } catch {
     // Ignore IndexedDB errors
   }
+  recordImageCacheEvent({ hit: false });
   return null;
 }
 
-export async function cacheRemoteMedia(url) {
+export async function cacheRemoteMedia(url, { signal = null } = {}) {
   if (!isRemoteHttpUrl(url)) return url || null;
-  if (blobUrlCache.has(url)) return blobUrlCache.get(url);
+  if (signal?.aborted) return null;
+  if (blobUrlCache.has(url)) {
+    recordImageCacheEvent({ hit: true });
+    return blobUrlCache.get(url);
+  }
   if (inflightMediaCache.has(url)) return inflightMediaCache.get(url);
 
   const task = (async () => {
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const existing = await getCachedMediaUrl(url);
     if (existing) return existing;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+    if (signal?.aborted || (typeof navigator !== 'undefined' && navigator.onLine === false)) return null;
 
     try {
-      const res = await fetch(url, { mode: 'cors' });
+      const res = await fetch(url, { mode: 'cors', ...(signal ? { signal } : {}) });
       if (!res.ok) return null;
       const blob = await res.blob();
       if (!blob || !blob.size || blob.size > 12 * 1024 * 1024) return null;
@@ -152,6 +172,10 @@ export async function cacheRemoteMedia(url) {
 
       const objectUrl = URL.createObjectURL(blob);
       setCachedBlobUrl(url, objectUrl);
+      recordImageCacheEvent({
+        hit: false,
+        durationMs: (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0
+      });
       return objectUrl;
     } catch {
       return null;

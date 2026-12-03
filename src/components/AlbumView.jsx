@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowsOutSimple,
@@ -16,7 +16,7 @@ import {
   X
 } from '@phosphor-icons/react';
 import { Camera3D, SparkStar3D } from './Icons3D.jsx';
-import { getCloudinaryThumbUrl } from '../services/cloudinary.js';
+import { getCloudinarySrcSet, getCloudinaryThumbUrl } from '../services/cloudinary.js';
 import { cacheRemoteMedia, getCachedMediaUrl } from '../utils/imageCache.js';
 import {
   M3_EMPHASIZED_EASE,
@@ -70,13 +70,15 @@ function formatPhotoMetaTime(photo) {
   }
 }
 
-function AlbumPhotoTile({ photo, safeSrc, index = 0, onClick }) {
+const AlbumPhotoTile = memo(function AlbumPhotoTile({ photo, safeSrc, index = 0, onClick }) {
   const thumbSrc = useMemo(() => getCloudinaryThumbUrl(safeSrc, 440), [safeSrc]);
+  const thumbSrcSet = useMemo(() => getCloudinarySrcSet(safeSrc), [safeSrc]);
   const [resolvedSrc, setResolvedSrc] = useState(thumbSrc);
   const [loaded, setLoaded] = useState(() => Boolean(photo.img?.complete));
 
   useEffect(() => {
     let alive = true;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     setResolvedSrc(thumbSrc);
     if (!thumbSrc) return undefined;
     getCachedMediaUrl(thumbSrc).then((cached) => {
@@ -85,11 +87,12 @@ function AlbumPhotoTile({ photo, safeSrc, index = 0, onClick }) {
         setResolvedSrc(cached);
         setLoaded(true);
       } else if (/^https?:\/\//i.test(thumbSrc)) {
-        cacheRemoteMedia(thumbSrc).catch(() => {});
+        cacheRemoteMedia(thumbSrc, { signal: ctrl?.signal || null }).catch(() => {});
       }
     });
     return () => {
       alive = false;
+      ctrl?.abort?.();
     };
   }, [thumbSrc]);
 
@@ -101,18 +104,21 @@ function AlbumPhotoTile({ photo, safeSrc, index = 0, onClick }) {
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.24, delay: Math.min(index, 8) * 0.02, ease: M3_EMPHASIZED_EASE }}
       onClick={onClick}
-      className="group relative mb-3 block w-full break-inside-avoid overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-card)] md:mb-4 cursor-pointer"
+      className="offscreen-card group relative mb-3 block w-full break-inside-avoid overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-card)] md:mb-4 cursor-pointer"
     >
       {!loaded && (
         <SkeletonBlock className="h-48 w-full rounded-none" />
       )}
       <img
         src={resolvedSrc}
+        srcSet={resolvedSrc === thumbSrc ? thumbSrcSet : undefined}
+        sizes={resolvedSrc === thumbSrc && thumbSrcSet ? '(max-width: 640px) 50vw, 25vw' : undefined}
+        decoding="async"
         alt={photo.caption || photo.label || 'Our photo'}
         loading="lazy"
         onLoad={() => setLoaded(true)}
         onError={() => setLoaded(true)}
-        className={`block h-auto w-full object-cover transition-all duration-300 group-hover:scale-[1.02] ${
+        className={`block h-auto w-full object-cover transition-transform transition-opacity duration-200 group-hover:scale-[1.02] ${
           loaded ? 'opacity-100' : 'absolute inset-0 h-full opacity-0'
         }`}
       />
@@ -130,9 +136,9 @@ function AlbumPhotoTile({ photo, safeSrc, index = 0, onClick }) {
       )}
     </motion.button>
   );
-}
+});
 
-export default function AlbumView({
+const AlbumView = memo(function AlbumView({
   portraits,
   loadingPortraits = false,
   me,
@@ -735,4 +741,6 @@ export default function AlbumView({
       />
     </section>
   );
-}
+});
+
+export default AlbumView;

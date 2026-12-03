@@ -37,7 +37,7 @@ import { isChatMuted } from './utils/chatPreferences.js';
 import { launchConfetti } from './utils/confetti.js';
 import { triggerHaptic } from './utils/haptics.js';
 import { useNativeChrome } from './utils/nativeChrome.js';
-import { captureSafeError, recordStartupReady } from './utils/monitoring.js';
+import { captureSafeError, recordScreenTransition, recordStartupReady } from './utils/monitoring.js';
 import { warmPortraitWorker } from './workers/portraitWorkerClient.js';
 import { useAppStore } from './store/useAppStore.js';
 import { M3_SHARED_AXIS_X, M3_SPRING, M3_TOAST_MOTION } from './utils/androidMotion.js';
@@ -50,7 +50,7 @@ const UpdateModal = lazy(() => import('./components/UpdateModal.jsx'));
 const AlbumView = lazy(() => import('./components/AlbumView.jsx'));
 const DailyCheckinView = lazy(() => import('./components/DailyCheckinView.jsx'));
 const StudyTabView = lazy(() => import('./components/StudyTabView.jsx'));
-import CoupleSpaceView from './components/CoupleSpaceView.jsx';
+const CoupleSpaceView = lazy(() => import('./components/CoupleSpaceView.jsx'));
 const CameraCaptureModal = lazy(() => import('./components/CameraCaptureModal.jsx'));
 const IdentityPickerModal = lazy(() => import('./components/IdentityPickerModal.jsx'));
 const PermissionGateModal = lazy(() => import('./components/PermissionGateModal.jsx'));
@@ -1489,13 +1489,23 @@ export default function App() {
     let unsubPortraits = () => {};
     let idlePreloadTimer = null;
 
+    const cacheDecodedImage = (url, img) => {
+      if (!url || !img) return;
+      if (loadedImgsRef.current.has(url)) loadedImgsRef.current.delete(url);
+      while (loadedImgsRef.current.size >= 20) {
+        const oldest = loadedImgsRef.current.keys().next().value;
+        loadedImgsRef.current.delete(oldest);
+      }
+      loadedImgsRef.current.set(url, img);
+    };
+
     const ensureImageDecoded = async (url) => {
       if (!url) return null;
       const cached = loadedImgsRef.current.get(url);
       if (cached) return cached;
       try {
         const img = await loadImage(url);
-        loadedImgsRef.current.set(url, img);
+        cacheDecodedImage(url, img);
         return img;
       } catch {
         return null;
@@ -2237,6 +2247,7 @@ export default function App() {
   ]);
 
   const switchToTab = useCallback((nextTab) => {
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     setActiveTab((prev) => {
       if (prev === nextTab) return prev;
       const prevIdx = TABS.findIndex((t) => t.id === prev);
@@ -2245,6 +2256,12 @@ export default function App() {
       return nextTab;
     });
     if (nextTab === 'checkin') setUnreadCheckin(false);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        const dt = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
+        recordScreenTransition(nextTab, dt);
+      });
+    }
   }, []);
 
   // Android predictive/hardware Back gesture handler
@@ -2368,7 +2385,7 @@ export default function App() {
       {/* Subtle Ambient Theme Surface Layer (Non-Personal) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 transition-all duration-700"
+        className="pointer-events-none fixed inset-0 z-0 transition-opacity duration-500"
         style={
           bgImageUrl
             ? {
@@ -2448,20 +2465,17 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Directional Android Material 3 Shared-Axis X Tab Transitions */}
+      {/* Directional Compositor-Only Tab Transitions (No Forced popLayout Reflow) */}
       <TabErrorBoundary resetKey={activeTab}>
-        <AnimatePresence mode="popLayout" initial={false} custom={tabDirection}>
-          <motion.div
-            key={activeTab === 'portrait' ? `portrait-${homeMode}` : activeTab}
-            custom={tabDirection}
-            variants={TAB_SLIDE_VARIANTS}
-            initial="enter"
-            animate="center"
-            exit="exit"
-            style={{ willChange: 'transform, opacity' }}
-            className="h-full w-full"
-          >
-            <Suspense fallback={<TabSuspenseFallback activeTab={activeTab} />}>
+        <motion.div
+          key={activeTab === 'portrait' ? `portrait-${homeMode}` : activeTab}
+          initial={{ opacity: 0.72, x: tabDirection >= 0 ? 12 : -12 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.14, ease: [0.2, 0, 0, 1] }}
+          style={{ willChange: 'transform, opacity' }}
+          className="h-full w-full"
+        >
+          <Suspense fallback={<TabSuspenseFallback activeTab={activeTab} />}>
               {/* Tab 3A: Home Shared Photo Album */}
               {activeTab === 'portrait' && homeMode === 'album' && (
                 <AlbumView
@@ -2918,7 +2932,6 @@ export default function App() {
               )}
             </Suspense>
           </motion.div>
-        </AnimatePresence>
       </TabErrorBoundary>
 
       {/* Flutter-Style Draggable Quick Tray Sheet (Swipe up from bottom bar or tap handle) */}
@@ -3095,7 +3108,7 @@ export default function App() {
             setQuickTrayOpen(true);
           }
         }}
-        className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] md:bottom-[20px] left-1/2 z-30 w-[min(calc(100vw-24px),400px)] -translate-x-1/2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-nav)] p-1.5 shadow-[var(--shadow-nav)] backdrop-blur-sm transition-colors duration-150"
+        className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] md:bottom-[20px] left-1/2 z-30 w-[min(calc(100vw-24px),400px)] -translate-x-1/2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-nav)] p-1.5 shadow-[var(--shadow-nav)] transition-colors duration-150"
       >
         <div className="grid h-[54px] w-full grid-cols-4 items-stretch gap-1">
           {TABS.map(({ id, label, Icon }) => {

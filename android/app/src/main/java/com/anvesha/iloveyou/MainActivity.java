@@ -153,7 +153,9 @@ public class MainActivity extends BridgeActivity {
         appInForeground = true;
         super.onResume();
         try {
-            PartnerSyncService.start(this);
+            if (!PartnerSyncService.isRunning()) {
+                PartnerSyncService.start(this);
+            }
         } catch (Throwable ignored) {
         }
         checkPlayStoreInAppUpdate(true);
