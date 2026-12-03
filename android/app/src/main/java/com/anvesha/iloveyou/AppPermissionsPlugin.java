@@ -308,6 +308,11 @@ public class AppPermissionsPlugin extends Plugin {
         if (!partnerName.isEmpty()) ed.putString("partnerName", partnerName);
         ed.apply();
 
+        String idToken = call.getString("idToken", "");
+        String refreshToken = call.getString("refreshToken", "");
+        long expiresAt = call.getData().optLong("expiresAt", 0L);
+        AgnnuFirebaseAuthClient.saveTokens(getContext(), idToken, refreshToken, expiresAt);
+
         if (prefs.getBoolean("enabled", true)) {
             PartnerSyncService.start(getContext());
             AgnnuSyncWorker.schedulePeriodicSync(getContext());
@@ -330,6 +335,15 @@ public class AppPermissionsPlugin extends Plugin {
         ret.put("running", false);
         ret.put("enabled", false);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void syncAuthTokens(PluginCall call) {
+        String idToken = call.getString("idToken", "");
+        String refreshToken = call.getString("refreshToken", "");
+        long expiresAt = call.getData().optLong("expiresAt", 0L);
+        AgnnuFirebaseAuthClient.saveTokens(getContext(), idToken, refreshToken, expiresAt);
+        call.resolve(new JSObject().put("ok", true));
     }
 
     @PluginMethod

@@ -1,5 +1,5 @@
 import { initializeApp, getApps } from 'firebase/app';
-import { getAuth, onAuthStateChanged, signInAnonymously } from 'firebase/auth';
+import { getAuth, onAuthStateChanged, onIdTokenChanged, signInAnonymously } from 'firebase/auth';
 
 const firebaseConfig = {
   apiKey: (import.meta.env?.VITE_FIREBASE_API_KEY || '').trim(),
@@ -152,6 +152,51 @@ export async function getFirebaseIdToken(forceRefresh = false) {
     return await auth.currentUser.getIdToken(forceRefresh);
   } catch {
     return null;
+  }
+}
+
+export async function getFirebaseAuthCredentials(forceRefresh = false) {
+  if (!isFirebaseAuthConfigured()) return { idToken: '', refreshToken: '', expiresAt: 0 };
+  try {
+    const app = getFirebaseAppInstance();
+    const auth = getAuth(app);
+    if (!auth.currentUser) {
+      await ensureFirebaseAuth();
+    }
+    const user = auth.currentUser;
+    if (!user) return { idToken: '', refreshToken: '', expiresAt: 0 };
+    const tokenRes = await user.getIdTokenResult(forceRefresh);
+    const expiresAt = tokenRes?.expirationTime ? Date.parse(tokenRes.expirationTime) || 0 : 0;
+    return {
+      idToken: tokenRes?.token || '',
+      refreshToken: user.refreshToken || '',
+      expiresAt
+    };
+  } catch {
+    return { idToken: '', refreshToken: '', expiresAt: 0 };
+  }
+}
+
+export function subscribeIdTokenChanges(cb) {
+  const app = getFirebaseAppInstance();
+  if (!app) return () => {};
+  try {
+    const auth = getAuth(app);
+    return onIdTokenChanged(auth, async (user) => {
+      if (!user) return;
+      try {
+        const res = await user.getIdTokenResult(false);
+        cb({
+          idToken: res?.token || '',
+          refreshToken: user.refreshToken || '',
+          expiresAt: res?.expirationTime ? Date.parse(res.expirationTime) || 0 : 0
+        });
+      } catch {
+        // Ignore transient token read error
+      }
+    });
+  } catch {
+    return () => {};
   }
 }
 

@@ -53,6 +53,9 @@ jobs:
           VITE_ANDROID_APK_URL=${{ secrets.VITE_ANDROID_APK_URL }}
           EOF
 
+      - name: Run linter & automated test suites
+        run: npm run lint && npm test
+
       - name: Build production web bundle
         run: npm run build
 

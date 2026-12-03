@@ -72,6 +72,7 @@ public class PartnerSyncService extends Service implements LocationListener {
 
     private String lastStatusFingerprint = "";
     private long lastStatusSentAt = 0;
+    private int consecutivePollFailures = 0;
     private BroadcastReceiver deviceStateReceiver = null;
 
     public static boolean isRunning() {
@@ -119,7 +120,10 @@ public class PartnerSyncService extends Service implements LocationListener {
                 pollCoupleSignalsSafely();
                 PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
                 boolean interactive = pm == null || pm.isInteractive();
-                scheduleNextPoll(interactive ? 4L : 12L);
+                long baseDelay = interactive ? 15L : 45L;
+                int shift = Math.min(3, Math.max(0, consecutivePollFailures));
+                long nextDelay = Math.min(180L, baseDelay << shift);
+                scheduleNextPoll(nextDelay);
             }, delaySeconds, TimeUnit.SECONDS);
         } catch (Throwable ignored) {
         }
@@ -281,7 +285,7 @@ public class PartnerSyncService extends Service implements LocationListener {
             conn.setReadTimeout(4500);
             conn.setRequestMethod("POST");
             conn.setRequestProperty("X-HTTP-Method-Override", "PATCH");
-            conn.setRequestProperty("X-Goog-Api-Key", apiKey);
+            AgnnuFirebaseAuthClient.applyAuthHeaders(this, conn, apiKey);
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
             conn.setDoOutput(true);
             try (OutputStream os = conn.getOutputStream()) {
@@ -498,7 +502,7 @@ public class PartnerSyncService extends Service implements LocationListener {
             conn.setReadTimeout(6000);
             conn.setRequestMethod("POST");
             conn.setRequestProperty("X-HTTP-Method-Override", "PATCH");
-            conn.setRequestProperty("X-Goog-Api-Key", apiKey);
+            AgnnuFirebaseAuthClient.applyAuthHeaders(this, conn, apiKey);
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
             conn.setDoOutput(true);
             try (OutputStream os = conn.getOutputStream()) {
@@ -525,7 +529,9 @@ public class PartnerSyncService extends Service implements LocationListener {
             }
             pushDeviceStatusIfChanged(false, "on");
             pollCoupleSignals();
+            consecutivePollFailures = 0;
         } catch (Throwable ignored) {
+            consecutivePollFailures = Math.min(6, consecutivePollFailures + 1);
         }
     }
 
@@ -549,12 +555,14 @@ public class PartnerSyncService extends Service implements LocationListener {
         conn.setConnectTimeout(6000);
         conn.setReadTimeout(6000);
         conn.setRequestMethod("GET");
-        conn.setRequestProperty("X-Goog-Api-Key", apiKey);
+        AgnnuFirebaseAuthClient.applyAuthHeaders(this, conn, apiKey);
         int code = conn.getResponseCode();
         if (code != 200) {
             conn.disconnect();
+            consecutivePollFailures = Math.min(6, consecutivePollFailures + 1);
             return;
         }
+        consecutivePollFailures = 0;
 
         StringBuilder sb = new StringBuilder();
         try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {

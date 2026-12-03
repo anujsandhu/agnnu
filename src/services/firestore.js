@@ -558,23 +558,6 @@ function mergeWhisperReactions(liveMap = {}, signalMap = {}) {
   return out;
 }
 
-export function mergeCoupleState(liveData, signalData) {
-  const safeLive = liveData || {};
-  const safeSig = signalData || {};
-  const sigAlarmCleared = safeSig.activeAlarm === null && (safeSig.activeAlarmClearedAt || 0) >= (safeLive.activeAlarm?.at || 0);
-  const activeAlarm = sigAlarmCleared
-    ? null
-    : pickNewerEntry(safeSig.activeAlarm, safeLive.activeAlarm, 'at');
-  const whisperHistory = mergeWhisperHistory(safeLive, safeSig);
-  const whisperClearedAt = Math.max(Number(safeLive.whisperClearedAt || 0), Number(safeSig.whisperClearedAt || 0));
-  const rawLatest = whisperHistory[whisperHistory.length - 1]
-    || pickNewerByAnyTs(safeSig.secretWhisper, safeLive.secretWhisper);
-  const latestWhisper = (rawLatest && (!whisperClearedAt || getEntryTs(rawLatest) > whisperClearedAt))
-    ? rawLatest
-    : { ...DEFAULT_COUPLE_STATE.secretWhisper, id: 'w-default', text: whisperClearedAt ? '' : DEFAULT_COUPLE_STATE.secretWhisper.text };
-  const chatRetention = pickNewerEntry(safeSig.chatRetention, safeLive.chatRetention, 'updatedAt')
-    || DEFAULT_COUPLE_STATE.chatRetention;
-
 function mergeStudyChallenges(liveList = [], sigList = []) {
   const byId = new Map();
   for (const item of [...(Array.isArray(liveList) ? liveList : []), ...(Array.isArray(sigList) ? sigList : [])]) {
@@ -603,6 +586,23 @@ function mergeStudyChallenges(liveList = [], sigList = []) {
     .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
     .slice(0, 24);
 }
+
+export function mergeCoupleState(liveData, signalData) {
+  const safeLive = liveData || {};
+  const safeSig = signalData || {};
+  const sigAlarmCleared = safeSig.activeAlarm === null && (safeSig.activeAlarmClearedAt || 0) >= (safeLive.activeAlarm?.at || 0);
+  const activeAlarm = sigAlarmCleared
+    ? null
+    : pickNewerEntry(safeSig.activeAlarm, safeLive.activeAlarm, 'at');
+  const whisperHistory = mergeWhisperHistory(safeLive, safeSig);
+  const whisperClearedAt = Math.max(Number(safeLive.whisperClearedAt || 0), Number(safeSig.whisperClearedAt || 0));
+  const rawLatest = whisperHistory[whisperHistory.length - 1]
+    || pickNewerByAnyTs(safeSig.secretWhisper, safeLive.secretWhisper);
+  const latestWhisper = (rawLatest && (!whisperClearedAt || getEntryTs(rawLatest) > whisperClearedAt))
+    ? rawLatest
+    : { ...DEFAULT_COUPLE_STATE.secretWhisper, id: 'w-default', text: whisperClearedAt ? '' : DEFAULT_COUPLE_STATE.secretWhisper.text };
+  const chatRetention = pickNewerEntry(safeSig.chatRetention, safeLive.chatRetention, 'updatedAt')
+    || DEFAULT_COUPLE_STATE.chatRetention;
 
   return {
     ...DEFAULT_COUPLE_STATE,

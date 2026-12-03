@@ -247,7 +247,7 @@ public class AgnnuCoupleWidgetProvider extends AppWidgetProvider {
 
                 JSONObject rootFields = new JSONObject();
                 rootFields.put("lastAiPush", new JSONObject().put("mapValue", new JSONObject().put("fields", pushFields)));
-                patchCoupleSignals(projectId, apiKey, "lastAiPush", rootFields);
+                patchCoupleSignals(ctx, projectId, apiKey, "lastAiPush", rootFields);
                 showToast(ctx, "Sent AI Flirt Push 💘 to " + partnerName);
                 return;
             }
@@ -261,14 +261,14 @@ public class AgnnuCoupleWidgetProvider extends AppWidgetProvider {
 
             JSONObject rootFields = new JSONObject();
             rootFields.put("lastPing", new JSONObject().put("mapValue", new JSONObject().put("fields", pingFields)));
-            patchCoupleSignals(projectId, apiKey, "lastPing", rootFields);
+            patchCoupleSignals(ctx, projectId, apiKey, "lastPing", rootFields);
             showToast(ctx, "Sent " + pingLabel + " to " + partnerName + "!");
         } catch (Throwable ignored) {
             showToast(ctx, "Saved offline · Try again when online");
         }
     }
 
-    private static void patchCoupleSignals(String projectId, String apiKey, String fieldPath, JSONObject rootFields) throws Exception {
+    private static void patchCoupleSignals(Context ctx, String projectId, String apiKey, String fieldPath, JSONObject rootFields) throws Exception {
         String endpoint = String.format(
             Locale.US,
             "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents/appSettings/coupleSignals?updateMask.fieldPaths=%s",
@@ -281,7 +281,7 @@ public class AgnnuCoupleWidgetProvider extends AppWidgetProvider {
         conn.setReadTimeout(6000);
         conn.setRequestMethod("POST");
         conn.setRequestProperty("X-HTTP-Method-Override", "PATCH");
-        conn.setRequestProperty("X-Goog-Api-Key", apiKey);
+        AgnnuFirebaseAuthClient.applyAuthHeaders(ctx, conn, apiKey);
         conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
         conn.setDoOutput(true);
         try (OutputStream os = conn.getOutputStream()) {
@@ -311,7 +311,7 @@ public class AgnnuCoupleWidgetProvider extends AppWidgetProvider {
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(6000);
             conn.setRequestMethod("GET");
-            conn.setRequestProperty("X-Goog-Api-Key", apiKey);
+            AgnnuFirebaseAuthClient.applyAuthHeaders(ctx, conn, apiKey);
             if (conn.getResponseCode() == 200) {
                 StringBuilder sb = new StringBuilder();
                 try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {

@@ -74,7 +74,12 @@ import {
   savePortraitToCache
 } from './utils/imageCache.js';
 import { isCloudinaryConfigured, uploadToCloudinary, destroyCloudinaryMedia } from './services/cloudinary.js';
-import { attachAuthObserver, ensureFirebaseAuth } from './services/auth.js';
+import {
+  attachAuthObserver,
+  ensureFirebaseAuth,
+  getFirebaseAuthCredentials,
+  subscribeIdTokenChanges
+} from './services/auth.js';
 import {
   SyncEngine,
   NetworkMonitor,
@@ -136,6 +141,7 @@ import {
   showAppUpdateNotification,
   showInstantNotification,
   showTypingNotification,
+  syncNativeAuthTokens,
   syncNativeBackgroundService,
   syncScheduledReminders,
   updateNativeWidget
@@ -1162,23 +1168,38 @@ export default function App() {
     syncScheduledReminders(occasions);
   }, [notifEnabled, specialDates]);
 
-  // Keep Android native background service active for real-time GPS & partner notifications
+  // Keep Android native background service + Firebase tokens synced for real-time GPS & partner notifications
   useEffect(() => {
-    if (lockState.locked || !identityChosen) return;
+    if (lockState.locked || !identityChosen) return undefined;
     const restCfg = getFirebaseRestConfig();
-    if (!restCfg.projectId || !restCfg.apiKey) return;
+    if (!restCfg.projectId || !restCfg.apiKey) return undefined;
+    let alive = true;
     const partnerId = me === 'anuj' ? 'anvesha' : 'anuj';
     const partnerName =
       coupleState?.profiles?.[partnerId]?.displayName || (partnerId === 'anvesha' ? 'Anvesha' : 'Anuj');
-    syncNativeBackgroundService({
-      projectId: restCfg.projectId,
-      apiKey: restCfg.apiKey,
-      me,
-      partnerId,
-      partnerName,
-      sharingLocation: permStatus.location === 'granted' ? sharingLocation : false,
-      enabled: true
+
+    getFirebaseAuthCredentials(false).then((creds) => {
+      if (!alive) return;
+      syncNativeBackgroundService({
+        projectId: restCfg.projectId,
+        apiKey: restCfg.apiKey,
+        me,
+        partnerId,
+        partnerName,
+        sharingLocation: permStatus.location === 'granted' ? sharingLocation : false,
+        enabled: true,
+        ...creds
+      });
     });
+
+    const unsubToken = subscribeIdTokenChanges((creds) => {
+      syncNativeAuthTokens(creds);
+    });
+
+    return () => {
+      alive = false;
+      unsubToken?.();
+    };
   }, [
     lockState.locked,
     identityChosen,

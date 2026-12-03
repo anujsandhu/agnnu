@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "node scripts/generate-icons.mjs && node scripts/generate-version.mjs && vite --host",
     "build": "node scripts/generate-icons.mjs && node scripts/generate-version.mjs && vite build",
+    "lint": "eslint src api scripts",
     "test": "node --test project-intelligence/scripts/project-intelligence.test.mjs scripts/agnnu-v4.test.mjs scripts/agnnu-v5.test.mjs scripts/agnnu-security.test.mjs",
     "preview": "vite preview --host --port 4173",
     "start": "vite preview --host --port 4173",
@@ -47,8 +48,11 @@
   "devDependencies": {
     "@capacitor/android": "^9.0.0",
     "@capacitor/cli": "^9.0.0",
+    "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.2.2",
     "@vitejs/plugin-react": "^6.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
     "rollup-plugin-visualizer": "7.3.0",
     "tailwindcss": "^4.2.2",
     "vite": "^8.0.3"

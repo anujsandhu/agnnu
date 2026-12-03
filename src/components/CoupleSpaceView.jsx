@@ -3146,7 +3146,7 @@ export default function CoupleSpaceView({
           onChangeRetention={handleChangeChatRetention}
           onClearChat={handleClearWhisperChat}
           onExportChat={handleExportWhisperChat}
-          onBuzzPartner={() => handleQuickPing('Thinking of you 🤍')}
+          onBuzzPartner={() => handleSendPing({ emoji: '🤍', label: 'Thinking of you' })}
           quickReplies={WHISPER_QUICK_REPLIES}
           draft={whisperDraft}
           setDraft={setWhisperDraft}

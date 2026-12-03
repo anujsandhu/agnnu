@@ -29,6 +29,7 @@ import StudyMusicPlayer from './StudyMusicPlayer.jsx';
 import StudyWalkthroughModal from './StudyWalkthroughModal.jsx';
 import { FocusTimerCard } from './study/FocusTimerCard.jsx';
 import { m3CardProps, M3_TOAST_MOTION } from '../utils/androidMotion.js';
+import { launchConfetti } from '../utils/confetti.js';
 import { getIstDateKey } from '../utils/istTime.js';
 import { scheduleStudyReminders } from '../utils/notifications.js';
 import { generateStudyQuickQuiz } from '../services/groq.js';
@@ -47,6 +48,18 @@ import {
   sanitizeSubjectList,
   saveStudyData
 } from '../utils/studyStorage.js';
+
+const CUSTOM_MINUTE_OPTIONS = [
+  { id: '10', label: '10 mins' },
+  { id: '15', label: '15 mins' },
+  { id: '20', label: '20 mins' },
+  { id: '25', label: '25 mins' },
+  { id: '30', label: '30 mins' },
+  { id: '45', label: '45 mins' },
+  { id: '60', label: '60 mins' },
+  { id: '90', label: '90 mins' },
+  { id: '120', label: '120 mins' }
+];
 
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, h) => ({
   id: String(h),

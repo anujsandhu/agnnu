@@ -229,7 +229,10 @@ export async function syncNativeBackgroundService({
   partnerId,
   partnerName,
   sharingLocation = true,
-  enabled = true
+  enabled = true,
+  idToken = '',
+  refreshToken = '',
+  expiresAt = 0
 } = {}) {
   if (!isCapacitorNative()) return null;
   try {
@@ -240,8 +243,20 @@ export async function syncNativeBackgroundService({
       partnerId,
       partnerName,
       sharingLocation,
-      enabled
+      enabled,
+      idToken,
+      refreshToken,
+      expiresAt
     });
+  } catch {
+    return null;
+  }
+}
+
+export async function syncNativeAuthTokens({ idToken = '', refreshToken = '', expiresAt = 0 } = {}) {
+  if (!isCapacitorNative() || (!idToken && !refreshToken)) return null;
+  try {
+    return await AppPermissions.syncAuthTokens({ idToken, refreshToken, expiresAt });
   } catch {
     return null;
   }

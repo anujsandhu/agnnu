@@ -246,7 +246,7 @@ public final class AgnnuWidgetStore {
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(6000);
             conn.setRequestMethod("POST");
-            conn.setRequestProperty("X-Goog-Api-Key", apiKey);
+            AgnnuFirebaseAuthClient.applyAuthHeaders(appCtx, conn, apiKey);
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
             conn.setDoOutput(true);
             conn.getOutputStream().write(queryJson.getBytes("UTF-8"));

@@ -22,6 +22,49 @@ export async function collectTestResults({ runTests = true, runGradleTests = tru
   const instrTestRaw = await fs.readFile(instrTestPath, 'utf8').catch(() => '');
   const instrExpectedPkg = instrTestRaw.match(/assertEquals\(\s*"([^"]+)"/)?.[1] || null;
 
+  // Discover and execute app JS test suites (scripts/agnnu-*.test.mjs)
+  const scriptsDir = resolve(PATHS.repoRoot, 'scripts');
+  const scriptEntries = await fs.readdir(scriptsDir).catch(() => []);
+  const appTestFiles = scriptEntries
+    .filter((f) => f.endsWith('.test.mjs'))
+    .sort()
+    .map((f) => resolve(scriptsDir, f));
+
+  let appJsSuite = { executed: false, passed: 0, failed: 0, skipped: 0, total: 0, durationMs: 0, output: '' };
+  if (runTests && appTestFiles.length > 0) {
+    const t0 = Date.now();
+    try {
+      const { stdout, stderr } = await execFileAsync('node', ['--test', ...appTestFiles], {
+        cwd: PATHS.repoRoot,
+        timeout: 60000
+      });
+      const text = `${stdout}\n${stderr}`;
+      const passMatch = text.match(/(?:#|ℹ)\s*pass\s+(\d+)/i);
+      const failMatch = text.match(/(?:#|ℹ)\s*fail\s+(\d+)/i);
+      const skipMatch = text.match(/(?:#|ℹ)\s*skipped\s+(\d+)/i);
+      const totalMatch = text.match(/(?:#|ℹ)\s*tests\s+(\d+)/i);
+      appJsSuite = {
+        executed: true,
+        passed: Number(passMatch?.[1] || 0),
+        failed: Number(failMatch?.[1] || 0),
+        skipped: Number(skipMatch?.[1] || 0),
+        total: Number(totalMatch?.[1] || 0),
+        durationMs: Date.now() - t0,
+        output: stdout.slice(-1500)
+      };
+    } catch (err) {
+      appJsSuite = {
+        executed: true,
+        passed: 0,
+        failed: 1,
+        skipped: 0,
+        total: 1,
+        durationMs: Date.now() - t0,
+        output: (err?.stdout || err?.stderr || err?.message || '').slice(-1500)
+      };
+    }
+  }
+
   // Execute node:test suite for project-intelligence itself
   let intelSuite = { executed: false, passed: 0, failed: 0, skipped: 0, total: 0, durationMs: 0, output: '' };
   const testFile = resolve(PATHS.intelRoot, 'scripts/project-intelligence.test.mjs');
@@ -75,9 +118,9 @@ export async function collectTestResults({ runTests = true, runGradleTests = tru
       });
       androidUnitTest = {
         executed: true,
-        status: 'passed_stub',
+        status: unitTestRaw.includes('2 + 2') ? 'passed_stub' : 'passed',
         durationMs: Date.now() - t0,
-        note: unitTestRaw.includes('2 + 2') ? 'Template ExampleUnitTest passed (trivial 2+2 stub)' : 'Passed'
+        note: unitTestRaw.includes('2 + 2') ? 'Template ExampleUnitTest passed (trivial 2+2 stub)' : 'Android JUnit tests passed'
       };
     } catch (err) {
       androidUnitTest = {
@@ -89,12 +132,14 @@ export async function collectTestResults({ runTests = true, runGradleTests = tru
     }
   }
 
+  const androidPassCount = androidUnitTest.executed && androidUnitTest.status !== 'failed' ? 1 : 0;
   return {
-    hasAppJsTests: false,
+    hasAppJsTests: appTestFiles.length > 0,
     hasJsTestScript,
     hasLintScript,
     hasTypecheckScript,
-    appTestFilesCount: 0,
+    appTestFilesCount: appTestFiles.length,
+    appJsTests: appJsSuite,
     intelligenceTests: intelSuite,
     android: {
       unitTest: androidUnitTest,
@@ -105,9 +150,13 @@ export async function collectTestResults({ runTests = true, runGradleTests = tru
         packageMismatch: Boolean(instrExpectedPkg && instrExpectedPkg !== appId)
       }
     },
-    totalTests: intelSuite.total + (androidUnitTest.executed ? 1 : 0),
-    passedTests: intelSuite.passed + (androidUnitTest.status === 'passed_stub' ? 1 : 0),
-    failedTests: intelSuite.failed + (androidUnitTest.status === 'failed' ? 1 : 0) + (instrExpectedPkg && instrExpectedPkg !== appId ? 1 : 0),
-    skippedTests: intelSuite.skipped + (androidUnitTest.executed ? 0 : 1)
+    totalTests: intelSuite.total + appJsSuite.total + (androidUnitTest.executed ? 1 : 0),
+    passedTests: intelSuite.passed + appJsSuite.passed + androidPassCount,
+    failedTests:
+      intelSuite.failed +
+      appJsSuite.failed +
+      (androidUnitTest.status === 'failed' ? 1 : 0) +
+      (instrExpectedPkg && instrExpectedPkg !== appId ? 1 : 0),
+    skippedTests: intelSuite.skipped + appJsSuite.skipped + (androidUnitTest.executed ? 0 : 1)
   };
 }

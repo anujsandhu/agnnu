@@ -86,7 +86,7 @@ public class AgnnuSyncWorker extends Worker {
         }
     }
 
-    private static int compareSemver(String a, String b) {
+    public static int compareSemver(String a, String b) {
         String[] pa = (a == null ? "0.0.0" : a).replaceFirst("^[vV]", "").split("\\.");
         String[] pb = (b == null ? "0.0.0" : b).replaceFirst("^[vV]", "").split("\\.");
         int len = Math.max(Math.max(pa.length, pb.length), 3);
@@ -113,7 +113,7 @@ public class AgnnuSyncWorker extends Worker {
             conn.setConnectTimeout(5000);
             conn.setReadTimeout(5000);
             conn.setRequestMethod("GET");
-            conn.setRequestProperty("X-Goog-Api-Key", apiKey);
+            AgnnuFirebaseAuthClient.applyAuthHeaders(ctx, conn, apiKey);
             int code = conn.getResponseCode();
             if (code != 200) {
                 conn.disconnect();
@@ -245,7 +245,7 @@ public class AgnnuSyncWorker extends Worker {
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(6000);
             conn.setRequestMethod("GET");
-            conn.setRequestProperty("X-Goog-Api-Key", apiKey);
+            AgnnuFirebaseAuthClient.applyAuthHeaders(ctx, conn, apiKey);
             int code = conn.getResponseCode();
             if (code == 200) {
                 StringBuilder sb = new StringBuilder();
