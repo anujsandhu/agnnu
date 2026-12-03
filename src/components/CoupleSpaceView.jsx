@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, Reorder, motion, useDragControls } from 'framer-motion';
 import {
   Alarm,
@@ -14,7 +13,6 @@ import {
   BellSlash,
   Camera,
   CaretDown,
-  CaretLeft,
   CaretUp,
   CellSignalFull,
   Check,
@@ -34,6 +32,7 @@ import {
   WifiHigh,
   X
 } from '@phosphor-icons/react';
+const WhisperChatModal = lazy(() => import('./WhisperChatModal.jsx'));
 import {
   Bell3D,
   BucketStar3D,
@@ -100,6 +99,12 @@ import {
   OPS,
   SyncEngine
 } from '../services/offline/index.js';
+import {
+  getRetentionCutoffMs,
+  getRetentionOption,
+  isChatMuted,
+  setChatMuted
+} from '../utils/chatPreferences.js';
 import {
   generateFreshAlarmMessage,
   generateFreshLoveNoteSuggestion,
@@ -308,7 +313,9 @@ function WhisperThread({ messages, me, partnerName, showTyping, expanded = false
                     : 'rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-primary)]'
               }`}
             >
-              <p className="m-0 break-words">{msg.text}</p>
+              <p className="m-0 break-words">
+                {msg.text || (msg.attachmentIds?.length || msg.attachmentUrls?.length ? '📷 Photo' : '')}
+              </p>
             </div>
             <span className={`mt-1 px-1.5 text-[var(--text-muted)] ${expanded ? 'text-[10.5px]' : 'text-[9.5px]'}`}>
               {isMine ? (
@@ -428,7 +435,8 @@ export default function CoupleSpaceView({
   const [optimisticWhispers, setOptimisticWhispers] = useState([]);
   const [whisperSending, setWhisperSending] = useState(false);
   const [whisperFullOpen, setWhisperFullOpen] = useState(false);
-  const whisperScrollRef = useRef(null);
+  const [chatMuted, setChatMutedState] = useState(() => isChatMuted());
+  const [localRetentionOverride, setLocalRetentionOverride] = useState(null);
   const [alarmMode, setAlarmMode] = useState(getSavedAlarmMode);
   const [alarmDraft, setAlarmDraft] = useState('');
   const [alarmStatus, setAlarmStatus] = useState('');
@@ -536,18 +544,23 @@ export default function CoupleSpaceView({
     });
 
     const refreshLocalMessages = () => {
-      MessagingEngine.listMessages('main', { pageSize: 150 })
+      MessagingEngine.listMessages('main', { pageSize: 300 })
         .then((rows) => {
           setOptimisticWhispers(
             rows
-              .filter((r) => !r.deletedAt && r.text)
+              .filter((r) => !r.deletedAt && (r.text || r.attachmentIds?.length || r.attachmentUrls?.length))
               .map((r) => ({
                 id: r.messageId,
                 from: r.senderId,
-                text: r.text,
+                text: r.text || '',
                 at: r.serverCreatedAt || r.clientCreatedAt,
                 createdAt: r.clientCreatedAt,
                 editedAt: r.editedAt,
+                attachmentIds: r.attachmentIds || [],
+                attachmentUrls: r.attachmentUrls || [],
+                replyToMessageId: r.replyToMessageId || null,
+                replyPreview: r.replyPreview || null,
+                reactions: r.reactions || {},
                 deliveryStatus: r.deliveryStatus
               }))
           );
@@ -579,23 +592,39 @@ export default function CoupleSpaceView({
   const myMood = localMoodOverride || coupleState?.moods?.[me] || 'Happy 😊';
   const partnerMood = coupleState?.moods?.[partnerKey] || 'Happy 😊';
   const lastPing = coupleState?.lastPing;
+  const syncedRetentionDays = coupleState?.chatRetention?.days;
+  useEffect(() => {
+    if (localRetentionOverride !== null && Number(syncedRetentionDays) === Number(localRetentionOverride)) {
+      setLocalRetentionOverride(null);
+    }
+  }, [syncedRetentionDays, localRetentionOverride]);
+
+  const activeRetentionDays =
+    localRetentionOverride !== null
+      ? localRetentionOverride
+      : (syncedRetentionDays !== undefined && syncedRetentionDays !== null ? Number(syncedRetentionDays) : 1);
+  const activeRetentionOption = getRetentionOption(activeRetentionDays);
+  const whisperClearedAt = Number(coupleState?.whisperClearedAt || 0);
+
   const secretWhisper = coupleState?.secretWhisper || null;
   const allWhisperMessages = useMemo(() => {
     const syncedRaw = [
       ...(Array.isArray(coupleState?.whisperHistory) ? coupleState.whisperHistory : []),
-      ...(secretWhisper?.text ? [secretWhisper] : [])
+      ...(secretWhisper?.text || secretWhisper?.attachmentUrls?.length ? [secretWhisper] : [])
     ];
     const byId = new Map();
     for (const item of syncedRaw) {
-      if (!item?.text) continue;
+      if (!item?.text && !item?.attachmentUrls?.length) continue;
       const ts = item.at || item.createdAt || 0;
+      if (whisperClearedAt > 0 && item.id !== 'w-default' && ts <= whisperClearedAt) continue;
       const id = item.id || `w-${ts}-${item.from || 'anuj'}`;
       byId.set(id, { ...item, id, at: ts, createdAt: item.createdAt || ts });
     }
     const syncedList = Array.from(byId.values());
     for (const opt of optimisticWhispers) {
-      if (!opt?.text) continue;
+      if (!opt?.text && !opt?.attachmentIds?.length && !opt?.attachmentUrls?.length) continue;
       const optTs = opt.at || opt.createdAt || 0;
+      if (whisperClearedAt > 0 && optTs <= whisperClearedAt) continue;
       const matched = syncedList.find(
         (s) => s.id === opt.id || (s.from === opt.from && s.text === opt.text && Math.abs((s.at || 0) - optTs) < 15000)
       );
@@ -603,7 +632,12 @@ export default function CoupleSpaceView({
         byId.set(matched.id, {
           ...matched,
           deliveryStatus: opt.deliveryStatus || matched.deliveryStatus || DELIVERY_STATUS.SERVER_ACCEPTED,
-          editedAt: opt.editedAt || matched.editedAt
+          editedAt: opt.editedAt || matched.editedAt,
+          reactions: { ...(matched.reactions || {}), ...(opt.reactions || {}) },
+          attachmentIds: matched.attachmentIds?.length ? matched.attachmentIds : opt.attachmentIds,
+          attachmentUrls: matched.attachmentUrls?.length ? matched.attachmentUrls : opt.attachmentUrls,
+          replyToMessageId: matched.replyToMessageId || opt.replyToMessageId,
+          replyPreview: matched.replyPreview || opt.replyPreview
         });
       } else if (!byId.has(opt.id)) {
         byId.set(opt.id, opt);
@@ -614,13 +648,14 @@ export default function CoupleSpaceView({
       list = list.filter((w) => w.id !== 'w-default');
     }
     list.sort((a, b) => (a.at || a.createdAt || 0) - (b.at || b.createdAt || 0));
-    return list.slice(-150);
-  }, [coupleState?.whisperHistory, secretWhisper, optimisticWhispers]);
+    return list.slice(-300);
+  }, [coupleState?.whisperHistory, secretWhisper, optimisticWhispers, whisperClearedAt]);
 
   const fullWhisperMessages = useMemo(() => {
-    const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+    const cutoff = getRetentionCutoffMs(activeRetentionDays);
+    if (!cutoff) return allWhisperMessages;
     return allWhisperMessages.filter((w) => (w.at || w.createdAt || 0) >= cutoff);
-  }, [allWhisperMessages]);
+  }, [allWhisperMessages, activeRetentionDays]);
 
   const whisperMessages = useMemo(
     () => (fullWhisperMessages.length > 0 ? fullWhisperMessages : allWhisperMessages).slice(-5),
@@ -628,31 +663,10 @@ export default function CoupleSpaceView({
   );
 
   useEffect(() => {
-    if (!whisperFullOpen) return undefined;
-    const scrollToBottom = () => {
-      if (whisperScrollRef.current) {
-        whisperScrollRef.current.scrollTop = whisperScrollRef.current.scrollHeight;
-      }
-    };
     if (whisperFullOpen && isOnline) {
       MessagingEngine.markConversationRead('main', me).catch(() => {});
     }
-    const raf = requestAnimationFrame(scrollToBottom);
-    const onBack = (e) => {
-      e.preventDefault();
-      setWhisperFullOpen(false);
-    };
-    const onKey = (e) => {
-      if (e.key === 'Escape') setWhisperFullOpen(false);
-    };
-    window.addEventListener('agnnu:back', onBack);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener('agnnu:back', onBack);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [whisperFullOpen, fullWhisperMessages.length]);
+  }, [whisperFullOpen, fullWhisperMessages.length, isOnline, me]);
 
   const myLoc = coupleState?.locations?.[me];
   const partnerLoc = coupleState?.locations?.[partnerKey];
@@ -870,7 +884,10 @@ export default function CoupleSpaceView({
     }
   };
 
-  const submitWhisperText = async (rawText, { fromDraft = false } = {}) => {
+  const submitWhisperText = async (
+    rawText,
+    { fromDraft = false, replyToMessageId = null, replyPreview = null } = {}
+  ) => {
     const text = String(rawText || '').trim();
     if (!text || whisperSending) return;
     haptic?.(10);
@@ -880,7 +897,9 @@ export default function CoupleSpaceView({
       const msg = await MessagingEngine.sendMessage({
         conversationId: 'main',
         senderId: me,
-        text
+        text,
+        replyToMessageId,
+        replyPreview
       });
       const mapped = {
         id: msg.messageId,
@@ -888,9 +907,11 @@ export default function CoupleSpaceView({
         text: msg.text,
         at: msg.clientCreatedAt,
         createdAt: msg.clientCreatedAt,
+        replyToMessageId: msg.replyToMessageId,
+        replyPreview: msg.replyPreview,
         deliveryStatus: isOnline ? DELIVERY_STATUS.SERVER_ACCEPTED : DELIVERY_STATUS.LOCAL_PENDING
       };
-      setOptimisticWhispers((prev) => [...prev.slice(-149), mapped]);
+      setOptimisticWhispers((prev) => [...prev.slice(-299), mapped]);
       if (isOnline) {
         flashSent('Sent 💌');
       }
@@ -899,6 +920,156 @@ export default function CoupleSpaceView({
     } finally {
       setWhisperSending(false);
     }
+  };
+
+  const handleSendWhisperPhoto = async (attachment, captionText = '', { replyToMessageId = null, replyPreview = null } = {}) => {
+    if (!attachment?.attachmentId || whisperSending) return;
+    haptic?.(10);
+    setWhisperSending(true);
+    try {
+      let uploadOpId = null;
+      if (!attachment.remoteUrl) {
+        const uploadOp = await SyncEngine.executeLocalFirst({
+          type: OPS.ATTACHMENT_UPLOAD,
+          entityType: 'attachment',
+          entityId: attachment.attachmentId,
+          payload: { attachmentId: attachment.attachmentId }
+        });
+        uploadOpId = uploadOp.opId;
+      }
+      const msg = await MessagingEngine.sendMessage({
+        conversationId: 'main',
+        senderId: me,
+        text: captionText || '',
+        messageType: 'image',
+        attachmentIds: [attachment.attachmentId],
+        attachmentUrls: attachment.remoteUrl ? [attachment.remoteUrl] : [],
+        dependsOnAttachmentOpId: uploadOpId,
+        replyToMessageId,
+        replyPreview
+      });
+      const mapped = {
+        id: msg.messageId,
+        from: msg.senderId,
+        text: msg.text || '📷 Photo',
+        at: msg.clientCreatedAt,
+        createdAt: msg.clientCreatedAt,
+        attachmentIds: msg.attachmentIds,
+        attachmentUrls: msg.attachmentUrls,
+        replyToMessageId: msg.replyToMessageId,
+        replyPreview: msg.replyPreview,
+        deliveryStatus: isOnline ? DELIVERY_STATUS.SERVER_ACCEPTED : DELIVERY_STATUS.LOCAL_PENDING
+      };
+      setOptimisticWhispers((prev) => [...prev.slice(-299), mapped]);
+    } finally {
+      setWhisperSending(false);
+    }
+  };
+
+  const handleEditWhisper = async (messageId, nextText) => {
+    try {
+      await MessagingEngine.editMessage({ conversationId: 'main', messageId, senderId: me, nextText });
+      setOptimisticWhispers((prev) =>
+        prev.map((m) => (m.id === messageId ? { ...m, text: nextText, editedAt: Date.now() } : m))
+      );
+      flashSent('Updated');
+    } catch {
+      // Non-local remote-only whisper fallback
+      setOptimisticWhispers((prev) =>
+        prev.map((m) => (m.id === messageId ? { ...m, text: nextText, editedAt: Date.now() } : m))
+      );
+    }
+  };
+
+  const handleDeleteWhisper = async (messageId) => {
+    await MessagingEngine.deleteMessage({ conversationId: 'main', messageId, requesterId: me }).catch(() => {});
+    setOptimisticWhispers((prev) => prev.filter((m) => m.id !== messageId));
+  };
+
+  const handleReactWhisper = async (messageId, emoji) => {
+    await MessagingEngine.reactToMessage({
+      conversationId: 'main',
+      messageId,
+      reactorId: me,
+      emoji
+    }).catch(() => {});
+    setOptimisticWhispers((prev) =>
+      prev.map((m) => {
+        if (m.id !== messageId) return m;
+        const cur = m.reactions?.[me];
+        return {
+          ...m,
+          reactions: { ...(m.reactions || {}), [me]: cur === emoji ? '' : emoji }
+        };
+      })
+    );
+  };
+
+  const handleChangeChatRetention = async (days) => {
+    setLocalRetentionOverride(Number(days));
+    await SyncEngine.executeLocalFirst(
+      {
+        type: OPS.CHAT_SETTINGS_UPDATE,
+        entityType: 'chatSettings',
+        entityId: 'chat_retention',
+        payload: { kind: 'retention', days: Number(days), who: me }
+      },
+      () => LocalDatabase.put('localPreferences', { key: 'chat_retention_days', value: Number(days), updatedAt: Date.now() })
+    );
+    flashSent(`Chat kept: ${getRetentionOption(days).label}`);
+  };
+
+  const handleClearWhisperChat = async () => {
+    setOptimisticWhispers([]);
+    await SyncEngine.executeLocalFirst(
+      {
+        type: OPS.CHAT_SETTINGS_UPDATE,
+        entityType: 'chatSettings',
+        entityId: 'chat_clear',
+        payload: { kind: 'clear', who: me }
+      },
+      async () => {
+        const rows = await LocalDatabase.query('messages', { where: { conversationId: 'main' } }).catch(() => []);
+        await Promise.all(rows.map((r) => LocalDatabase.delete('messages', r.messageId).catch(() => {})));
+      }
+    );
+    flashSent('Chat cleared');
+  };
+
+  const handleExportWhisperChat = () => {
+    const lines = fullWhisperMessages.map((m) => {
+      const who = m.from === me ? myDisplayName : partnerName;
+      const when = new Date(m.at || m.createdAt || Date.now()).toLocaleString();
+      const body = m.text || (m.attachmentIds?.length || m.attachmentUrls?.length ? '[Photo]' : '');
+      return `[${when}] ${who}: ${body}`;
+    });
+    const content = `Agnnu Whisper Chat (${myDisplayName} & ${partnerName})\n${lines.join('\n')}\n`;
+    if (typeof navigator !== 'undefined' && navigator.share && content.length < 30_000) {
+      navigator.share({ title: `Agnnu Chat with ${partnerName}`, text: content }).catch(() => {});
+      return;
+    }
+    try {
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `agnnu-chat-${new Date().toISOString().slice(0, 10)}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      flashSent('Chat exported');
+    } catch {
+      navigator.clipboard?.writeText?.(content).catch(() => {});
+      flashSent('Copied chat');
+    }
+  };
+
+  const handleToggleChatMute = () => {
+    const next = !chatMuted;
+    setChatMuted(next);
+    setChatMutedState(next);
+    flashSent(next ? 'Chat muted 🔕' : 'Chat alerts on 🔔');
   };
 
   const handleSaveWhisper = async (e) => {
@@ -1739,7 +1910,7 @@ export default function CoupleSpaceView({
                       </h2>
                     </div>
                     <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
-                      <span>Last {whisperMessages.length || 0} / 5</span>
+                      <span>{activeRetentionOption.shortLabel} · {fullWhisperMessages.length || 0}</span>
                       <ArrowsOutSimple className="h-3 w-3 text-[var(--accent)]" weight="bold" />
                     </span>
                   </div>
@@ -2768,162 +2939,51 @@ export default function CoupleSpaceView({
         onCancel={() => setPendingDelete(null)}
       />
 
-      {/* Full-Page Whisper Chat Window */}
-      {typeof document !== 'undefined' && createPortal(
-        <AnimatePresence>
-          {whisperFullOpen && (
-            <motion.div
-              initial={{ opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 18 }}
-              transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}
-              className="fixed inset-0 z-[110] flex flex-col bg-[var(--surface-canvas)] text-[var(--text-primary)]"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Whisper chat"
-            >
-              <CardArtwork src={US_CARD_ART.whisper} opacity={0.14} />
-
-              <header className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-3.5 pb-3 pt-[calc(env(safe-area-inset-top,12px)+10px)]">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      haptic?.(6);
-                      whisperTyping.stopTyping();
-                      setWhisperFullOpen(false);
-                    }}
-                    aria-label="Back to Us"
-                    className="app-well inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-primary)] cursor-pointer"
-                  >
-                    <CaretLeft className="h-4.5 w-4.5" weight="bold" />
-                  </button>
-                  <div className="relative shrink-0">
-                    <AvatarChip
-                      src={partnerProfile?.avatarUrl}
-                      name={partnerName}
-                      size="h-9 w-9"
-                      textSize="text-[13px]"
-                      isPartner={partnerKey === 'anvesha'}
-                    />
-                    {partnerOnline && (
-                      <span className="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full bg-[var(--status-success)] ring-2 ring-[var(--surface-header)]" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="m-0 truncate text-[15px] font-semibold leading-tight text-[var(--text-primary)]">
-                      {partnerName}
-                    </h2>
-                    <div className="truncate text-[11px] text-[var(--text-muted)]">
-                      {partnerTyping && partnerTypingEntry?.target === 'whisper'
-                        ? 'typing a whisper…'
-                        : partnerOnline
-                          ? 'Live now · Whisper chat'
-                          : partnerStatusUpdatedAt > 0
-                            ? `Active ${formatRelative(partnerStatusUpdatedAt)} · ${partnerMood}`
-                            : `Whisper chat · ${partnerMood}`}
-                    </div>
-                  </div>
-                </div>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-muted)]">
-                  <ChatBubble3D className="h-3.5 w-3.5" />
-                  <span>Last 24h · {fullWhisperMessages.length}</span>
-                </span>
-              </header>
-
-              <div
-                ref={whisperScrollRef}
-                className="relative z-10 flex flex-1 flex-col overflow-y-auto px-4 pt-4 pb-3"
-              >
-                <div className="mx-auto mb-4 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-3 py-1 text-[10.5px] text-[var(--text-muted)] shadow-sm">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-                  <span>Private live space · One-day chat history</span>
-                </div>
-
-                <div className="mt-auto">
-                  {fullWhisperMessages.length > 0 ? (
-                    <WhisperThread
-                      messages={fullWhisperMessages}
-                      me={me}
-                      partnerName={partnerName}
-                      showTyping={partnerTyping && partnerTypingEntry?.target === 'whisper'}
-                      expanded
-                    />
-                  ) : (
-                    <div className="py-12 text-center">
-                      <ChatBubble3D className="mx-auto mb-2.5 h-10 w-10" />
-                      <p className="m-0 text-[14px] font-medium text-[var(--text-primary)]">
-                        Start today&apos;s chat with {partnerName}
-                      </p>
-                      <p className="m-0 mt-1 text-[12px] text-[var(--text-muted)]">
-                        Whispers from the last 24 hours appear here automatically.
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="relative z-10 shrink-0 border-t border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-3.5 pt-2 pb-[calc(env(safe-area-inset-bottom,12px)+10px)]">
-                <div className="no-scrollbar mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                  {WHISPER_QUICK_REPLIES.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      disabled={whisperSending}
-                      onClick={() => submitWhisperText(preset)}
-                      className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95 cursor-pointer disabled:opacity-50"
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-
-                <form
-                  onSubmit={(e) => {
-                    whisperTyping.stopTyping();
-                    handleSaveWhisper(e);
-                  }}
-                  className="flex items-center gap-2"
-                >
-                  <div className="app-input flex h-11 min-w-0 flex-1 items-center gap-1 rounded-full pr-1.5 pl-4">
-                    <input
-                      type="text"
-                      value={whisperDraft}
-                      onChange={(e) => {
-                        setWhisperDraft(e.target.value);
-                        if (e.target.value.trim()) whisperTyping.notifyTyping();
-                        else whisperTyping.stopTyping();
-                      }}
-                      onBlur={whisperTyping.stopTyping}
-                      placeholder={`Message ${partnerName}…`}
-                      className="h-full min-w-0 flex-1 bg-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
-                    />
-                    <button
-                      type="button"
-                      disabled={whisperInspireBusy}
-                      onClick={handleInspireWhisper}
-                      title="Craft a fresh romantic message"
-                      aria-label="Generate message idea"
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--accent)] hover:bg-[var(--accent-tint)] cursor-pointer disabled:opacity-50"
-                    >
-                      <Sparkle className={`h-4.5 w-4.5 ${whisperInspireBusy ? 'animate-spin' : ''}`} weight="fill" />
-                    </button>
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={!whisperDraft.trim() || whisperSending}
-                    aria-label="Send whisper"
-                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)] shadow-sm active:scale-95 cursor-pointer disabled:opacity-45"
-                  >
-                    <PaperPlaneTilt className="h-4.5 w-4.5" weight="fill" />
-                  </button>
-                </form>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>,
-        document.body
-      )}
+      <Suspense fallback={null}>
+        <WhisperChatModal
+          open={whisperFullOpen}
+          onClose={() => setWhisperFullOpen(false)}
+          me={me}
+          partnerKey={partnerKey}
+          partnerName={partnerName}
+          partnerProfile={partnerProfile}
+          partnerOnline={partnerOnline}
+          partnerStatusUpdatedAt={partnerStatusUpdatedAt}
+          partnerMood={partnerMood}
+          partnerDeviceStatus={partnerDevice}
+          distanceLabel={distanceLabel}
+          partnerTyping={partnerTyping}
+          partnerTypingTarget={partnerTypingEntry?.target}
+          whisperTyping={whisperTyping}
+          messages={fullWhisperMessages}
+          whisperReactions={coupleState?.whisperReactions || {}}
+          retentionDays={activeRetentionDays}
+          retentionUpdatedBy={coupleState?.chatRetention?.updatedBy || me}
+          muted={chatMuted}
+          onToggleMute={handleToggleChatMute}
+          onChangeRetention={handleChangeChatRetention}
+          onClearChat={handleClearWhisperChat}
+          onExportChat={handleExportWhisperChat}
+          onBuzzPartner={() => handleQuickPing('Thinking of you 🤍')}
+          quickReplies={WHISPER_QUICK_REPLIES}
+          draft={whisperDraft}
+          setDraft={setWhisperDraft}
+          sending={whisperSending}
+          inspireBusy={whisperInspireBusy}
+          onInspire={handleInspireWhisper}
+          onSendMessage={submitWhisperText}
+          onSendPhoto={handleSendWhisperPhoto}
+          onEditMessage={handleEditWhisper}
+          onDeleteMessage={handleDeleteWhisper}
+          onReactMessage={handleReactWhisper}
+          onMarkRead={() => {
+            if (isOnline) MessagingEngine.markConversationRead('main', me).catch(() => {});
+          }}
+          formatRelative={formatRelative}
+          haptic={haptic}
+          artSrc={US_CARD_ART.whisper}
+        />
+      </Suspense>
     </section>
   );
 }

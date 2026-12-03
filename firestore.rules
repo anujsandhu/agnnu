@@ -51,7 +51,7 @@ service cloud.firestore {
         allow update: if isCoupleMember()
           && (
             (request.resource.data.senderId == resource.data.senderId)
-            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deliveryStatus', 'deliveredAt', 'readAt', 'updatedAt'])
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deliveryStatus', 'deliveredAt', 'readAt', 'reactions', 'updatedAt'])
           );
         allow delete: if false;
       }

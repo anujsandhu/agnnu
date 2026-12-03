@@ -1,4 +1,4 @@
-import { doc, runTransaction, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { ensureFirebaseAuth, getCachedAuthUid } from '../auth.js';
 
 function stripUndefined(value) {
@@ -14,6 +14,7 @@ function stripUndefined(value) {
 }
 import {
   addSpecialDate,
+  clearWhisperChat,
   deleteBucketItem,
   deleteFirestorePortrait,
   deleteLoveNote,
@@ -22,7 +23,9 @@ import {
   registerCoupleMember,
   saveFirestorePortrait,
   saveSecretWhisper,
+  saveWhisperReaction,
   submitDailyCheckin,
+  updateChatRetentionDays,
   updatePartnerLocation,
   updatePartnerMood
 } from '../firestore.js';
@@ -164,7 +167,6 @@ class SyncEngineService {
       throw err;
     }
 
-    await ensureFirebaseAuth().catch(() => {});
     const p = op.payload || {};
 
     switch (op.type) {
@@ -198,21 +200,24 @@ class SyncEngineService {
       }
 
       case OPS.MESSAGE_SEND: {
-        let attachmentUrls = [];
-        if (Array.isArray(p.attachmentIds) && p.attachmentIds.length > 0) {
+        let attachmentUrls = Array.isArray(p.attachmentUrls) ? [...p.attachmentUrls] : [];
+        if (Array.isArray(p.attachmentIds) && p.attachmentIds.length > 0 && attachmentUrls.length === 0) {
           for (const attId of p.attachmentIds) {
             const att = await LocalDatabase.get('attachments', attId);
             if (att?.remoteUrl) attachmentUrls.push(att.remoteUrl);
           }
         }
         const uid = getCachedAuthUid() || (await registerCoupleMember({ role: p.senderId })).uid || p.senderId;
-        const msgRef = doc(db, 'conversations', p.conversationId || 'main', 'messages', p.messageId);
+        const convId = p.conversationId || 'main';
+        const msgRef = doc(db, 'conversations', convId, 'messages', p.messageId);
+        const convRef = doc(db, 'conversations', convId);
+        const now = Date.now();
         const serverPayload = {
           messageId: p.messageId,
-          conversationId: p.conversationId || 'main',
+          conversationId: convId,
           senderId: p.senderId,
           senderUid: uid,
-          messageType: p.messageType || 'text',
+          messageType: p.messageType || (attachmentUrls.length > 0 ? 'image' : 'text'),
           text: p.text || '',
           attachmentIds: p.attachmentIds || [],
           attachmentUrls,
@@ -222,49 +227,44 @@ class SyncEngineService {
           deletedAt: p.deletedAt || null,
           deliveryStatus: 'SERVER_ACCEPTED',
           replyToMessageId: p.replyToMessageId || null,
-          updatedAt: Date.now()
+          replyPreview: p.replyPreview || null,
+          updatedAt: now
         };
-        let committedAny = false;
-        let lastErr = null;
-        try {
-          await runTransaction(db, async (tx) => {
-            const snap = await tx.get(msgRef);
-            if (!snap.exists()) {
-              tx.set(msgRef, stripUndefined(serverPayload));
-            }
-          });
-          await setDoc(
-            doc(db, 'conversations', p.conversationId || 'main'),
-            {
-              conversationId: p.conversationId || 'main',
-              lastMessageId: p.messageId,
-              lastMessagePreview: String(p.text || 'Photo').slice(0, 120),
-              lastMessageAt: Date.now(),
-              updatedAt: Date.now()
-            },
-            { merge: true }
-          ).catch(() => {});
-          committedAny = true;
-        } catch (err) {
-          lastErr = err;
-        }
-        // Always mirror seamlessly into coupleSignals / coupleLive Whisper feed
-        if (p.text && !p.deletedAt) {
-          try {
-            await saveSecretWhisper(p.senderId, p.text);
-            committedAny = true;
-          } catch (err) {
-            lastErr = lastErr || err;
-          }
-        }
-        if (!committedAny && lastErr) {
-          throw lastErr;
+
+        const batch = writeBatch(db);
+        batch.set(msgRef, stripUndefined(serverPayload));
+        batch.set(
+          convRef,
+          {
+            conversationId: convId,
+            lastMessageId: p.messageId,
+            lastMessagePreview: String(p.text || (attachmentUrls.length > 0 ? '📷 Photo' : 'Whisper')).slice(0, 120),
+            lastMessageAt: now,
+            updatedAt: now
+          },
+          { merge: true }
+        );
+
+        const whisperPromise = (!p.deletedAt && (p.text || attachmentUrls.length > 0))
+          ? saveSecretWhisper(p.senderId, p.text, [], {
+              id: p.messageId,
+              attachmentUrls,
+              replyToMessageId: p.replyToMessageId || null,
+              replyPreview: p.replyPreview || null
+            })
+          : Promise.resolve(null);
+
+        const [batchRes, whisperRes] = await Promise.allSettled([batch.commit(), whisperPromise]);
+        const committedAny = batchRes.status === 'fulfilled' || whisperRes.status === 'fulfilled';
+        if (!committedAny) {
+          throw (batchRes.reason || whisperRes.reason || new Error('Message sync failed'));
         }
         const localCur = await LocalDatabase.get('messages', p.messageId);
-        if (localCur && localCur.deliveryStatus === 'LOCAL_PENDING') {
+        if (localCur && (localCur.deliveryStatus === 'LOCAL_PENDING' || attachmentUrls.length > (localCur.attachmentUrls?.length || 0))) {
           await LocalDatabase.put('messages', {
             ...localCur,
-            deliveryStatus: 'SERVER_ACCEPTED',
+            ...(attachmentUrls.length > 0 ? { attachmentUrls } : {}),
+            deliveryStatus: localCur.deliveryStatus === 'LOCAL_PENDING' ? 'SERVER_ACCEPTED' : localCur.deliveryStatus,
             syncStatus: 'SYNCED'
           });
         }
@@ -296,22 +296,40 @@ class SyncEngineService {
         return true;
       }
 
+      case OPS.MESSAGE_REACT: {
+        const msgRef = doc(db, 'conversations', p.conversationId || 'main', 'messages', p.messageId);
+        const [msgRes, sigRes] = await Promise.allSettled([
+          setDoc(
+            msgRef,
+            {
+              reactions: { [p.reactorId]: p.emoji || '' },
+              updatedAt: Date.now()
+            },
+            { merge: true }
+          ),
+          saveWhisperReaction(p.messageId, p.emoji || '', p.reactorId)
+        ]);
+        if (msgRes.status === 'rejected' && sigRes.status === 'rejected') {
+          throw (msgRes.reason || sigRes.reason);
+        }
+        return true;
+      }
+
+      case OPS.CHAT_SETTINGS_UPDATE: {
+        if (p.kind === 'retention') {
+          await updateChatRetentionDays(p.days, p.who || 'anuj');
+          return true;
+        }
+        if (p.kind === 'clear') {
+          await clearWhisperChat(p.who || 'anuj');
+          return true;
+        }
+        return true;
+      }
+
       case OPS.MESSAGE_RECEIPT: {
         const uid = getCachedAuthUid() || (await registerCoupleMember({ role: p.recipientId })).uid || p.recipientId;
         const receiptId = p.receiptId || `${p.messageId}_${p.recipientId}`;
-        await setDoc(
-          doc(db, 'deliveryReceipts', receiptId),
-          {
-            receiptId,
-            messageId: p.messageId,
-            conversationId: p.conversationId || 'main',
-            recipientId: p.recipientId,
-            recipientUid: uid,
-            status: p.status,
-            updatedAt: p.updatedAt || Date.now()
-          },
-          { merge: true }
-        );
         const msgRef = doc(db, 'conversations', p.conversationId || 'main', 'messages', p.messageId);
         const patch = {
           deliveryStatus: p.status,
@@ -319,7 +337,22 @@ class SyncEngineService {
           ...(p.status === 'DELIVERED' ? { deliveredAt: p.updatedAt || Date.now() } : {}),
           ...(p.status === 'READ' ? { readAt: p.updatedAt || Date.now() } : {})
         };
-        await setDoc(msgRef, patch, { merge: true });
+        await Promise.all([
+          setDoc(
+            doc(db, 'deliveryReceipts', receiptId),
+            {
+              receiptId,
+              messageId: p.messageId,
+              conversationId: p.conversationId || 'main',
+              recipientId: p.recipientId,
+              recipientUid: uid,
+              status: p.status,
+              updatedAt: p.updatedAt || Date.now()
+            },
+            { merge: true }
+          ),
+          setDoc(msgRef, patch, { merge: true }).catch(() => {})
+        ]);
         return true;
       }
 
@@ -533,30 +566,54 @@ class SyncEngineService {
     let syncedCount = 0;
     let earliestRetryAt = 0;
 
+    if (!this.customExecutors.size) {
+      await ensureFirebaseAuth().catch(() => {});
+    }
+
+    const executeOneOp = async (op) => {
+      await SyncQueue.markInFlight(op.opId);
+      try {
+        await this._executeDefaultOp(op);
+        await SyncQueue.acknowledge(op.opId);
+        syncedCount += 1;
+      } catch (err) {
+        const outcome = evaluateFailure(err, op.attempts || 0);
+        if (outcome.fatal) {
+          await SyncQueue.markFailed(op.opId, outcome);
+          await SyncStatusManager.refresh({ lastError: outcome.errorMessage });
+        } else {
+          await SyncQueue.markRetry(op.opId, outcome);
+          if (!earliestRetryAt || outcome.nextRetryAt < earliestRetryAt) {
+            earliestRetryAt = outcome.nextRetryAt;
+          }
+        }
+      }
+    };
+
     try {
       while (NetworkMonitor.getSnapshot().online) {
         const batch = await SyncQueue.peekReadyBatch(Date.now(), 8);
         if (batch.length === 0) break;
 
-        for (const op of batch) {
+        // Preserve strict FIFO ordering for MESSAGE_SEND; run independent ops concurrently (up to 4)
+        const orderedSends = batch.filter((op) => op.type === OPS.MESSAGE_SEND);
+        const parallelOps = batch.filter((op) => op.type !== OPS.MESSAGE_SEND);
+
+        for (const op of orderedSends) {
           if (!NetworkMonitor.getSnapshot().online) break;
-          await SyncQueue.markInFlight(op.opId);
-          try {
-            await this._executeDefaultOp(op);
-            await SyncQueue.acknowledge(op.opId);
-            syncedCount += 1;
-          } catch (err) {
-            const outcome = evaluateFailure(err, op.attempts || 0);
-            if (outcome.fatal) {
-              await SyncQueue.markFailed(op.opId, outcome);
-              await SyncStatusManager.refresh({ lastError: outcome.errorMessage });
-            } else {
-              await SyncQueue.markRetry(op.opId, outcome);
-              if (!earliestRetryAt || outcome.nextRetryAt < earliestRetryAt) {
-                earliestRetryAt = outcome.nextRetryAt;
-              }
-            }
-          }
+          await executeOneOp(op);
+        }
+
+        const seenEntities = new Set();
+        const wave = [];
+        for (const op of parallelOps) {
+          if (seenEntities.has(op.entityId)) continue;
+          seenEntities.add(op.entityId);
+          wave.push(op);
+          if (wave.length >= 4) break;
+        }
+        if (wave.length > 0 && NetworkMonitor.getSnapshot().online) {
+          await Promise.all(wave.map(executeOneOp));
         }
       }
 

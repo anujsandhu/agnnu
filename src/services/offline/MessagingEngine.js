@@ -48,11 +48,13 @@ class MessagingEngineService {
     text = '',
     messageType = 'text',
     attachmentIds = [],
+    attachmentUrls = [],
     dependsOnAttachmentOpId = null,
-    replyToMessageId = null
+    replyToMessageId = null,
+    replyPreview = null
   }) {
     const cleanText = String(text || '').trim();
-    if (!cleanText && (!attachmentIds || attachmentIds.length === 0)) {
+    if (!cleanText && (!attachmentIds || attachmentIds.length === 0) && (!attachmentUrls || attachmentUrls.length === 0)) {
       throw new Error('Cannot send empty message');
     }
     const now = Date.now();
@@ -61,15 +63,18 @@ class MessagingEngineService {
       messageId,
       conversationId,
       senderId,
-      messageType: attachmentIds.length > 0 && messageType === 'text' ? 'image' : messageType,
+      messageType: (attachmentIds.length > 0 || attachmentUrls.length > 0) && messageType === 'text' ? 'image' : messageType,
       text: cleanText,
       attachmentIds,
+      attachmentUrls,
       clientCreatedAt: now,
       serverCreatedAt: null,
       editedAt: null,
       deletedAt: null,
+      reactions: {},
       deliveryStatus: DELIVERY_STATUS.LOCAL_PENDING,
       replyToMessageId: replyToMessageId || null,
+      replyPreview: replyPreview ? String(replyPreview).slice(0, 120) : null,
       syncStatus: 'LOCAL_PENDING'
     };
 
@@ -86,7 +91,7 @@ class MessagingEngineService {
         await LocalDatabase.put('conversations', {
           conversationId,
           lastMessageId: messageId,
-          lastMessagePreview: cleanText || 'Photo attachment',
+          lastMessagePreview: cleanText || '📷 Photo',
           lastMessageAt: now,
           updatedAt: now
         });
@@ -94,6 +99,33 @@ class MessagingEngineService {
     );
 
     return message;
+  }
+
+  async reactToMessage({ conversationId = 'main', messageId, reactorId, emoji }) {
+    if (!messageId || !reactorId) return null;
+    const existing = await LocalDatabase.get('messages', messageId);
+    const prevReactions = existing?.reactions || {};
+    const nextEmoji = prevReactions[reactorId] === emoji ? '' : (emoji || '');
+    const nextReactions = { ...prevReactions, [reactorId]: nextEmoji };
+
+    await SyncEngine.executeLocalFirst(
+      {
+        type: OPS.MESSAGE_REACT,
+        entityType: 'message',
+        entityId: `${messageId}_react_${reactorId}`,
+        payload: { conversationId, messageId, reactorId, emoji: nextEmoji }
+      },
+      async () => {
+        if (existing) {
+          await LocalDatabase.put('messages', {
+            ...existing,
+            reactions: nextReactions,
+            syncStatus: 'LOCAL_PENDING'
+          });
+        }
+      }
+    );
+    return nextReactions;
   }
 
   async editMessage({ conversationId = 'main', messageId, senderId, nextText }) {
@@ -197,14 +229,17 @@ class MessagingEngineService {
     const unread = rows.filter(
       (m) => m.senderId !== recipientId && m.deliveryStatus !== DELIVERY_STATUS.READ
     );
-    for (const msg of unread) {
-      await this.acknowledgeReceipt({
-        conversationId,
-        messageId: msg.messageId,
-        recipientId,
-        status: DELIVERY_STATUS.READ
-      });
-    }
+    if (unread.length === 0) return 0;
+    await Promise.all(
+      unread.map((msg) =>
+        this.acknowledgeReceipt({
+          conversationId,
+          messageId: msg.messageId,
+          recipientId,
+          status: DELIVERY_STATUS.READ
+        }).catch(() => {})
+      )
+    );
     return unread.length;
   }
 

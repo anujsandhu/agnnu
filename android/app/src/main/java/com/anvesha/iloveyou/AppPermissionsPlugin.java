@@ -28,6 +28,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import androidx.annotation.RequiresApi;
+import com.google.android.play.core.appupdate.AppUpdateManager;
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory;
+import com.google.android.play.core.appupdate.AppUpdateOptions;
+import com.google.android.play.core.install.model.AppUpdateType;
+import com.google.android.play.core.install.model.UpdateAvailability;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
@@ -752,6 +757,96 @@ public class AppPermissionsPlugin extends Plugin {
             call.resolve(new JSObject().put("ok", true));
         } catch (Throwable t) {
             call.resolve(new JSObject().put("ok", false));
+        }
+    }
+
+    @PluginMethod
+    public void checkPlayStoreUpdate(PluginCall call) {
+        try {
+            AppUpdateManager manager = AppUpdateManagerFactory.create(getContext());
+            manager.getAppUpdateInfo()
+                .addOnSuccessListener((info) -> {
+                    JSObject ret = new JSObject();
+                    boolean available = info != null && info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE;
+                    ret.put("available", available);
+                    ret.put("availableVersionCode", info != null ? info.availableVersionCode() : 0);
+                    ret.put("immediateAllowed", info != null && info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE));
+                    ret.put("flexibleAllowed", info != null && info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE));
+                    call.resolve(ret);
+                })
+                .addOnFailureListener((err) -> {
+                    JSObject ret = new JSObject();
+                    ret.put("available", false);
+                    ret.put("error", err != null ? err.getMessage() : "unavailable");
+                    call.resolve(ret);
+                });
+        } catch (Throwable t) {
+            JSObject ret = new JSObject();
+            ret.put("available", false);
+            call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void startPlayStoreUpdate(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.resolve(new JSObject().put("started", false));
+            return;
+        }
+        try {
+            AppUpdateManager manager = AppUpdateManagerFactory.create(getContext());
+            manager.getAppUpdateInfo()
+                .addOnSuccessListener((info) -> {
+                    if (info == null || info.updateAvailability() != UpdateAvailability.UPDATE_AVAILABLE) {
+                        call.resolve(new JSObject().put("started", false));
+                        return;
+                    }
+                    int type = info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)
+                        ? AppUpdateType.IMMEDIATE
+                        : (info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE) ? AppUpdateType.FLEXIBLE : -1);
+                    if (type < 0) {
+                        call.resolve(new JSObject().put("started", false));
+                        return;
+                    }
+                    try {
+                        manager.startUpdateFlowForResult(
+                            info,
+                            activity,
+                            AppUpdateOptions.newBuilder(type).setAllowAssetPackDeletion(false).build(),
+                            MainActivity.REQ_PLAY_UPDATE
+                        );
+                        call.resolve(new JSObject().put("started", true));
+                    } catch (Throwable t) {
+                        call.resolve(new JSObject().put("started", false));
+                    }
+                })
+                .addOnFailureListener((err) -> call.resolve(new JSObject().put("started", false)));
+        } catch (Throwable t) {
+            call.resolve(new JSObject().put("started", false));
+        }
+    }
+
+    @PluginMethod
+    public void openPlayStore(PluginCall call) {
+        String pkg = getContext().getPackageName();
+        try {
+            Intent marketIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg));
+            marketIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(marketIntent);
+            call.resolve(new JSObject().put("opened", true));
+        } catch (Exception ignored) {
+            try {
+                Intent webIntent = new Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://play.google.com/store/apps/details?id=" + pkg)
+                );
+                webIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(webIntent);
+                call.resolve(new JSObject().put("opened", true));
+            } catch (Exception e) {
+                call.resolve(new JSObject().put("opened", false));
+            }
         }
     }
 }

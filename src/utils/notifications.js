@@ -543,3 +543,42 @@ export async function syncScheduledReminders(occasions = []) {
     }
   }
 }
+
+export async function showAppUpdateNotification(version, build, notes = '') {
+  const versionLabel = version ? `v${String(version).replace(/^v/i, '')}` : `Build ${build || ''}`;
+  const title = 'New Agnnu update available ✨';
+  const body = notes
+    ? `${versionLabel} on Google Play · ${notes}`
+    : `${versionLabel} is ready on Google Play — tap to update.`;
+
+  if (isCapacitorNative()) {
+    try {
+      const perm = await LocalNotifications.checkPermissions();
+      if (perm.display !== 'granted') return false;
+      await LocalNotifications.createChannel({
+        id: 'agnnu_app_updates_v1',
+        name: 'App Updates',
+        description: 'Alerts when a new version of Agnnu is available on Google Play',
+        importance: 4
+      }).catch(() => {});
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: 7201,
+            title,
+            body,
+            channelId: 'agnnu_app_updates_v1',
+            autoCancel: true,
+            schedule: { at: new Date(Date.now() + 120) }
+          }
+        ]
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  await showInstantNotification(title, body);
+  return true;
+}

@@ -412,6 +412,13 @@ const DEFAULT_COUPLE_STATE = {
   customMoods: null,
   customQuickNotes: null,
   pairing: null,
+  chatRetention: {
+    days: 1,
+    updatedBy: 'anuj',
+    updatedAt: 0
+  },
+  whisperClearedAt: 0,
+  whisperReactions: {},
   typing: {
     anuj: null,
     anvesha: null
@@ -471,6 +478,10 @@ function normalizeWhisperEntry(entry) {
 }
 
 export function mergeWhisperHistory(liveData = {}, signalData = {}) {
+  const clearedAt = Math.max(
+    Number(liveData?.whisperClearedAt || 0),
+    Number(signalData?.whisperClearedAt || 0)
+  );
   const candidates = [
     ...(Array.isArray(liveData?.whisperHistory) ? liveData.whisperHistory : []),
     ...(Array.isArray(signalData?.whisperHistory) ? signalData.whisperHistory : []),
@@ -481,6 +492,7 @@ export function mergeWhisperHistory(liveData = {}, signalData = {}) {
   for (const raw of candidates) {
     const item = normalizeWhisperEntry(raw);
     if (!item) continue;
+    if (clearedAt > 0 && item.id !== 'w-default' && getEntryTs(item) <= clearedAt) continue;
     const prev = byId.get(item.id);
     if (!prev || getEntryTs(item) >= getEntryTs(prev)) {
       byId.set(item.id, item);
@@ -491,7 +503,19 @@ export function mergeWhisperHistory(liveData = {}, signalData = {}) {
     items = items.filter((w) => w.id !== 'w-default');
   }
   items.sort((a, b) => getEntryTs(a) - getEntryTs(b));
-  return items.slice(-150);
+  return items.slice(-300);
+}
+
+function mergeWhisperReactions(liveMap = {}, signalMap = {}) {
+  const keys = new Set([...Object.keys(liveMap || {}), ...Object.keys(signalMap || {})]);
+  const out = {};
+  for (const msgId of keys) {
+    const combined = { ...(liveMap?.[msgId] || {}), ...(signalMap?.[msgId] || {}) };
+    if (Object.keys(combined).length > 0) {
+      out[msgId] = combined;
+    }
+  }
+  return out;
 }
 
 export function mergeCoupleState(liveData, signalData) {
@@ -502,9 +526,14 @@ export function mergeCoupleState(liveData, signalData) {
     ? null
     : pickNewerEntry(safeSig.activeAlarm, safeLive.activeAlarm, 'at');
   const whisperHistory = mergeWhisperHistory(safeLive, safeSig);
-  const latestWhisper = whisperHistory[whisperHistory.length - 1]
-    || pickNewerByAnyTs(safeSig.secretWhisper, safeLive.secretWhisper)
-    || DEFAULT_COUPLE_STATE.secretWhisper;
+  const whisperClearedAt = Math.max(Number(safeLive.whisperClearedAt || 0), Number(safeSig.whisperClearedAt || 0));
+  const rawLatest = whisperHistory[whisperHistory.length - 1]
+    || pickNewerByAnyTs(safeSig.secretWhisper, safeLive.secretWhisper);
+  const latestWhisper = (rawLatest && (!whisperClearedAt || getEntryTs(rawLatest) > whisperClearedAt))
+    ? rawLatest
+    : { ...DEFAULT_COUPLE_STATE.secretWhisper, id: 'w-default', text: whisperClearedAt ? '' : DEFAULT_COUPLE_STATE.secretWhisper.text };
+  const chatRetention = pickNewerEntry(safeSig.chatRetention, safeLive.chatRetention, 'updatedAt')
+    || DEFAULT_COUPLE_STATE.chatRetention;
 
   return {
     ...DEFAULT_COUPLE_STATE,
@@ -520,6 +549,9 @@ export function mergeCoupleState(liveData, signalData) {
     songOfTheDay: pickNewerEntry(safeSig.songOfTheDay, safeLive.songOfTheDay, 'updatedAt') || null,
     secretWhisper: latestWhisper,
     whisperHistory,
+    chatRetention,
+    whisperClearedAt,
+    whisperReactions: mergeWhisperReactions(safeLive.whisperReactions, safeSig.whisperReactions),
     wallpaper: pickNewerEntry(safeSig.wallpaper, safeLive.wallpaper, 'updatedAt') || DEFAULT_COUPLE_STATE.wallpaper,
     dailyAnswers: mergeDailyAnswers(safeLive.dailyAnswers, safeSig.dailyAnswers),
     customQuestions: { ...(safeLive.customQuestions || {}), ...(safeSig.customQuestions || {}) },
@@ -925,25 +957,32 @@ export async function saveSongOfTheDay(who, { url, title = '', videoId = '' } = 
   return entry;
 }
 
-export async function saveSecretWhisper(from, text, existingHistory = []) {
-  const clean = text.trim();
-  if (!clean) return null;
+export async function saveSecretWhisper(from, text, existingHistory = [], options = {}) {
+  const clean = String(text || '').trim();
+  const attachmentUrls = Array.isArray(options?.attachmentUrls) ? options.attachmentUrls.filter(Boolean) : [];
+  if (!clean && attachmentUrls.length === 0) return null;
   const now = Date.now();
   const whisper = {
-    id: `w-${now}-${Math.random().toString(36).slice(2, 5)}`,
+    id: options?.id || `w-${now}-${Math.random().toString(36).slice(2, 5)}`,
     from,
-    text: clean,
+    text: clean || (attachmentUrls.length > 0 ? '📷 Photo' : ''),
     at: now,
-    createdAt: now
+    createdAt: now,
+    ...(attachmentUrls.length > 0 ? { attachmentUrls, messageType: 'image' } : {}),
+    ...(options?.replyToMessageId ? { replyToMessageId: options.replyToMessageId } : {}),
+    ...(options?.replyPreview ? { replyPreview: String(options.replyPreview).slice(0, 120) } : {})
   };
   const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
-  const cutoffMs = now - 24 * 60 * 60 * 1000;
+  const rawRetention = options?.retentionDays ?? cur?.chatRetention?.days;
+  const retentionDays = rawRetention === 0 ? 0 : Math.max(1, Number(rawRetention || 1));
+  const cutoffMs = retentionDays === 0 ? 0 : now - retentionDays * 24 * 60 * 60 * 1000;
+  const maxStored = retentionDays === 1 ? 150 : 300;
   const merged = mergeWhisperHistory(
     { ...cur, whisperHistory: [...(Array.isArray(existingHistory) ? existingHistory : []), ...(Array.isArray(cur?.whisperHistory) ? cur.whisperHistory : [])] },
     { secretWhisper: whisper, whisperHistory: [whisper] }
   );
-  const oneDay = merged.filter((w) => getEntryTs(w) >= cutoffMs);
-  const whisperHistory = (oneDay.length > 0 ? oneDay : merged.slice(-5)).slice(-150);
+  const withinWindow = cutoffMs > 0 ? merged.filter((w) => getEntryTs(w) >= cutoffMs) : merged;
+  const whisperHistory = (withinWindow.length > 0 ? withinWindow : merged.slice(-5)).slice(-maxStored);
   const patch = { secretWhisper: whisper, whisperHistory };
   writeLocal(LOCAL_KEYS.couple, { ...cur, ...patch });
 
@@ -952,8 +991,60 @@ export async function saveSecretWhisper(from, text, existingHistory = []) {
     return whisper;
   }
   await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
-  await mirrorSignalToLegacy(db, patch);
+  mirrorSignalToLegacy(db, patch);
   return whisper;
+}
+
+export async function updateChatRetentionDays(days, who = 'anuj') {
+  const parsed = Number(days);
+  const cleanDays = [0, 1, 7, 30, 90].includes(parsed) ? parsed : 7;
+  const now = Date.now();
+  const chatRetention = { days: cleanDays, updatedBy: who, updatedAt: now };
+  const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+  writeLocal(LOCAL_KEYS.couple, { ...cur, chatRetention });
+
+  const db = getDb();
+  if (!db) return chatRetention;
+  const patch = { chatRetention };
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+  mirrorSignalToLegacy(db, patch);
+  return chatRetention;
+}
+
+export async function saveWhisperReaction(messageId, emoji, who = 'anuj') {
+  if (!messageId || !who) return null;
+  const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+  const prevMsgReacts = cur?.whisperReactions?.[messageId] || {};
+  const nextVal = prevMsgReacts[who] === emoji ? '' : (emoji || '');
+  const nextMsgReacts = { ...prevMsgReacts, [who]: nextVal };
+  const patch = { whisperReactions: { [messageId]: { [who]: nextVal } } };
+  writeLocal(LOCAL_KEYS.couple, {
+    ...cur,
+    whisperReactions: { ...(cur.whisperReactions || {}), [messageId]: nextMsgReacts }
+  });
+
+  const db = getDb();
+  if (!db) return nextMsgReacts;
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+  mirrorSignalToLegacy(db, patch);
+  return nextMsgReacts;
+}
+
+export async function clearWhisperChat(who = 'anuj') {
+  const now = Date.now();
+  const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+  const patch = {
+    whisperClearedAt: now,
+    whisperHistory: [],
+    secretWhisper: { id: 'w-default', from: who, text: '', at: now, createdAt: now }
+  };
+  writeLocal(LOCAL_KEYS.couple, { ...cur, ...patch });
+
+  const db = getDb();
+  if (!db) return now;
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+  mirrorSignalToLegacy(db, patch);
+  return now;
 }
 
 // ---------- Date Bucket List ----------
@@ -1414,4 +1505,18 @@ export async function fetchAppReleaseDoc() {
   } catch {
     return null;
   }
+}
+
+export async function publishAppReleaseDoc({ version, build, notes = '', playUrl = '' }) {
+  const db = getDb();
+  if (!db) return null;
+  const payload = {
+    version: String(version || '').replace(/^v/i, ''),
+    build: Number(build) || 1,
+    notes: String(notes || '').trim(),
+    playUrl: playUrl || 'https://play.google.com/store/apps/details?id=agunnu.vercel.app',
+    publishedAt: Date.now()
+  };
+  await setDoc(doc(db, ...APP_RELEASE_DOC_PATH), payload, { merge: true });
+  return payload;
 }

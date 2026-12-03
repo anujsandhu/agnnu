@@ -21,7 +21,7 @@ export function isTypingFresh(entry, now = Date.now()) {
 
 /**
  * Throttled live typing broadcaster for the active partner.
- * Emits immediately on keystrokes (at most once per 1.2s) and clears automatically after 2.8s idle or blur/submit.
+ * Emits immediately on keystrokes (at most once per 550ms) and clears automatically after 2.2s idle or blur/submit.
  */
 export function useTypingReporter(me, target = 'message') {
   const activeRef = useRef(false);
@@ -41,7 +41,7 @@ export function useTypingReporter(me, target = 'message') {
 
   const notifyTyping = useCallback(() => {
     const now = Date.now();
-    if (!activeRef.current || now - lastSentAtRef.current >= 1200) {
+    if (!activeRef.current || now - lastSentAtRef.current >= 550) {
       activeRef.current = true;
       lastSentAtRef.current = now;
       updatePartnerTyping(me, true, target).catch(() => {});
@@ -50,7 +50,7 @@ export function useTypingReporter(me, target = 'message') {
     clearTimerRef.current = setTimeout(() => {
       activeRef.current = false;
       updatePartnerTyping(me, false, '').catch(() => {});
-    }, 2800);
+    }, 2200);
   }, [me, target]);
 
   useEffect(() => () => stopTyping(), [stopTyping]);

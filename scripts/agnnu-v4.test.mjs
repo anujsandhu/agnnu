@@ -8,13 +8,16 @@ import {
 } from '../src/config/designTokens.js';
 import {
   addLoveNote,
+  clearWhisperChat,
   deleteBucketItem,
   detectDeviceBindingFromState,
   getCachedBucketList,
   getCachedLoveNotes,
   mergeCoupleState,
   mergeWhisperHistory,
-  saveSecretWhisper
+  saveSecretWhisper,
+  saveWhisperReaction,
+  updateChatRetentionDays
 } from '../src/services/firestore.js';
 import {
   loadBucketOrder,
@@ -250,4 +253,38 @@ test('addLoveNote preserves notes from both Anuj and Anvesha simultaneously', as
   const notes = getCachedLoveNotes();
   assert.equal(notes.some((n) => n.author === 'anuj' && n.body === 'Proud of you today'), true);
   assert.equal(notes.some((n) => n.author === 'anvesha' && n.body === 'Missing you too'), true);
+});
+
+test('chat retention days, reactions, and clearWhisperChat sync cleanly', async () => {
+  installMockBrowserStorage();
+  const threeDaysAgo = Date.now() - 3 * 24 * 60 * 60 * 1000;
+  const tenDaysAgo = Date.now() - 10 * 24 * 60 * 60 * 1000;
+
+  await updateChatRetentionDays(7, 'anvesha');
+  await saveSecretWhisper('anuj', 'Keeping week history', [
+    { id: 'w-10d', from: 'anuj', text: 'Too old', at: tenDaysAgo },
+    { id: 'w-3d', from: 'anvesha', text: 'Within 7 days', at: threeDaysAgo }
+  ]);
+  const stored7 = JSON.parse(globalThis.localStorage.getItem('anvesha_couple_state_v1'));
+  assert.equal(stored7.chatRetention.days, 7);
+  assert.equal(stored7.whisperHistory.some((w) => w.id === 'w-3d'), true);
+  assert.equal(stored7.whisperHistory.some((w) => w.id === 'w-10d'), false);
+
+  await updateChatRetentionDays(0, 'anuj');
+  const foreverMsg = await saveSecretWhisper('anuj', 'Saved forever', [
+    { id: 'w-forever', from: 'anvesha', text: 'Always keep', at: tenDaysAgo }
+  ]);
+  const storedForever = JSON.parse(globalThis.localStorage.getItem('anvesha_couple_state_v1'));
+  assert.equal(storedForever.whisperHistory.some((w) => w.id === 'w-forever'), true);
+
+  await saveWhisperReaction(foreverMsg.id, '❤️', 'anvesha');
+  const reacted = JSON.parse(globalThis.localStorage.getItem('anvesha_couple_state_v1'));
+  assert.equal(reacted.whisperReactions[foreverMsg.id].anvesha, '❤️');
+
+  await clearWhisperChat('anuj');
+  const clearedMerged = mergeWhisperHistory(
+    { whisperHistory: [foreverMsg] },
+    JSON.parse(globalThis.localStorage.getItem('anvesha_couple_state_v1'))
+  );
+  assert.equal(clearedMerged.length, 0);
 });

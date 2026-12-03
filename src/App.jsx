@@ -20,14 +20,21 @@ import AppLock from './components/AppLock.jsx';
 import { Album3D, Camera3D, Heart3D } from './components/Icons3D.jsx';
 import { TabSuspenseFallback } from './components/Skeletons.jsx';
 import {
+  checkNativePlayStoreUpdate,
   fetchRemoteVersionManifest,
   getDismissedUpdateKey,
+  getNotifiedUpdateKey,
   isNativeAppPlatform,
   isUpdateNewer,
+  openNativePlayStore,
+  pickNewestCandidate,
   PLAY_STORE_URL,
   setDismissedUpdateKey,
+  setNotifiedUpdateKey,
+  startNativePlayStoreUpdate,
   subscribeWebServiceWorkerUpdates
 } from './utils/appUpdater.js';
+import { isChatMuted } from './utils/chatPreferences.js';
 import { launchConfetti } from './utils/confetti.js';
 import { triggerHaptic } from './utils/haptics.js';
 import { useNativeChrome } from './utils/nativeChrome.js';
@@ -124,6 +131,7 @@ import {
   requestNotificationAccess,
   setNotificationsPref,
   showAlarmNotification,
+  showAppUpdateNotification,
   showInstantNotification,
   showTypingNotification,
   syncNativeBackgroundService,
@@ -786,11 +794,13 @@ export default function App() {
         lastWhisperIdRef.current = sw.id;
         const swTs = sw.at || sw.createdAt || 0;
         if (!firstWhisperLoad && sw.id !== 'w-default' && sw.from !== currentMe && Date.now() - swTs < 120_000) {
-          const senderName = next?.profiles?.[sw.from]?.displayName || (sw.from === 'anuj' ? 'Anuj' : 'Anvesha');
-          haptic(15);
-          showInstantNotification(`${senderName} sent a message`, sw.text);
-          setPingToast({ id: sw.id, from: sw.from, kind: `💌 ${sw.text}`, at: swTs });
-          setTimeout(() => setPingToast(null), 4500);
+          if (!isChatMuted()) {
+            const senderName = next?.profiles?.[sw.from]?.displayName || (sw.from === 'anuj' ? 'Anuj' : 'Anvesha');
+            haptic(15);
+            showInstantNotification(`${senderName} sent a message`, sw.text || '📷 Photo');
+            setPingToast({ id: sw.id, from: sw.from, kind: `💌 ${sw.text || '📷 Photo'}`, at: swTs });
+            setTimeout(() => setPingToast(null), 4500);
+          }
         }
       }
 
@@ -845,7 +855,7 @@ export default function App() {
         const isNewEvent = pt.at !== lastTypingAtRef.current;
         lastTypingAtRef.current = pt.at;
         setPartnerTyping({ who: partnerKey, target: pt.target, at: pt.at });
-        if (!firstTypingLoad && isNewEvent && Date.now() - lastTypingPushAtRef.current >= 10_000) {
+        if (!firstTypingLoad && isNewEvent && !isChatMuted() && Date.now() - lastTypingPushAtRef.current >= 10_000) {
           lastTypingPushAtRef.current = Date.now();
           haptic(6);
           showTypingNotification(partnerName, getTypingContextLabel(pt.target));
@@ -1185,6 +1195,10 @@ export default function App() {
     if (!isUpdateNewer(nextInfo)) return false;
     const key = `${nextInfo.version || 'play'}-${nextInfo.build || '0'}`;
     setAvailableUpdate((prev) => ({ ...(prev || {}), ...nextInfo }));
+    if (getNotifiedUpdateKey() !== key) {
+      setNotifiedUpdateKey(key);
+      showAppUpdateNotification(nextInfo.version, nextInfo.build, nextInfo.notes).catch(() => {});
+    }
     if (manual || getDismissedUpdateKey() !== key) {
       setUpdateModalOpen(true);
     }
@@ -1196,11 +1210,21 @@ export default function App() {
   const { data: queriedReleaseCandidate } = useQuery({
     queryKey: ['app-release-manifest'],
     queryFn: async () => {
-      const [manifest, releaseDoc] = await Promise.all([
+      const [manifest, releaseDoc, playInfo] = await Promise.all([
         fetchRemoteVersionManifest(),
-        fetchAppReleaseDoc()
+        fetchAppReleaseDoc(),
+        checkNativePlayStoreUpdate()
       ]);
-      return manifest || releaseDoc || null;
+      const playCandidate = playInfo?.available
+        ? {
+            version: '',
+            build: playInfo.availableVersionCode || undefined,
+            notes: 'A new update is ready on Google Play.',
+            playUrl: PLAY_STORE_URL,
+            source: 'play-store'
+          }
+        : null;
+      return pickNewestCandidate([manifest, releaseDoc, playCandidate]);
     },
     enabled: isNativeAppPlatform() && isOnline,
     staleTime: 5 * 60_000
@@ -1220,14 +1244,30 @@ export default function App() {
       const candidate = await queryClient.fetchQuery({
         queryKey: ['app-release-manifest'],
         queryFn: async () => {
-          const [manifest, releaseDoc] = await Promise.all([
+          const [manifest, releaseDoc, playInfo] = await Promise.all([
             fetchRemoteVersionManifest(),
-            fetchAppReleaseDoc()
+            fetchAppReleaseDoc(),
+            checkNativePlayStoreUpdate()
           ]);
-          return manifest || releaseDoc || null;
+          const playCandidate = playInfo?.available
+            ? {
+                version: '',
+                build: playInfo.availableVersionCode || undefined,
+                notes: 'A new update is ready on Google Play.',
+                playUrl: PLAY_STORE_URL,
+                source: 'play-store'
+              }
+            : null;
+          return pickNewestCandidate([manifest, releaseDoc, playCandidate]);
         },
         staleTime: 0
       });
+      if (manual) {
+        const started = await startNativePlayStoreUpdate();
+        if (started?.started) {
+          return { available: true, info: candidate };
+        }
+      }
       if (candidate && surfaceAvailableUpdate(candidate, { manual })) {
         return { available: true, info: candidate };
       }
@@ -1260,6 +1300,18 @@ export default function App() {
       surfaceAvailableUpdate(release);
     });
 
+    checkNativePlayStoreUpdate().then((playInfo) => {
+      if (!alive || !playInfo?.available) return;
+      const playCandidate = {
+        version: availableUpdate?.version || '',
+        build: playInfo.availableVersionCode || undefined,
+        notes: availableUpdate?.notes || 'A new update is ready on Google Play.',
+        playUrl: PLAY_STORE_URL,
+        source: 'play-store'
+      };
+      surfaceAvailableUpdate(playCandidate);
+    });
+
     return () => {
       alive = false;
       unsubRelease?.();
@@ -1268,6 +1320,10 @@ export default function App() {
 
   const handleApplyUpdate = useCallback(async () => {
     if (!isNativeAppPlatform()) return;
+    const nativeStarted = await startNativePlayStoreUpdate();
+    if (nativeStarted?.started) return;
+    const openedNative = await openNativePlayStore();
+    if (openedNative) return;
     const targetUrl = availableUpdate?.playUrl || PLAY_STORE_URL;
     if (targetUrl && typeof window !== 'undefined') {
       window.open(targetUrl, '_blank', 'noopener,noreferrer');

@@ -1,9 +1,9 @@
 {
-  "version": "2.4.6",
-  "build": 28,
+  "version": "2.5.0",
+  "build": 29,
   "minCompatibleVersion": "1.0.0",
-  "releasedAt": "2026-12-02T19:56:28.374Z",
-  "notes": "Agnnu V4 gesture & motion upgrade, Song of the Day, shared wallpapers, mandatory exact alarms, and camera fixes.",
+  "releasedAt": "2026-12-03T07:04:15.486Z",
+  "notes": "Faster real-time sync, upgraded Whisper chat with custom chat storage days, reactions & replies, Play Store in-app updates, and update notifications.",
   "apkUrl": "https://github.com/anujsandhu/anvesha/releases/latest",
   "githubRepo": "anujsandhu/anvesha"
 }

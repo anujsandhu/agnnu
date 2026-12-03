@@ -1,6 +1,9 @@
+import { AppPermissions } from './appPermissionsPlugin.js';
+
 const AUTO_UPDATE_PREF_KEY = 'anvesha_auto_update_v1';
 const DISMISSED_UPDATE_KEY = 'anvesha_dismissed_update_v1';
 const ATTEMPTED_UPDATE_KEY = 'anvesha_attempted_update_v1';
+const NOTIFIED_UPDATE_KEY = 'anvesha_notified_update_v1';
 
 export const GITHUB_REPO = (
   import.meta.env?.VITE_GITHUB_REPO || 'anujsandhu/anvesha'
@@ -162,22 +165,78 @@ async function fetchJsonNoStore(url, headers = {}) {
   }
 }
 
+export function getNotifiedUpdateKey() {
+  try {
+    return localStorage.getItem(NOTIFIED_UPDATE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setNotifiedUpdateKey(key) {
+  try {
+    if (key) localStorage.setItem(NOTIFIED_UPDATE_KEY, key);
+    else localStorage.removeItem(NOTIFIED_UPDATE_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
+export async function checkNativePlayStoreUpdate() {
+  if (!isNativeAppPlatform()) return { available: false };
+  try {
+    return await AppPermissions.checkPlayStoreUpdate();
+  } catch {
+    return { available: false };
+  }
+}
+
+export async function startNativePlayStoreUpdate() {
+  if (!isNativeAppPlatform()) return { started: false };
+  try {
+    return await AppPermissions.startPlayStoreUpdate();
+  } catch {
+    return { started: false };
+  }
+}
+
+export async function openNativePlayStore() {
+  if (!isNativeAppPlatform()) return false;
+  try {
+    const res = await AppPermissions.openPlayStore();
+    return Boolean(res?.opened);
+  } catch {
+    return false;
+  }
+}
+
 export async function fetchRemoteVersionManifest() {
   if (!isNativeAppPlatform()) {
     return null;
   }
 
   const customUrl = (import.meta.env?.VITE_VERSION_CHECK_URL || '').trim();
-  if (!customUrl) return null;
+  const candidates = [];
+  if (customUrl) {
+    const customManifest = await fetchJsonNoStore(customUrl);
+    if (customManifest) {
+      candidates.push({
+        ...customManifest,
+        source: 'custom',
+        playUrl: customManifest.playUrl || PLAY_STORE_URL
+      });
+    }
+  }
+  const rawManifest = await fetchJsonNoStore(GITHUB_RAW_VERSION_URL);
+  if (rawManifest) {
+    candidates.push({
+      ...rawManifest,
+      source: 'github-raw',
+      playUrl: rawManifest.playUrl || PLAY_STORE_URL
+    });
+  }
 
-  const customManifest = await fetchJsonNoStore(customUrl);
-  if (!customManifest) return null;
-
-  return {
-    ...customManifest,
-    source: 'custom',
-    playUrl: customManifest.playUrl || PLAY_STORE_URL
-  };
+  return pickNewestCandidate(candidates);
 }
 
 export async function applyWebUpdateNow(registration, updateKey = '') {

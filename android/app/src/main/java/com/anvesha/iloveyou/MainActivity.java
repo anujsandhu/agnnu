@@ -1,5 +1,8 @@
 package com.anvesha.iloveyou;
 
+import android.app.Activity;
+import android.content.Intent;
+import android.content.IntentSender;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Display;
@@ -8,16 +11,28 @@ import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
+import com.google.android.play.core.appupdate.AppUpdateInfo;
+import com.google.android.play.core.appupdate.AppUpdateManager;
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory;
+import com.google.android.play.core.appupdate.AppUpdateOptions;
+import com.google.android.play.core.install.model.AppUpdateType;
+import com.google.android.play.core.install.model.UpdateAvailability;
 
 public class MainActivity extends BridgeActivity {
 
     public static volatile boolean appInForeground = false;
+    public static final int REQ_PLAY_UPDATE = 1947;
+
+    private AppUpdateManager appUpdateManager;
+    private long lastPlayCheckAt = 0L;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(AppPermissionsPlugin.class);
         registerPlugin(AgnnuSqlitePlugin.class);
         super.onCreate(savedInstanceState);
+        appUpdateManager = AppUpdateManagerFactory.create(this);
+
         try {
             AgnnuSyncWorker.schedulePeriodicSync(this);
         } catch (Throwable ignored) {
@@ -48,6 +63,65 @@ public class MainActivity extends BridgeActivity {
                 }
             }
         );
+
+        checkPlayStoreInAppUpdate(true);
+    }
+
+    public AppUpdateManager getAppUpdateManager() {
+        if (appUpdateManager == null) {
+            appUpdateManager = AppUpdateManagerFactory.create(this);
+        }
+        return appUpdateManager;
+    }
+
+    public void checkPlayStoreInAppUpdate(boolean allowStartNewFlow) {
+        long now = System.currentTimeMillis();
+        if (allowStartNewFlow && now - lastPlayCheckAt < 60_000L) {
+            // Still resume any in-progress update immediately, throttle fresh prompts to 60s
+            allowStartNewFlow = false;
+        }
+        if (allowStartNewFlow) {
+            lastPlayCheckAt = now;
+        }
+        final boolean shouldPrompt = allowStartNewFlow;
+        try {
+            getAppUpdateManager().getAppUpdateInfo().addOnSuccessListener((AppUpdateInfo info) -> {
+                if (info == null) return;
+                int avail = info.updateAvailability();
+                if (avail == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
+                    && info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)) {
+                    startUpdateFlowSafe(info, AppUpdateType.IMMEDIATE);
+                    return;
+                }
+                if (!shouldPrompt || avail != UpdateAvailability.UPDATE_AVAILABLE) {
+                    return;
+                }
+                if (info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)) {
+                    startUpdateFlowSafe(info, AppUpdateType.IMMEDIATE);
+                } else if (info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)) {
+                    startUpdateFlowSafe(info, AppUpdateType.FLEXIBLE);
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void startUpdateFlowSafe(AppUpdateInfo info, int updateType) {
+        try {
+            AppUpdateOptions opts = AppUpdateOptions.newBuilder(updateType)
+                .setAllowAssetPackDeletion(false)
+                .build();
+            getAppUpdateManager().startUpdateFlowForResult(info, this, opts, REQ_PLAY_UPDATE);
+        } catch (IntentSender.SendIntentException | RuntimeException ignored) {
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PLAY_UPDATE && resultCode != Activity.RESULT_OK) {
+            // User cancelled Play popup; keep app usable silently and fallback modal can still remind gently
+        }
     }
 
     @Override
@@ -58,6 +132,7 @@ public class MainActivity extends BridgeActivity {
             PartnerSyncService.start(this);
         } catch (Throwable ignored) {
         }
+        checkPlayStoreInAppUpdate(true);
     }
 
     @Override

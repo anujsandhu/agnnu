@@ -22,6 +22,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.ServiceCompat;
@@ -65,6 +66,7 @@ public class PartnerSyncService extends Service implements LocationListener {
     private long lastSeenTypingAt = 0;
     private long lastTypingNotifyAt = 0;
     private long lastWidgetAlbumFetchAt = 0;
+    private long lastReleaseCheckAt = 0;
     private boolean baselineLoaded = false;
 
     private String lastStatusFingerprint = "";
@@ -105,8 +107,21 @@ public class PartnerSyncService extends Service implements LocationListener {
         running = true;
         createChannels();
         executor = Executors.newSingleThreadScheduledExecutor();
-        executor.scheduleWithFixedDelay(this::pollCoupleSignalsSafely, 3, 12, TimeUnit.SECONDS);
+        scheduleNextPoll(2);
         registerDeviceStateReceiver();
+    }
+
+    private void scheduleNextPoll(long delaySeconds) {
+        if (executor == null || executor.isShutdown()) return;
+        try {
+            executor.schedule(() -> {
+                pollCoupleSignalsSafely();
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                boolean interactive = pm == null || pm.isInteractive();
+                scheduleNextPoll(interactive ? 4L : 12L);
+            }, delaySeconds, TimeUnit.SECONDS);
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
@@ -557,6 +572,10 @@ public class PartnerSyncService extends Service implements LocationListener {
         if (now - lastWidgetAlbumFetchAt > 120_000L) {
             lastWidgetAlbumFetchAt = now;
             AgnnuWidgetStore.refreshLatestAlbumFromFirestore(this, projectId, apiKey);
+        }
+        if (now - lastReleaseCheckAt > 180_000L) {
+            lastReleaseCheckAt = now;
+            AgnnuSyncWorker.checkAppReleaseAndNotify(this, projectId, apiKey);
         }
         AgnnuWidgetStore.updateFromFirestoreFields(this, fields, me, partnerId, partnerName);
         AgnnuCoupleWidgetProvider.refreshAll(this);

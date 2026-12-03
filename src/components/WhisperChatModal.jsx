@@ -1,0 +1,863 @@
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  ArrowBendUpLeft,
+  CaretDown,
+  CaretLeft,
+  ClockCounterClockwise,
+  Copy,
+  Image as ImageIcon,
+  Info,
+  MagnifyingGlass,
+  PaperPlaneTilt,
+  PencilSimple,
+  Sparkle,
+  Trash,
+  X
+} from '@phosphor-icons/react';
+import AvatarChip from './AvatarChip.jsx';
+import { ChatBubble3D } from './Icons3D.jsx';
+import { CardArtwork } from './ui/CardArtwork.jsx';
+import WhisperProfileSheet from './WhisperProfileSheet.jsx';
+import {
+  AttachmentQueue,
+  DELIVERY_STATUS,
+  LocalDatabase
+} from '../services/offline/index.js';
+import { compressImageForCache } from '../utils/imageCache.js';
+import {
+  CHAT_QUICK_REACTIONS,
+  formatChatClock,
+  formatChatDateLabel,
+  getChatDateGroupKey,
+  getRetentionOption
+} from '../utils/chatPreferences.js';
+
+function DeliveryTick({ status }) {
+  if (status === DELIVERY_STATUS.READ) {
+    return <span className="ml-1 font-semibold text-sky-400" title="Read">✓✓</span>;
+  }
+  if (status === DELIVERY_STATUS.DELIVERED) {
+    return <span className="ml-1 font-semibold" title="Delivered">✓✓</span>;
+  }
+  if (status === DELIVERY_STATUS.SERVER_ACCEPTED) {
+    return <span className="ml-1" title="Sent">✓</span>;
+  }
+  if (status === DELIVERY_STATUS.FAILED) {
+    return <span className="ml-1 text-[var(--status-danger)]" title="Failed">!</span>;
+  }
+  return <span className="ml-1 opacity-70" title="Sending">⏱</span>;
+}
+
+function getReactionsForMessage(msg, whisperReactionsMap = {}) {
+  const localOrMsg = msg?.reactions || {};
+  const sig = whisperReactionsMap?.[msg?.id] || {};
+  const merged = { ...localOrMsg, ...sig };
+  const entries = [];
+  for (const [who, emoji] of Object.entries(merged)) {
+    if (emoji) entries.push({ who, emoji });
+  }
+  return entries;
+}
+
+const WhisperChatModal = memo(function WhisperChatModal({
+  open,
+  onClose,
+  me,
+  partnerKey,
+  partnerName,
+  partnerProfile,
+  partnerOnline,
+  partnerStatusUpdatedAt,
+  partnerMood,
+  partnerDeviceStatus,
+  distanceLabel,
+  partnerTyping,
+  partnerTypingTarget,
+  whisperTyping,
+  messages,
+  whisperReactions = {},
+  retentionDays = 1,
+  retentionUpdatedBy = 'anuj',
+  muted = false,
+  onToggleMute,
+  onChangeRetention,
+  onClearChat,
+  onExportChat,
+  onBuzzPartner,
+  quickReplies = [],
+  draft,
+  setDraft,
+  sending,
+  inspireBusy,
+  onInspire,
+  onSendMessage,
+  onSendPhoto,
+  onEditMessage,
+  onDeleteMessage,
+  onReactMessage,
+  onMarkRead,
+  formatRelative,
+  haptic,
+  artSrc
+}) {
+  const scrollRef = useRef(null);
+  const inputRef = useRef(null);
+  const fileInputRef = useRef(null);
+
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedMsgId, setSelectedMsgId] = useState(null);
+  const [replyTo, setReplyTo] = useState(null);
+  const [editingMsg, setEditingMsg] = useState(null);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [highlightedId, setHighlightedId] = useState(null);
+  const [lightboxSrc, setLightboxSrc] = useState(null);
+  const [localAttachPreviews, setLocalAttachPreviews] = useState({});
+  const [photoBusy, setPhotoBusy] = useState(false);
+
+  const retentionOpt = getRetentionOption(retentionDays);
+  const isPartnerTypingHere = Boolean(partnerTyping && (!partnerTypingTarget || partnerTypingTarget === 'whisper'));
+
+  const photosCount = useMemo(
+    () => messages.filter((m) => (m.attachmentUrls?.length || m.attachmentIds?.length || 0) > 0).length,
+    [messages]
+  );
+
+  // Hydrate offline attachment local previews if remoteUrl isn't uploaded yet
+  useEffect(() => {
+    if (!open) return;
+    const missingIds = [];
+    for (const msg of messages) {
+      if (Array.isArray(msg.attachmentIds) && (!msg.attachmentUrls || msg.attachmentUrls.length === 0)) {
+        for (const id of msg.attachmentIds) {
+          if (id && !localAttachPreviews[id]) missingIds.push(id);
+        }
+      }
+    }
+    if (missingIds.length === 0) return;
+    let alive = true;
+    Promise.all(missingIds.map((id) => LocalDatabase.get('attachments', id).catch(() => null))).then((records) => {
+      if (!alive) return;
+      const next = {};
+      for (const rec of records) {
+        if (rec?.attachmentId && (rec.remoteUrl || rec.localDataUrl || rec.thumbnailUrl)) {
+          next[rec.attachmentId] = rec.remoteUrl || rec.localDataUrl || rec.thumbnailUrl;
+        }
+      }
+      if (Object.keys(next).length > 0) {
+        setLocalAttachPreviews((prev) => ({ ...prev, ...next }));
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [open, messages, localAttachPreviews]);
+
+  const filteredMessages = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return messages;
+    return messages.filter((m) => (m.text || '').toLowerCase().includes(q));
+  }, [messages, searchQuery]);
+
+  const groupedTimeline = useMemo(() => {
+    const items = [];
+    let prevDateKey = '';
+    for (const msg of filteredMessages) {
+      const ts = msg.at || msg.createdAt || 0;
+      const dateKey = getChatDateGroupKey(ts);
+      if (dateKey !== prevDateKey) {
+        prevDateKey = dateKey;
+        items.push({ kind: 'date', key: `date-${dateKey}`, label: formatChatDateLabel(ts) });
+      }
+      items.push({ kind: 'msg', key: msg.id, msg });
+    }
+    return items;
+  }, [filteredMessages]);
+
+  useEffect(() => {
+    if (!open) {
+      setSelectedMsgId(null);
+      setProfileOpen(false);
+      setSearchOpen(false);
+      setSearchQuery('');
+      return undefined;
+    }
+    onMarkRead?.();
+    const raf = requestAnimationFrame(() => {
+      if (scrollRef.current) {
+        scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [open, messages.length, isPartnerTypingHere]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onBack = (e) => {
+      e.preventDefault();
+      if (lightboxSrc) {
+        setLightboxSrc(null);
+      } else if (profileOpen) {
+        setProfileOpen(false);
+      } else if (selectedMsgId) {
+        setSelectedMsgId(null);
+      } else {
+        onClose?.();
+      }
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        if (lightboxSrc) setLightboxSrc(null);
+        else if (profileOpen) setProfileOpen(false);
+        else if (selectedMsgId) setSelectedMsgId(null);
+        else onClose?.();
+      }
+    };
+    window.addEventListener('agnnu:back', onBack);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('agnnu:back', onBack);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open, lightboxSrc, profileOpen, selectedMsgId, onClose]);
+
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollBottom(distFromBottom > 180);
+  };
+
+  const scrollToBottom = (smooth = true) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+  };
+
+  const jumpToMessage = (messageId) => {
+    if (!messageId || !scrollRef.current) return;
+    const node = scrollRef.current.querySelector(`[data-msg-id="${CSS?.escape ? CSS.escape(messageId) : messageId}"]`);
+    if (node) {
+      node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlightedId(messageId);
+      setTimeout(() => setHighlightedId((cur) => (cur === messageId ? null : cur)), 1400);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    whisperTyping?.stopTyping?.();
+    const text = String(draft || '').trim();
+    if (!text || sending) return;
+
+    if (editingMsg) {
+      const targetId = editingMsg.id;
+      setEditingMsg(null);
+      setDraft('');
+      await onEditMessage?.(targetId, text);
+      return;
+    }
+
+    const activeReply = replyTo;
+    setReplyTo(null);
+    await onSendMessage?.(text, {
+      fromDraft: true,
+      replyToMessageId: activeReply?.id || null,
+      replyPreview: activeReply ? `${activeReply.from === me ? 'You' : partnerName}: ${activeReply.text || '📷 Photo'}` : null
+    });
+  };
+
+  const handlePickPhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || photoBusy) return;
+    setPhotoBusy(true);
+    try {
+      const compressed = await compressImageForCache(file, 1080, 0.82);
+      const attachment = await AttachmentQueue.saveLocalAttachment({
+        localDataUrl: compressed,
+        entityType: 'message',
+        entityId: 'main',
+        ownerId: me
+      });
+      setLocalAttachPreviews((prev) => ({
+        ...prev,
+        [attachment.attachmentId]: attachment.remoteUrl || attachment.localDataUrl || attachment.thumbnailUrl
+      }));
+      const activeReply = replyTo;
+      setReplyTo(null);
+      await onSendPhoto?.(attachment, draft.trim(), {
+        replyToMessageId: activeReply?.id || null,
+        replyPreview: activeReply ? `${activeReply.from === me ? 'You' : partnerName}: ${activeReply.text || '📷 Photo'}` : null
+      });
+      if (draft.trim()) setDraft('');
+      scrollToBottom(true);
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 18 }}
+          transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}
+          className="fixed inset-0 z-[110] flex flex-col bg-[var(--surface-canvas)] text-[var(--text-primary)]"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Whisper chat"
+        >
+          <CardArtwork src={artSrc} opacity={0.14} />
+
+          {/* Header with clickable Profile Photo + Name */}
+          <header className="relative z-10 flex shrink-0 flex-col border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-3 pb-2.5 pt-[calc(env(safe-area-inset-top,12px)+10px)]">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic?.(6);
+                    whisperTyping?.stopTyping?.();
+                    onClose?.();
+                  }}
+                  aria-label="Back to Us"
+                  className="app-well inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-primary)] cursor-pointer"
+                >
+                  <CaretLeft className="h-4.5 w-4.5" weight="bold" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic?.(8);
+                    setProfileOpen(true);
+                  }}
+                  aria-label={`Open ${partnerName} chat profile & storage settings`}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-1.5 py-1 text-left transition active:scale-[0.985] hover:bg-[var(--surface-well)]/70 cursor-pointer"
+                >
+                  <div className="relative shrink-0">
+                    <AvatarChip
+                      src={partnerProfile?.avatarUrl}
+                      name={partnerName}
+                      size="h-10 w-10"
+                      textSize="text-[14px]"
+                      isPartner={partnerKey === 'anvesha'}
+                    />
+                    {partnerOnline && (
+                      <span className="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full bg-[var(--status-success)] ring-2 ring-[var(--surface-header)]" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <h2 className="m-0 truncate text-[15px] font-semibold leading-tight text-[var(--text-primary)]">
+                        {partnerName}
+                      </h2>
+                      <Info className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] opacity-75" />
+                    </div>
+                    <div className="truncate text-[11px] text-[var(--text-muted)]">
+                      {isPartnerTypingHere
+                        ? 'typing a whisper…'
+                        : partnerOnline
+                          ? `Online · Tap photo for ${retentionOpt.label.toLowerCase()} storage`
+                          : partnerStatusUpdatedAt > 0
+                            ? `Last seen ${formatRelative(partnerStatusUpdatedAt)} · ${partnerMood}`
+                            : `Tap photo for chat settings · ${partnerMood}`}
+                    </div>
+                  </div>
+                </button>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic?.(6);
+                    setSearchOpen((v) => !v);
+                    setSearchQuery('');
+                  }}
+                  aria-label="Search chat"
+                  className={`inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border transition cursor-pointer ${
+                    searchOpen
+                      ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-muted)]'
+                  }`}
+                >
+                  <MagnifyingGlass className="h-4 w-4" weight="bold" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic?.(6);
+                    setProfileOpen(true);
+                  }}
+                  title="Chat storage settings"
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-muted)] active:scale-95 cursor-pointer"
+                >
+                  <ClockCounterClockwise className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
+                  <span>{retentionOpt.shortLabel} · {messages.length}</span>
+                </button>
+              </div>
+            </div>
+
+            {searchOpen && (
+              <div className="mt-2 flex items-center gap-2">
+                <div className="app-input flex h-9 flex-1 items-center gap-2 rounded-full px-3">
+                  <MagnifyingGlass className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                  <input
+                    type="text"
+                    autoFocus
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search whispers…"
+                    className="h-full min-w-0 flex-1 bg-transparent text-[13px] focus:outline-none"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="text-[11px] text-[var(--text-muted)] cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                  {filteredMessages.length} found
+                </span>
+              </div>
+            )}
+          </header>
+
+          {/* Messages Scroll Area */}
+          <div
+            ref={scrollRef}
+            onScroll={handleScroll}
+            onClick={() => setSelectedMsgId(null)}
+            className="relative z-10 flex flex-1 flex-col overflow-y-auto px-3.5 pt-3 pb-3"
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                haptic?.(6);
+                setProfileOpen(true);
+              }}
+              className="mx-auto mb-3.5 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-3 py-1 text-[10.5px] text-[var(--text-muted)] shadow-sm cursor-pointer"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+              <span>
+                {retentionOpt.days === 0
+                  ? 'Messages saved forever · Tap to change'
+                  : `Messages stored for ${retentionOpt.label} · Tap to change`}
+              </span>
+            </button>
+
+            <div className="mt-auto flex flex-col gap-2">
+              {groupedTimeline.length > 0 ? (
+                groupedTimeline.map((entry) => {
+                  if (entry.kind === 'date') {
+                    return (
+                      <div key={entry.key} className="my-1.5 flex justify-center">
+                        <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card-strong)]/90 px-3 py-0.5 text-[10.5px] font-medium text-[var(--text-muted)]">
+                          {entry.label}
+                        </span>
+                      </div>
+                    );
+                  }
+
+                  const msg = entry.msg;
+                  const isMine = msg.from === me;
+                  const msgTs = msg.at || msg.createdAt;
+                  const reactions = getReactionsForMessage(msg, whisperReactions);
+                  const isMenuOpen = selectedMsgId === msg.id;
+                  const remoteImgs = Array.isArray(msg.attachmentUrls) ? msg.attachmentUrls.filter(Boolean) : [];
+                  const localImgs = remoteImgs.length === 0 && Array.isArray(msg.attachmentIds)
+                    ? msg.attachmentIds.map((id) => localAttachPreviews[id]).filter(Boolean)
+                    : [];
+                  const mediaList = remoteImgs.length > 0 ? remoteImgs : localImgs;
+                  const hidePlaceholderText = mediaList.length > 0 && msg.text === '📷 Photo';
+
+                  return (
+                    <div
+                      key={entry.key}
+                      data-msg-id={msg.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        haptic?.(5);
+                        setSelectedMsgId((cur) => (cur === msg.id ? null : msg.id));
+                      }}
+                      className={`relative flex flex-col transition-all ${
+                        isMine ? 'items-end' : 'items-start'
+                      } ${highlightedId === msg.id ? 'scale-[1.02]' : ''}`}
+                    >
+                      {/* Floating Reaction + Action Bar */}
+                      {isMenuOpen && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className={`mb-1.5 flex flex-wrap items-center gap-1 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-card-strong)] px-2 py-1.5 shadow-[var(--shadow-strong)] ${
+                            isMine ? 'self-end' : 'self-start'
+                          }`}
+                        >
+                          {CHAT_QUICK_REACTIONS.map((emoji) => (
+                            <button
+                              key={emoji}
+                              type="button"
+                              onClick={() => {
+                                haptic?.(8);
+                                onReactMessage?.(msg.id, emoji);
+                                setSelectedMsgId(null);
+                              }}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[16px] hover:bg-[var(--surface-well)] active:scale-110 cursor-pointer"
+                            >
+                              {emoji}
+                            </button>
+                          ))}
+                          <span className="mx-0.5 h-4 w-[1px] bg-[var(--border-subtle)]" />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              haptic?.(6);
+                              setReplyTo(msg);
+                              setEditingMsg(null);
+                              setSelectedMsgId(null);
+                              inputRef.current?.focus();
+                            }}
+                            title="Reply"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-primary)] hover:bg-[var(--surface-well)] cursor-pointer"
+                          >
+                            <ArrowBendUpLeft className="h-3.5 w-3.5" weight="bold" />
+                          </button>
+                          {msg.text && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                haptic?.(6);
+                                navigator.clipboard?.writeText?.(msg.text).catch(() => {});
+                                setSelectedMsgId(null);
+                              }}
+                              title="Copy"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-primary)] hover:bg-[var(--surface-well)] cursor-pointer"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {isMine && msg.text && !hidePlaceholderText && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                haptic?.(6);
+                                setEditingMsg(msg);
+                                setReplyTo(null);
+                                setDraft(msg.text);
+                                setSelectedMsgId(null);
+                                inputRef.current?.focus();
+                              }}
+                              title="Edit"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-primary)] hover:bg-[var(--surface-well)] cursor-pointer"
+                            >
+                              <PencilSimple className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {isMine && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                haptic?.(10);
+                                onDeleteMessage?.(msg.id);
+                                setSelectedMsgId(null);
+                              }}
+                              title="Delete"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--status-danger)] hover:bg-rose-500/15 cursor-pointer"
+                            >
+                              <Trash className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      <div
+                        className={`max-w-[82%] rounded-2xl px-3.5 py-2 shadow-[var(--shadow-card)] transition-colors select-text ${
+                          isMine
+                            ? 'rounded-br-sm bg-[var(--accent)] text-[var(--accent-ink)]'
+                            : 'rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] text-[var(--text-primary)]'
+                        } ${highlightedId === msg.id ? 'ring-2 ring-[var(--accent)]' : ''}`}
+                      >
+                        {msg.replyPreview && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              jumpToMessage(msg.replyToMessageId);
+                            }}
+                            className={`mb-1.5 flex w-full flex-col rounded-lg border-l-2 px-2 py-1 text-left text-[11px] ${
+                              isMine
+                                ? 'border-white/70 bg-black/15 text-white/90'
+                                : 'border-[var(--accent)] bg-[var(--surface-well)] text-[var(--text-muted)]'
+                            }`}
+                          >
+                            <span className="line-clamp-2">{msg.replyPreview}</span>
+                          </button>
+                        )}
+
+                        {mediaList.length > 0 && (
+                          <div className="mb-1.5 space-y-1.5">
+                            {mediaList.map((src, idx) => (
+                              <button
+                                key={`${msg.id}-img-${idx}`}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setLightboxSrc(src);
+                                }}
+                                className="block overflow-hidden rounded-xl"
+                              >
+                                <img
+                                  src={src}
+                                  alt="Chat attachment"
+                                  className="max-h-64 w-full rounded-xl object-cover"
+                                  loading="lazy"
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {msg.text && !hidePlaceholderText && (
+                          <p className="m-0 whitespace-pre-wrap break-words text-[14.5px] leading-snug">
+                            {msg.text}
+                          </p>
+                        )}
+
+                        <div
+                          className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
+                            isMine ? 'opacity-85' : 'text-[var(--text-muted)]'
+                          }`}
+                        >
+                          <span>{formatChatClock(msgTs)}</span>
+                          {msg.editedAt && <span>· edited</span>}
+                          {isMine && <DeliveryTick status={msg.deliveryStatus} />}
+                        </div>
+                      </div>
+
+                      {reactions.length > 0 && (
+                        <div className={`mt-0.5 flex items-center gap-1 px-1 ${isMine ? 'justify-end' : 'justify-start'}`}>
+                          <span className="inline-flex items-center gap-0.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-2 py-0.5 text-[12px] shadow-sm">
+                            {reactions.map((r, i) => (
+                              <span key={`${r.who}-${i}`}>{r.emoji}</span>
+                            ))}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="py-12 text-center">
+                  <ChatBubble3D className="mx-auto mb-2.5 h-10 w-10" />
+                  <p className="m-0 text-[14px] font-medium text-[var(--text-primary)]">
+                    {searchQuery ? 'No matching whispers found' : `Start chatting with ${partnerName}`}
+                  </p>
+                  <p className="m-0 mt-1 text-[12px] text-[var(--text-muted)]">
+                    {searchQuery
+                      ? 'Try another word or clear the search filter.'
+                      : retentionOpt.days === 0
+                        ? 'Your whispers are stored permanently across both phones.'
+                        : `Messages from the last ${retentionOpt.label.toLowerCase()} appear here.`}
+                  </p>
+                </div>
+              )}
+
+              {isPartnerTypingHere && (
+                <div className="flex items-start">
+                  <div className="inline-flex items-center gap-1.5 rounded-2xl rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-3.5 py-2.5 shadow-[var(--shadow-card)]">
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent)] [animation-delay:0ms]" />
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent)] [animation-delay:140ms]" />
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--accent)] [animation-delay:280ms]" />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {showScrollBottom && (
+            <button
+              type="button"
+              onClick={() => scrollToBottom(true)}
+              aria-label="Scroll to latest message"
+              className="fixed right-4 bottom-28 z-20 inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] text-[var(--text-primary)] shadow-[var(--shadow-strong)] active:scale-95 cursor-pointer"
+            >
+              <CaretDown className="h-4.5 w-4.5" weight="bold" />
+            </button>
+          )}
+
+          {/* Composer */}
+          <div className="relative z-10 shrink-0 border-t border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-3 pt-2 pb-[calc(env(safe-area-inset-bottom,12px)+10px)]">
+            {(replyTo || editingMsg) && (
+              <div className="mb-2 flex items-center justify-between gap-2 rounded-2xl border-l-4 border-[var(--accent)] bg-[var(--surface-well)] px-3 py-1.5">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold text-[var(--accent)]">
+                    {editingMsg
+                      ? 'Editing message'
+                      : `Replying to ${replyTo.from === me ? 'yourself' : partnerName}`}
+                  </div>
+                  <div className="truncate text-[12px] text-[var(--text-muted)]">
+                    {editingMsg ? editingMsg.text : (replyTo.text || '📷 Photo')}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (editingMsg) setDraft('');
+                    setEditingMsg(null);
+                    setReplyTo(null);
+                  }}
+                  aria-label="Cancel"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
+            {!editingMsg && quickReplies.length > 0 && (
+              <div className="no-scrollbar mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                {quickReplies.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={sending}
+                    onClick={() => onSendMessage?.(preset)}
+                    className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95 cursor-pointer disabled:opacity-50"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handlePickPhoto}
+              className="hidden"
+            />
+
+            <form onSubmit={handleSubmit} className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={photoBusy || sending}
+                onClick={() => {
+                  haptic?.(6);
+                  fileInputRef.current?.click();
+                }}
+                aria-label="Attach photo"
+                title="Send a photo"
+                className="app-well inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--text-primary)] active:scale-95 cursor-pointer disabled:opacity-45"
+              >
+                <ImageIcon className="h-5 w-5 text-[var(--accent)]" weight="duotone" />
+              </button>
+
+              <div className="app-input flex h-11 min-w-0 flex-1 items-center gap-1 rounded-full pr-1.5 pl-4">
+                <input
+                  ref={inputRef}
+                  type="text"
+                  enterKeyHint="send"
+                  value={draft}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    if (e.target.value.trim()) whisperTyping?.notifyTyping?.();
+                    else whisperTyping?.stopTyping?.();
+                  }}
+                  onBlur={() => whisperTyping?.stopTyping?.()}
+                  placeholder={editingMsg ? 'Edit your message…' : `Message ${partnerName}…`}
+                  className="h-full min-w-0 flex-1 bg-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
+                />
+                {!editingMsg && (
+                  <button
+                    type="button"
+                    disabled={inspireBusy}
+                    onClick={onInspire}
+                    title="Craft a fresh romantic message"
+                    aria-label="Generate message idea"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--accent)] hover:bg-[var(--accent-tint)] cursor-pointer disabled:opacity-50"
+                  >
+                    <Sparkle className={`h-4.5 w-4.5 ${inspireBusy ? 'animate-spin' : ''}`} weight="fill" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={!draft.trim() || sending}
+                aria-label={editingMsg ? 'Save edit' : 'Send whisper'}
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)] shadow-sm active:scale-95 cursor-pointer disabled:opacity-45"
+              >
+                <PaperPlaneTilt className="h-4.5 w-4.5" weight="fill" />
+              </button>
+            </form>
+          </div>
+
+          {/* Photo Lightbox */}
+          {lightboxSrc && (
+            <div
+              onClick={() => setLightboxSrc(null)}
+              className="fixed inset-0 z-[140] flex items-center justify-center bg-black/95 p-4"
+            >
+              <button
+                type="button"
+                onClick={() => setLightboxSrc(null)}
+                aria-label="Close photo"
+                className="fixed top-[calc(env(safe-area-inset-top,12px)+12px)] right-4 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" weight="bold" />
+              </button>
+              <img
+                src={lightboxSrc}
+                alt="Expanded chat photo"
+                className="max-h-full max-w-full rounded-2xl object-contain"
+              />
+            </div>
+          )}
+
+          {/* Profile Photo Click -> Chat Profile & Retention Sheet */}
+          <WhisperProfileSheet
+            open={profileOpen}
+            onClose={() => setProfileOpen(false)}
+            partnerKey={partnerKey}
+            partnerName={partnerName}
+            partnerProfile={partnerProfile}
+            partnerOnline={partnerOnline}
+            partnerStatusUpdatedAt={partnerStatusUpdatedAt}
+            partnerMood={partnerMood}
+            partnerDeviceStatus={partnerDeviceStatus}
+            distanceLabel={distanceLabel}
+            retentionDays={retentionDays}
+            retentionUpdatedBy={retentionUpdatedBy}
+            messagesCount={messages.length}
+            photosCount={photosCount}
+            muted={muted}
+            onToggleMute={onToggleMute}
+            onChangeRetention={onChangeRetention}
+            onExportChat={onExportChat}
+            onClearChat={onClearChat}
+            onBuzzPartner={onBuzzPartner}
+            formatRelative={formatRelative}
+            haptic={haptic}
+          />
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body
+  );
+});
+
+export default WhisperChatModal;

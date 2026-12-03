@@ -386,4 +386,46 @@ test('Scenario 11 & 19: Android WorkManager/SQLite/EncryptedPrefs & SyncStatusMa
   );
   assert.equal(/NetworkType\.CONNECTED/.test(workerJava), true);
   assert.equal(/WorkManager/.test(workerJava), true);
+  assert.equal(/checkAppReleaseAndNotify/.test(workerJava), true);
+});
+
+test('Scenario 21: Offline message reactions, reply previews, and chat retention ops queue and execute cleanly', async () => {
+  resetOfflineEnv();
+  const syncedOps = [];
+  SyncEngine.registerExecutor(OPS.MESSAGE_SEND, async (op) => syncedOps.push(op));
+  SyncEngine.registerExecutor(OPS.MESSAGE_REACT, async (op) => syncedOps.push(op));
+  SyncEngine.registerExecutor(OPS.CHAT_SETTINGS_UPDATE, async (op) => syncedOps.push(op));
+
+  NetworkMonitor.setState(CONNECTION_STATE.OFFLINE);
+  const original = await MessagingEngine.sendMessage({
+    senderId: 'anuj',
+    text: 'Miss you!'
+  });
+  const reply = await MessagingEngine.sendMessage({
+    senderId: 'anvesha',
+    text: 'Miss you more',
+    replyToMessageId: original.messageId,
+    replyPreview: 'Anuj: Miss you!'
+  });
+  await MessagingEngine.reactToMessage({
+    messageId: original.messageId,
+    reactorId: 'anvesha',
+    emoji: '❤️'
+  });
+  await SyncEngine.executeLocalFirst({
+    type: OPS.CHAT_SETTINGS_UPDATE,
+    entityType: 'chatSettings',
+    entityId: 'chat_retention',
+    payload: { kind: 'retention', days: 30, who: 'anvesha' }
+  });
+
+  const storedOrig = await LocalDatabase.get('messages', original.messageId);
+  assert.equal(storedOrig.reactions.anvesha, '❤️');
+  assert.equal(reply.replyToMessageId, original.messageId);
+  assert.equal(reply.replyPreview, 'Anuj: Miss you!');
+
+  NetworkMonitor.setState(CONNECTION_STATE.ONLINE);
+  await SyncEngine.drainQueue();
+  assert.equal(syncedOps.length, 4);
+  assert.equal((await SyncQueue.getAll()).length, 0);
 });
