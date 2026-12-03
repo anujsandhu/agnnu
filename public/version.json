@@ -1,9 +1,9 @@
 {
-  "version": "2.5.4",
-  "build": 33,
+  "version": "2.6.0",
+  "build": 34,
   "minCompatibleVersion": "1.0.0",
-  "releasedAt": "2026-12-03T07:40:53.918Z",
-  "notes": "Faster real-time sync, upgraded Whisper chat with custom chat storage days, reactions & replies, Play Store in-app updates, and update notifications.",
+  "releasedAt": "2026-12-03T09:01:45.431Z",
+  "notes": "Added Study tab with focus timer, tasks, reminders, AI quick quiz, learning tracker, and audio-only YouTube study music.",
   "apkUrl": "https://github.com/anujsandhu/anvesha/releases/latest",
   "githubRepo": "anujsandhu/anvesha"
 }

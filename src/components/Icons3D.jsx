@@ -730,3 +730,45 @@ export function MoonEvening3D({ className = 'w-7 h-7' }) {
     </svg>
   );
 }
+
+/**
+ * Tactile 3D Study Notebook & Spark (Study Nav & Learning Tracker)
+ */
+export function StudyBook3D({ className = 'w-6 h-6', active = false }) {
+  const uid = cleanId(useId());
+  return (
+    <svg
+      viewBox="0 0 32 32"
+      fill="none"
+      className={active ? `${className} scale-105` : className}
+    >
+      <defs>
+        <linearGradient id={`${uid}-cover`} x1="6" y1="5" x2="26" y2="27" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fde68a" />
+          <stop offset="48%" stopColor="#f59e0b" />
+          <stop offset="100%" stopColor="#b45309" />
+        </linearGradient>
+        <linearGradient id={`${uid}-spine`} x1="5" y1="5" x2="10" y2="27" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fb7185" />
+          <stop offset="100%" stopColor="#9f1239" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="16" cy="28.4" rx="8.8" ry="1.4" fill="rgba(0,0,0,0.24)" />
+      <rect x="6.5" y="6" width="19.5" height="21" rx="4" fill="#78350f" />
+      <rect
+        x="6.5"
+        y="4.8"
+        width="19.5"
+        height="21"
+        rx="4"
+        fill={`url(#${uid}-cover)`}
+        stroke="rgba(255,255,255,0.75)"
+        strokeWidth="0.9"
+      />
+      <rect x="6.5" y="4.8" width="4.4" height="21" rx="2.2" fill={`url(#${uid}-spine)`} />
+      <rect x="13" y="9" width="9.5" height="2.6" rx="1.3" fill="rgba(255,255,255,0.85)" />
+      <rect x="13" y="13.5" width="7.2" height="2" rx="1" fill="rgba(255,255,255,0.58)" />
+      <path d="M22.5 18L23.3 20.1L25.4 20.9L23.3 21.7L22.5 23.8L21.7 21.7L19.6 20.9L21.7 20.1L22.5 18Z" fill="#fffbeb" />
+    </svg>
+  );
+}

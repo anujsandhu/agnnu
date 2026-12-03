@@ -408,6 +408,10 @@ const DEFAULT_COUPLE_STATE = {
   lastPing: null,
   lastAiPush: null,
   lastActivity: null,
+  studyProgress: {
+    anuj: null,
+    anvesha: null
+  },
   activeAlarm: null,
   songOfTheDay: null,
   customMoods: null,
@@ -547,6 +551,7 @@ export function mergeCoupleState(liveData, signalData) {
     lastPing: pickNewerEntry(safeSig.lastPing, safeLive.lastPing, 'at'),
     lastAiPush: pickNewerEntry(safeSig.lastAiPush, safeLive.lastAiPush, 'at'),
     lastActivity: pickNewerEntry(safeSig.lastActivity, safeLive.lastActivity, 'at'),
+    studyProgress: pickNewerPartnerMap(safeSig.studyProgress, safeLive.studyProgress, 'updatedAt'),
     activeAlarm,
     songOfTheDay: pickNewerEntry(safeSig.songOfTheDay, safeLive.songOfTheDay, 'updatedAt') || null,
     secretWhisper: latestWhisper,
@@ -910,6 +915,34 @@ export async function sendAiFlirtNotification({
   await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
   mirrorSignalToLegacy(db, patch);
   return aiPush;
+}
+
+export async function savePartnerStudyProgress(who, summary = {}) {
+  const role = who === 'anvesha' ? 'anvesha' : 'anuj';
+  const entry = {
+    todayMinutes: Math.max(0, Number(summary.todayMinutes) || 0),
+    totalMinutes: Math.max(0, Number(summary.totalMinutes) || 0),
+    streakDays: Math.max(0, Number(summary.streakDays) || 0),
+    completedTasks: Math.max(0, Number(summary.completedTasks) || 0),
+    totalTasks: Math.max(0, Number(summary.totalTasks) || 0),
+    avgQuizPct: Math.max(0, Number(summary.avgQuizPct) || 0),
+    activeSubject: String(summary.activeSubject || '').slice(0, 60),
+    studyingNow: Boolean(summary.studyingNow),
+    updatedAt: Date.now()
+  };
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    writeLocal(LOCAL_KEYS.couple, {
+      ...cur,
+      studyProgress: { ...(cur.studyProgress || {}), [role]: entry }
+    });
+    return entry;
+  }
+  const patch = { studyProgress: { [role]: entry } };
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+  mirrorSignalToLegacy(db, patch);
+  return entry;
 }
 
 export async function sendCoupleAlarm({ from, fromName, message, mode = 'both' }) {

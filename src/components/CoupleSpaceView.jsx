@@ -121,6 +121,7 @@ import {
 } from '../services/groq.js';
 import { primeAlarmAudio, startAlarmFeedback } from '../utils/alarmAudio.js';
 import { getTypingContextLabel, isTypingFresh, useTypingReporter } from '../utils/typingIndicator.js';
+import { getSafeExternalSongUrl, parseYoutubeVideoId } from '../utils/youtube.js';
 import { DARK_ROMANCE_PINGS } from '../data/themesAndWallpapers.js';
 import {
   ALARM_MODE_META,
@@ -186,42 +187,6 @@ const US_CARD_ART = {
   bucket: '/us-cards/bucket.webp',
   loveNotes: '/us-cards/lovenotes.webp'
 };
-
-function parseYoutubeVideoId(raw = '') {
-  const input = String(raw || '').trim();
-  if (!input) return null;
-  if (/^[a-zA-Z0-9_-]{11}$/.test(input)) return input;
-  try {
-    const parsed = new URL(input.startsWith('http') ? input : `https://${input}`);
-    const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
-    if (host === 'youtu.be') {
-      const id = parsed.pathname.split('/').filter(Boolean)[0] || '';
-      return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
-    }
-    if (host.endsWith('youtube.com')) {
-      const v = parsed.searchParams.get('v');
-      if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
-      const parts = parsed.pathname.split('/').filter(Boolean);
-      if (parts.length >= 2 && ['shorts', 'embed', 'live', 'v'].includes(parts[0])) {
-        return /^[a-zA-Z0-9_-]{11}$/.test(parts[1]) ? parts[1] : null;
-      }
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-function getSafeExternalSongUrl(raw = '') {
-  const input = String(raw || '').trim();
-  if (!input) return null;
-  try {
-    const parsed = new URL(input.startsWith('http') ? input : `https://${input}`);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : null;
-  } catch {
-    return null;
-  }
-}
 
 function UsCard({ tileId, children }) {
   const isHero = tileId === 'hero';

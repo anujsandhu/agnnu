@@ -563,3 +563,161 @@ export async function generateAiCringeFlirtNotification({
   rememberUnique(recentAiFlirtPushes, fallback.body);
   return { ...fallback, triggerReason: trigger.reason, language: 'hinglish', source: 'fallback' };
 }
+
+const FALLBACK_STUDY_QUIZZES = {
+  DSA: [
+    {
+      question: 'What is the average time complexity of binary search on a sorted array?',
+      options: ['O(1)', 'O(log n)', 'O(n)', 'O(n log n)'],
+      correctIndex: 1,
+      explanation: 'Binary search halves the remaining search space on every step.'
+    },
+    {
+      question: 'Which data structure follows LIFO (Last In, First Out) ordering?',
+      options: ['Queue', 'Min-Heap', 'Stack', 'Hash Map'],
+      correctIndex: 2,
+      explanation: 'A stack pushes and pops elements from the same top end.'
+    },
+    {
+      question: 'Which traversal of a Binary Search Tree yields keys in sorted ascending order?',
+      options: ['Pre-order', 'In-order', 'Post-order', 'Level-order'],
+      correctIndex: 1,
+      explanation: 'In-order visits Left -> Root -> Right, producing sorted values in a BST.'
+    },
+    {
+      question: 'Which algorithm finds shortest paths in a weighted graph with non-negative edges?',
+      options: ['Kruskal', 'DFS', 'Dijkstra', 'Prim'],
+      correctIndex: 2,
+      explanation: 'Dijkstra greedily relaxes shortest distances from the source vertex.'
+    },
+    {
+      question: 'What is the worst-case time complexity of looking up a key in a balanced AVL tree?',
+      options: ['O(1)', 'O(log n)', 'O(n)', 'O(n^2)'],
+      correctIndex: 1,
+      explanation: 'AVL trees maintain O(log n) height after every insertion or deletion.'
+    }
+  ],
+  JavaScript: [
+    {
+      question: 'Which array method returns a new array without mutating the original array?',
+      options: ['splice()', 'sort()', 'map()', 'reverse()'],
+      correctIndex: 2,
+      explanation: 'map() creates and returns a new array of transformed elements.'
+    },
+    {
+      question: 'Which queue has higher priority in the JavaScript Event Loop?',
+      options: ['Macrotask queue (setTimeout)', 'Microtask queue (Promise.then)', 'Animation frames', 'I/O callbacks'],
+      correctIndex: 1,
+      explanation: 'All pending microtasks drain before the next macrotask executes.'
+    },
+    {
+      question: 'What does typeof null evaluate to in JavaScript?',
+      options: ['"null"', '"undefined"', '"object"', '"boolean"'],
+      correctIndex: 2,
+      explanation: 'Historically, typeof null returns "object" due to JS language legacy.'
+    },
+    {
+      question: 'Which keyword creates a block-scoped binding that cannot be reassigned?',
+      options: ['var', 'let', 'const', 'static'],
+      correctIndex: 2,
+      explanation: 'const is block-scoped and disallows reassignment of the binding.'
+    },
+    {
+      question: 'What does Promise.allSettled() do when one promise rejects?',
+      options: ['Rejects immediately', 'Waits for all promises and returns their status objects', 'Retries the failed promise', 'Returns null'],
+      correctIndex: 1,
+      explanation: 'Promise.allSettled() always resolves once every promise fulfills or rejects.'
+    }
+  ],
+  General: [
+    {
+      question: 'Which study technique alternates 25-minute focus sprints with 5-minute breaks?',
+      options: ['Spaced Repetition', 'Pomodoro Technique', 'Feynman Technique', 'Leitner System'],
+      correctIndex: 1,
+      explanation: 'The Pomodoro Technique structures focused intervals with short recovery breaks.'
+    },
+    {
+      question: 'Which active learning method tests understanding by teaching a concept in simple words?',
+      options: ['Passive reading', 'Feynman Technique', 'Highlighting', 'Cramming'],
+      correctIndex: 1,
+      explanation: 'Explaining a topic simply quickly exposes gaps in understanding.'
+    },
+    {
+      question: 'Why does spaced repetition improve long-term retention?',
+      options: ['Reviews material right before forgetting', 'Uses smaller fonts', 'Reads everything once rapidly', 'Avoids practice testing'],
+      correctIndex: 0,
+      explanation: 'Increasing intervals strengthen memory retrieval pathways.'
+    },
+    {
+      question: 'What is "active recall" when studying?',
+      options: ['Re-reading highlighted pages', 'Testing yourself from memory without looking at notes', 'Listening at 2x speed only', 'Copying slides word-for-word'],
+      correctIndex: 1,
+      explanation: 'Retrieving answers from memory forces stronger neural encoding.'
+    },
+    {
+      question: 'What is the ideal duration of a quick review break after a 25-50m focus block?',
+      options: ['5-10 minutes away from screens', '45 minutes of social scrolling', '0 minutes', '3 hours'],
+      correctIndex: 0,
+      explanation: 'Brief screen-free breaks restore attention without losing momentum.'
+    }
+  ]
+};
+
+/**
+ * Generates a 5-question multiple-choice Quick Quiz for any study topic via Groq AI,
+ * falling back cleanly to curated offline questions when offline or throttled.
+ */
+export async function generateStudyQuickQuiz({ topic = 'General', count = 5 } = {}) {
+  const cleanTopic = String(topic || 'General').trim() || 'General';
+  const targetCount = Math.max(3, Math.min(8, Number(count) || 5));
+  const entropy = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+
+  const raw = await callGroqChat({
+    temperature: 0.65,
+    maxTokens: 700,
+    timeoutMs: 7500,
+    systemPrompt:
+      'You are an educational quiz generator. Return ONLY a valid JSON array of multiple-choice questions with keys: question (string), options (array of 4 short strings), correctIndex (integer 0-3), explanation (short 1 sentence). No markdown fences, no commentary.',
+    userPrompt: `Create ${targetCount} crisp, accurate multiple-choice quiz questions on the study topic: "${cleanTopic}". Seed: ${entropy}. Return ONLY the JSON array.`
+  });
+
+  if (raw) {
+    try {
+      const jsonMatch = raw.match(/\[[\s\S]*\]/);
+      const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : raw);
+      if (Array.isArray(parsed) && parsed.length >= 2) {
+        const normalized = parsed
+          .map((q, idx) => {
+            const opts = Array.isArray(q?.options) ? q.options.slice(0, 4).map((o) => String(o).trim()) : [];
+            const ci = Number(q?.correctIndex);
+            if (!q?.question || opts.length < 2 || !Number.isInteger(ci) || ci < 0 || ci >= opts.length) {
+              return null;
+            }
+            return {
+              id: `q-${Date.now()}-${idx}`,
+              question: String(q.question).trim(),
+              options: opts,
+              correctIndex: ci,
+              explanation: String(q.explanation || '').trim()
+            };
+          })
+          .filter(Boolean)
+          .slice(0, targetCount);
+        if (normalized.length >= 2) {
+          return { topic: cleanTopic, questions: normalized, source: 'groq' };
+        }
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+
+  const matchedKey = Object.keys(FALLBACK_STUDY_QUIZZES).find((k) =>
+    cleanTopic.toLowerCase().includes(k.toLowerCase())
+  );
+  const bank = FALLBACK_STUDY_QUIZZES[matchedKey] || FALLBACK_STUDY_QUIZZES.General;
+  const shuffled = bank
+    .map((q, idx) => ({ ...q, id: `q-fb-${idx}` }))
+    .slice(0, targetCount);
+  return { topic: cleanTopic, questions: shuffled, source: 'offline-bank' };
+}

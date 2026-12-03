@@ -43,6 +43,19 @@ import {
   buildIcsContent,
   getNextOccurrenceDate
 } from '../src/utils/calendarIntegration.js';
+import {
+  savePartnerStudyProgress
+} from '../src/services/firestore.js';
+import {
+  generateStudyQuickQuiz
+} from '../src/services/groq.js';
+import {
+  computeStudyStats
+} from '../src/utils/studyStorage.js';
+import {
+  parseYoutubeVideoId
+} from '../src/utils/youtube.js';
+import { getIstDateKey } from '../src/utils/istTime.js';
 
 function installMockBrowserStorage() {
   const store = new Map();
@@ -346,4 +359,57 @@ test('calendarIntegration formats Google Calendar & ICS yearly reminders cleanly
   assert.ok(ics.includes('BEGIN:VEVENT'));
   assert.ok(ics.includes('RRULE:FREQ=YEARLY'));
   assert.ok(ics.includes('BEGIN:VALARM'));
+});
+
+test('Study tab helpers compute stats, parse YouTube audio URLs, sync progress & generate offline quiz', async () => {
+  installMockBrowserStorage();
+  assert.equal(parseYoutubeVideoId('https://www.youtube.com/watch?v=jfKfPfyJRdk'), 'jfKfPfyJRdk');
+  assert.equal(parseYoutubeVideoId('https://youtu.be/4xDzrJKXOOY'), '4xDzrJKXOOY');
+  assert.equal(parseYoutubeVideoId('https://www.youtube.com/shorts/lTRiuFIWV54'), 'lTRiuFIWV54');
+  assert.equal(parseYoutubeVideoId('invalid-link'), null);
+
+  const todayKey = getIstDateKey();
+  const yesterdayKey = getIstDateKey(Date.now() - 86_400_000);
+  const stats = computeStudyStats(
+    {
+      tasks: [
+        { id: 't1', title: 'Revise graphs', subject: 'DSA', done: true },
+        { id: 't2', title: 'Mock test', subject: 'System Design', done: false }
+      ],
+      learningLogs: [
+        { id: 'l1', subject: 'DSA', minutes: 45, note: 'Trees', dateKey: todayKey },
+        { id: 'l2', subject: 'System Design', minutes: 30, note: 'Caching', dateKey: yesterdayKey }
+      ],
+      quizResults: [{ id: 'q1', topic: 'DSA', score: 4, total: 5, dateKey: todayKey }]
+    },
+    todayKey
+  );
+  assert.equal(stats.todayMinutes, 45);
+  assert.equal(stats.totalMinutes, 75);
+  assert.equal(stats.streakDays, 2);
+  assert.equal(stats.completedTasks, 1);
+  assert.equal(stats.totalTasks, 2);
+  assert.equal(stats.avgQuizPct, 80);
+
+  await savePartnerStudyProgress('anuj', {
+    todayMinutes: 45,
+    totalMinutes: 75,
+    streakDays: 2,
+    completedTasks: 1,
+    totalTasks: 2,
+    avgQuizPct: 80,
+    activeSubject: 'DSA',
+    studyingNow: true
+  });
+  const merged = mergeCoupleState({}, { studyProgress: { anuj: { todayMinutes: 45, studyingNow: true } } });
+  assert.equal(merged.studyProgress.anuj.todayMinutes, 45);
+  assert.equal(merged.studyProgress.anuj.studyingNow, true);
+
+  const quiz = await generateStudyQuickQuiz({ topic: 'DSA', count: 5 });
+  assert.equal(quiz.topic, 'DSA');
+  assert.ok(Array.isArray(quiz.questions) && quiz.questions.length >= 3);
+  for (const q of quiz.questions) {
+    assert.ok(q.question && Array.isArray(q.options) && q.options.length >= 2);
+    assert.ok(Number.isInteger(q.correctIndex) && q.correctIndex >= 0 && q.correctIndex < q.options.length);
+  }
 });

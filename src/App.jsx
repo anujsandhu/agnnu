@@ -17,7 +17,7 @@ import {
   X
 } from '@phosphor-icons/react';
 import AppLock from './components/AppLock.jsx';
-import { Album3D, Camera3D, Heart3D } from './components/Icons3D.jsx';
+import { Album3D, Camera3D, Heart3D, StudyBook3D } from './components/Icons3D.jsx';
 import { TabSuspenseFallback } from './components/Skeletons.jsx';
 import {
   checkNativePlayStoreUpdate,
@@ -50,6 +50,7 @@ const OfflineModal = lazy(() => import('./components/OfflineModal.jsx'));
 const UpdateModal = lazy(() => import('./components/UpdateModal.jsx'));
 const AlbumView = lazy(() => import('./components/AlbumView.jsx'));
 const DailyCheckinView = lazy(() => import('./components/DailyCheckinView.jsx'));
+const StudyTabView = lazy(() => import('./components/StudyTabView.jsx'));
 import CoupleSpaceView from './components/CoupleSpaceView.jsx';
 const CameraCaptureModal = lazy(() => import('./components/CameraCaptureModal.jsx'));
 const IdentityPickerModal = lazy(() => import('./components/IdentityPickerModal.jsx'));
@@ -157,6 +158,7 @@ const MODES = [
 const TABS = [
   { id: 'couple', label: 'Us', Icon: Heart3D },
   { id: 'checkin', label: 'Daily', Icon: Camera3D },
+  { id: 'study', label: 'Study', Icon: StudyBook3D },
   { id: 'portrait', label: 'Album', Icon: Album3D }
 ];
 
@@ -2758,7 +2760,17 @@ export default function App() {
         </>
       )}
 
-              {/* Tab 2 & Tab 3 */}
+              {/* Tab 2, Study Tab & Tab 3 */}
+              {activeTab === 'study' && (
+                <StudyTabView
+                  me={me}
+                  coupleState={coupleState}
+                  onOpenSettings={() => setProfileSettingsOpen(true)}
+                  isOnline={isOnline}
+                  haptic={haptic}
+                />
+              )}
+
               {activeTab === 'checkin' && (
                 <DailyCheckinView
                   me={me}
@@ -2984,9 +2996,9 @@ export default function App() {
             setQuickTrayOpen(true);
           }
         }}
-        className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] md:bottom-[20px] left-1/2 z-30 w-[min(calc(100vw-32px),360px)] -translate-x-1/2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-nav)] p-1.5 shadow-[var(--shadow-nav)] backdrop-blur-sm transition-colors duration-150"
+        className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] md:bottom-[20px] left-1/2 z-30 w-[min(calc(100vw-24px),400px)] -translate-x-1/2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-nav)] p-1.5 shadow-[var(--shadow-nav)] backdrop-blur-sm transition-colors duration-150"
       >
-        <div className="grid h-[54px] w-full grid-cols-3 items-stretch gap-1">
+        <div className="grid h-[54px] w-full grid-cols-4 items-stretch gap-1">
           {TABS.map(({ id, label, Icon }) => {
             const active = activeTab === id;
             const showDot = id === 'checkin' && (unreadCheckin || myCurrentSlotMissing);

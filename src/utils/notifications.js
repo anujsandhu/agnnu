@@ -582,3 +582,65 @@ export async function showAppUpdateNotification(version, build, notes = '') {
   await showInstantNotification(title, body);
   return true;
 }
+
+export async function scheduleStudyReminders(reminders = []) {
+  const active = (Array.isArray(reminders) ? reminders : []).filter((r) => r && r.enabled !== false);
+  if (!isCapacitorNative()) return false;
+  try {
+    const perm = await LocalNotifications.checkPermissions();
+    if (perm.display !== 'granted') return false;
+
+    const pending = await LocalNotifications.getPending();
+    const existingStudy = (pending?.notifications || []).filter((n) => n.id >= 5100 && n.id <= 5149);
+    if (existingStudy.length > 0) {
+      await LocalNotifications.cancel({ notifications: existingStudy }).catch(() => {});
+    }
+    if (active.length === 0) return true;
+
+    await LocalNotifications.createChannel({
+      id: 'agnnu_study_reminders_v1',
+      name: 'Study Reminders',
+      description: 'Reminders for your scheduled study sessions & revision tasks',
+      importance: 4,
+      vibration: true
+    }).catch(() => {});
+
+    const now = Date.now();
+    const toSchedule = [];
+    active.slice(0, 40).forEach((rem, idx) => {
+      const hour = Math.max(0, Math.min(23, Number(rem.hour ?? 18)));
+      const minute = Math.max(0, Math.min(59, Number(rem.minute ?? 0)));
+      const title = rem.subject ? `Study · ${rem.subject} 📚` : 'Study Time 📚';
+      const body = rem.title || 'Time for your focused study session!';
+
+      if (rem.repeatDaily !== false) {
+        toSchedule.push({
+          id: 5100 + idx,
+          title,
+          body,
+          channelId: 'agnnu_study_reminders_v1',
+          schedule: { on: { hour, minute }, repeats: true, allowWhileIdle: true }
+        });
+      } else if (rem.dateIso && /^\d{4}-\d{2}-\d{2}$/.test(rem.dateIso)) {
+        const [y, m, d] = rem.dateIso.split('-').map(Number);
+        const dt = new Date(y, m - 1, d, hour, minute, 0, 0);
+        if (dt.getTime() > now) {
+          toSchedule.push({
+            id: 5100 + idx,
+            title,
+            body,
+            channelId: 'agnnu_study_reminders_v1',
+            schedule: { at: dt, allowWhileIdle: true }
+          });
+        }
+      }
+    });
+
+    if (toSchedule.length > 0) {
+      await LocalNotifications.schedule({ notifications: toSchedule });
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
