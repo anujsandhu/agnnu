@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-12-03T14:44:55.432Z",
+  "generatedAt": "2026-12-03T15:13:39.001Z",
   "version": "2.6.5",
-  "label": "post-p3",
+  "label": "post-p3-1",
   "bundle": {
     "present": true,
     "assetCount": 44,
-    "totalRawKb": 2993.78,
-    "totalGzipKb": 1270.39,
-    "jsRawKb": 2357.52,
-    "jsGzipKb": 707.81,
-    "cssRawKb": 81.72,
+    "totalRawKb": 2993.5,
+    "totalGzipKb": 1270.63,
+    "jsRawKb": 2358.44,
+    "jsGzipKb": 708.09,
+    "cssRawKb": 80.52,
     "mediaRawKb": 554.53,
     "topJsChunks": [
       {
@@ -23,9 +23,9 @@
         "gzipKb": 150.75
       },
       {
-        "name": "index-Bzqf5Wt8.js",
-        "rawKb": 343.2,
-        "gzipKb": 103.9
+        "name": "index-BeN7-6ca.js",
+        "rawKb": 343.53,
+        "gzipKb": 103.98
       },
       {
         "name": "vendor-icons-z_0ULKKs.js",
@@ -43,12 +43,12 @@
         "gzipKb": 43.94
       },
       {
-        "name": "StudyTabView-BLO1b_ny.js",
-        "rawKb": 84,
+        "name": "StudyTabView-DxjBboG0.js",
+        "rawKb": 84.01,
         "gzipKb": 19.54
       },
       {
-        "name": "CoupleSpaceView-CoWGhnET.js",
+        "name": "CoupleSpaceView-CNxaetnI.js",
         "rawKb": 71.82,
         "gzipKb": 18.26
       },
@@ -58,19 +58,19 @@
         "gzipKb": 20.73
       },
       {
-        "name": "WhisperChatModal-CAmqh6fc.js",
-        "rawKb": 33.56,
-        "gzipKb": 8.56
+        "name": "WhisperChatModal-Bj6M6ep6.js",
+        "rawKb": 33.74,
+        "gzipKb": 8.6
       }
     ]
   },
   "micro": {
-    "chat1kMergeAndWindowMs": 1.42,
+    "chat1kMergeAndWindowMs": 1.29,
     "chatWindowRenderedEntries": 81,
     "mergedHistoryCap": 300,
-    "study1kStatsMs": 0.91,
+    "study1kStatsMs": 0.89,
     "studyComputedTotalMinutes": 25000,
-    "offline100MsgsEnqueueMs": 3.67,
+    "offline100MsgsEnqueueMs": 3.77,
     "queuedOpsCount": 100
   },
   "browser": {
@@ -78,49 +78,49 @@
     "engine": "Brave/Chromium Headless (412x915 mobile viewport)",
     "coldStart": {
       "wallMs": {
-        "p50": 81.76,
-        "p95": 254.98,
-        "max": 254.98,
-        "avg": 105.39,
+        "p50": 72.08,
+        "p95": 260.7,
+        "max": 260.7,
+        "avg": 102.7,
         "samples": 10
       },
       "fcpMs": {
         "p50": 48,
-        "p95": 304,
-        "max": 304,
-        "avg": 85.98,
+        "p95": 228,
+        "max": 228,
+        "avg": 73.2,
         "samples": 10
       },
       "ttiMs": {
-        "p50": 81.76,
-        "p95": 254.98,
-        "max": 254.98,
-        "avg": 105.39,
+        "p50": 72.08,
+        "p95": 260.7,
+        "max": 260.7,
+        "avg": 102.7,
         "samples": 10
       },
       "heapMb": {
-        "p50": 24.45,
-        "p95": 48.07,
-        "max": 48.07,
-        "avg": 27.79,
+        "p50": 26.71,
+        "p95": 43.18,
+        "max": 43.18,
+        "avg": 26.18,
         "samples": 10
       },
       "domNodes": {
         "p50": 802,
         "p95": 802,
         "max": 802,
-        "avg": 741.7,
+        "avg": 742.7,
         "samples": 10
       }
     },
-    "warmStartMs": 68.09,
+    "warmStartMs": 63.64,
     "tabNavigationFrames": {
-      "avgFps": 54.7,
+      "avgFps": 53.4,
       "p50FrameMs": 16.7,
       "p95FrameMs": 16.8,
-      "droppedFrames": 1,
+      "droppedFrames": 2,
       "totalFrames": 114,
-      "domNodesUnlocked": 320
+      "domNodesUnlocked": 319
     },
     "consoleErrorsCount": 0
   }

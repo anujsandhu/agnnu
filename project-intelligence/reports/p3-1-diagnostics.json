@@ -1,0 +1,291 @@
+{
+  "generatedAt": "2026-12-03T15:01:02.447Z",
+  "sentryVerification": {
+    "coldStartNoDsn": {
+      "totalRequests": 59,
+      "jsRequestCount": 27,
+      "jsTransferredBytes": 541780,
+      "sentryChunkFile": "esm-BECf-tAx.js",
+      "sentryRequestCount": 0,
+      "requestedJsFiles": [
+        "index-CLlBenuf.js",
+        "rolldown-runtime-DoHqwKmD.js",
+        "vendor-motion-C_qgPHU9.js",
+        "vendor-react-DerK_tQJ.js",
+        "vendor-icons-z_0ULKKs.js",
+        "dist-ZWQzrzai.js",
+        "vendor-firestore-edAki6ng.js",
+        "vendor-firebase-core-CWQ8f8HF.js",
+        "auth-CDJboJZ2.js",
+        "preload-helper-DdBB-4Xk.js",
+        "definitions-BdWVgBTV.js",
+        "useAppStore-ehrSttsZ.js",
+        "CoupleSpaceView-CuqX5LNC.js",
+        "AvatarChip-BLNdm3bE.js",
+        "PullToRefresh-BSJr6avp.js",
+        "StatusBadge-UvMkHIGL.js",
+        "CardArtwork-BjUCDPNU.js",
+        "youtube-DP3tvE-Y.js",
+        "calendarIntegration-CVzLp0XT.js",
+        "quickActions-7D4l_CTj.js",
+        "WhisperChatModal-Bd69_m6-.js",
+        "AlbumView-Cbu_AQTc.js",
+        "DailyCheckinView-MHuNY1_b.js",
+        "PortraitCanvas-DcJSpruB.js",
+        "ProfileSettingsView-PWaVCfy1.js",
+        "CameraCaptureModal-Cr4zXriE.js",
+        "portraitWorker-DqBzx9es.js"
+      ]
+    },
+    "postUnlockSentryRequestCount": 0,
+    "consoleErrorsCount": 0
+  },
+  "memoryInvestigation": {
+    "cold20PreGcMb": {
+      "p50": 17.59,
+      "p95": 18.31,
+      "min": 16.31,
+      "max": 18.8,
+      "avg": 17.56,
+      "samples": 20
+    },
+    "cold20PreGcSeries": [
+      17.16,
+      18.8,
+      17.68,
+      16.31,
+      17.39,
+      17.7,
+      18.19,
+      18.3,
+      17.74,
+      16.31,
+      17.78,
+      18.31,
+      17.52,
+      17.39,
+      18.09,
+      17.36,
+      17.48,
+      17.59,
+      17.8,
+      16.35
+    ],
+    "cold20PostGcMb": {
+      "p50": 8.08,
+      "p95": 8.09,
+      "min": 8.01,
+      "max": 14.41,
+      "avg": 8.39,
+      "samples": 20
+    },
+    "cold20PostGcSeries": [
+      14.41,
+      8.03,
+      8.09,
+      8.07,
+      8.07,
+      8.07,
+      8.09,
+      8.08,
+      8.09,
+      8.08,
+      8.08,
+      8.09,
+      8.08,
+      8.07,
+      8.03,
+      8.07,
+      8.07,
+      8.01,
+      8.08,
+      8.09
+    ],
+    "coldDomNodes": {
+      "p50": 1072,
+      "p95": 1072,
+      "min": 1072,
+      "max": 1076,
+      "avg": 1072.2,
+      "samples": 20
+    },
+    "coldJsEventListeners": {
+      "p50": 522,
+      "p95": 523,
+      "min": 513,
+      "max": 523,
+      "avg": 520.95,
+      "samples": 20
+    },
+    "lifecycle": {
+      "dashboardStartup": {
+        "heapUsedMb": 8.98,
+        "heapTotalMb": 10,
+        "nodes": 1076,
+        "documents": 1,
+        "jsEventListeners": 683
+      },
+      "afterStudy": {
+        "heapUsedMb": 9.03,
+        "heapTotalMb": 9.77,
+        "nodes": 546,
+        "documents": 1,
+        "jsEventListeners": 433
+      },
+      "afterDaily": {
+        "heapUsedMb": 10.71,
+        "heapTotalMb": 11.81,
+        "nodes": 787,
+        "documents": 1,
+        "jsEventListeners": 471
+      },
+      "afterAlbum": {
+        "heapUsedMb": 14.34,
+        "heapTotalMb": 17.92,
+        "nodes": 608,
+        "documents": 1,
+        "jsEventListeners": 444
+      },
+      "afterReturnUs": {
+        "heapUsedMb": 10.79,
+        "heapTotalMb": 11.78,
+        "nodes": 1278,
+        "documents": 1,
+        "jsEventListeners": 525
+      },
+      "duringWhisper": {
+        "heapUsedMb": 10.79,
+        "heapTotalMb": 11.53,
+        "nodes": 1278,
+        "documents": 1,
+        "jsEventListeners": 525
+      },
+      "afterCloseModal": {
+        "heapUsedMb": 10.79,
+        "heapTotalMb": 11.53,
+        "nodes": 1278,
+        "documents": 1,
+        "jsEventListeners": 525
+      },
+      "after10NavRounds": {
+        "heapUsedMb": 15.77,
+        "heapTotalMb": 17.28,
+        "nodes": 1277,
+        "documents": 1,
+        "jsEventListeners": 523
+      }
+    }
+  },
+  "navigation10Rounds": {
+    "rounds": [
+      {
+        "avgFps": 51.6,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.8,
+        "maxFrameMs": 200.1,
+        "droppedFrames": 2,
+        "totalFrames": 74
+      },
+      {
+        "avgFps": 52.2,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.7,
+        "maxFrameMs": 200,
+        "droppedFrames": 1,
+        "totalFrames": 74
+      },
+      {
+        "avgFps": 60,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.8,
+        "maxFrameMs": 16.8,
+        "droppedFrames": 0,
+        "totalFrames": 74
+      },
+      {
+        "avgFps": 60,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.7,
+        "maxFrameMs": 16.7,
+        "droppedFrames": 0,
+        "totalFrames": 74
+      },
+      {
+        "avgFps": 60,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.8,
+        "maxFrameMs": 16.8,
+        "droppedFrames": 0,
+        "totalFrames": 74
+      },
+      {
+        "avgFps": 60,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.8,
+        "maxFrameMs": 16.8,
+        "droppedFrames": 0,
+        "totalFrames": 74
+      },
+      {
+        "avgFps": 60,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.7,
+        "maxFrameMs": 16.8,
+        "droppedFrames": 0,
+        "totalFrames": 74
+      },
+      {
+        "avgFps": 60,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.7,
+        "maxFrameMs": 16.8,
+        "droppedFrames": 0,
+        "totalFrames": 74
+      },
+      {
+        "avgFps": 60,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.7,
+        "maxFrameMs": 16.8,
+        "droppedFrames": 0,
+        "totalFrames": 74
+      },
+      {
+        "avgFps": 60,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.7,
+        "maxFrameMs": 16.8,
+        "droppedFrames": 0,
+        "totalFrames": 74
+      }
+    ],
+    "avgFpsSummary": {
+      "p50": 60,
+      "p95": 60,
+      "min": 51.6,
+      "max": 60,
+      "avg": 58.38,
+      "samples": 10
+    },
+    "p95FrameMsSummary": {
+      "p50": 16.7,
+      "p95": 16.8,
+      "min": 16.7,
+      "max": 16.8,
+      "avg": 16.74,
+      "samples": 10
+    },
+    "maxFrameMsSummary": {
+      "p50": 16.8,
+      "p95": 200.1,
+      "min": 16.7,
+      "max": 200.1,
+      "avg": 53.44,
+      "samples": 10
+    },
+    "totalDroppedFrames": 3,
+    "totalSampledFrames": 740,
+    "longTasksDuring10Rounds": [],
+    "clsDuring10Rounds": 0
+  }
+}
