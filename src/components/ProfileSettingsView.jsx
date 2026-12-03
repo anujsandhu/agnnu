@@ -40,6 +40,7 @@ import {
 import { CURRENT_APP_BUILD, CURRENT_APP_VERSION, isNativeAppPlatform } from '../utils/appUpdater.js';
 import { useAppStore } from '../store/useAppStore.js';
 import { compressImageForCache } from '../utils/imageCache.js';
+import { getNativeBackgroundSyncStatus } from '../utils/notifications.js';
 import AvatarChip from './AvatarChip.jsx';
 import CameraCaptureModal from './CameraCaptureModal.jsx';
 import { LockHeart3D, Palette3D, ShieldLock3D, SparkStar3D } from './Icons3D.jsx';
@@ -70,6 +71,9 @@ export default function ProfileSettingsView({
   onToggleLocation,
   notifEnabled,
   onToggleNotif,
+  bgSyncEnabled = true,
+  onToggleBgSync,
+  onRequestBatteryUnrestricted,
   themePref,
   onChangeTheme,
   deviceWallpaper,
@@ -109,6 +113,13 @@ export default function ProfileSettingsView({
   const [bioEnabled, setBioEnabled] = useState(() => hasBiometricEnabled());
   const [bioBusy, setBioBusy] = useState(false);
   const [bioMsg, setBioMsg] = useState('');
+  const [bgStatus, setBgStatus] = useState({
+    running: false,
+    enabled: true,
+    ignoringBatteryOptimizations: true,
+    native: false
+  });
+  const [bgBusy, setBgBusy] = useState(false);
   const dragControls = useDragControls();
 
   useEffect(() => {
@@ -123,10 +134,15 @@ export default function ProfileSettingsView({
       .catch(() => {
         if (alive) setBioSupported(false);
       });
+    getNativeBackgroundSyncStatus()
+      .then((st) => {
+        if (alive && st) setBgStatus(st);
+      })
+      .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [open]);
+  }, [open, bgSyncEnabled]);
 
   const handleToggleBioSetting = async () => {
     if (bioBusy) return;
@@ -621,6 +637,64 @@ export default function ProfileSettingsView({
                             : 'Paused'}
                       </span>
                     </button>
+                  </div>
+
+                  <div className="flex flex-col gap-2 border-b border-[var(--border-subtle)] py-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-[12.5px]">Background activity &amp; live sync</div>
+                        <div className="text-[10.5px] text-[var(--text-muted)]">
+                          {bgStatus.native
+                            ? bgSyncEnabled
+                              ? bgStatus.running
+                                ? 'Active · Live battery, charging & GPS sync'
+                                : 'Enabled · Starts when awake'
+                              : 'Paused on this device'
+                            : bgSyncEnabled
+                              ? 'Enabled · Syncs while app is open'
+                              : 'Paused'}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={bgBusy}
+                        onClick={async () => {
+                          haptic?.(8);
+                          setBgBusy(true);
+                          try {
+                            const updated = await onToggleBgSync?.();
+                            if (updated) setBgStatus(updated);
+                          } finally {
+                            setBgBusy(false);
+                          }
+                        }}
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
+                          bgSyncEnabled
+                            ? 'bg-emerald-600 text-white'
+                            : 'border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <span>{bgBusy ? '…' : bgSyncEnabled ? 'Active · On' : 'Paused'}</span>
+                      </button>
+                    </div>
+
+                    {bgStatus.native && !bgStatus.ignoringBatteryOptimizations && (
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px]">
+                        <span className="text-[var(--text-primary)]">
+                          Allow unrestricted battery so live GPS &amp; alerts never sleep
+                        </span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const next = await onRequestBatteryUnrestricted?.();
+                            if (next) setBgStatus(next);
+                          }}
+                          className="shrink-0 rounded-full bg-[var(--accent)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--accent-ink)] cursor-pointer"
+                        >
+                          Allow
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div className="py-2.5">

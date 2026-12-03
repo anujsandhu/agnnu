@@ -130,10 +130,12 @@ import {
 import {
   checkMandatoryPermissions,
   clearTypingNotification,
+  getNativeBackgroundSyncStatus,
   getNativeCurrentLocation,
   getNativeDeviceStatus,
   getNotificationsPref,
   openNativeAppSettings,
+  requestIgnoreBatteryOptimization,
   requestLocationPermission,
   requestNotificationAccess,
   setNotificationsPref,
@@ -141,6 +143,7 @@ import {
   showAppUpdateNotification,
   showInstantNotification,
   showTypingNotification,
+  stopNativeBackgroundService,
   syncNativeAuthTokens,
   syncNativeBackgroundService,
   syncScheduledReminders,
@@ -181,6 +184,7 @@ const UNLOCK_SESSION_KEY = 'anvesha_unlock_session_v1';
 const PROC_UNLOCKED_KEY = 'anvesha_proc_unlocked_v1';
 const AUTO_LOCK_MINS_KEY = 'anvesha_auto_lock_mins_v1';
 const LOCATION_PAUSED_KEY = 'anvesha_location_paused_v1';
+const BG_SYNC_STORAGE_KEY = 'agnnu_bg_sync_enabled_v1';
 
 const getSavedAutoLockMins = () => {
   try {
@@ -381,6 +385,13 @@ export default function App() {
   const [sharingLocation, setSharingLocation] = useState(false);
   const [locationError, setLocationError] = useState('');
   const [notifEnabled, setNotifEnabled] = useState(() => getNotificationsPref());
+  const [bgSyncEnabled, setBgSyncEnabled] = useState(() => {
+    try {
+      return localStorage.getItem(BG_SYNC_STORAGE_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  });
   const [pingToast, setPingToast] = useState(null);
   const [partnerTyping, setPartnerTyping] = useState(null);
   const [incomingAlarm, setIncomingAlarm] = useState(null);
@@ -1066,7 +1077,7 @@ export default function App() {
   }, []);
 
   const syncCurrentLocationOnce = useCallback(async (force = false) => {
-    const res = await getNativeCurrentLocation();
+    const res = await getNativeCurrentLocation(Boolean(force));
     if (res?.granted && typeof res.lat === 'number' && typeof res.lng === 'number') {
       setLocationError('');
       pushCoordinates(res.lat, res.lng, res.updatedAt || Date.now(), force);
@@ -1171,6 +1182,10 @@ export default function App() {
   // Keep Android native background service + Firebase tokens synced for real-time GPS & partner notifications
   useEffect(() => {
     if (lockState.locked || !identityChosen) return undefined;
+    if (!bgSyncEnabled) {
+      stopNativeBackgroundService();
+      return undefined;
+    }
     const restCfg = getFirebaseRestConfig();
     if (!restCfg.projectId || !restCfg.apiKey) return undefined;
     let alive = true;
@@ -1203,6 +1218,7 @@ export default function App() {
   }, [
     lockState.locked,
     identityChosen,
+    bgSyncEnabled,
     me,
     coupleState?.profiles,
     sharingLocation,
@@ -1294,9 +1310,21 @@ export default function App() {
       }
     };
     syncLocalStatus();
+    let webBatteryObj = null;
+    if (!isNative && typeof navigator !== 'undefined' && typeof navigator.getBattery === 'function') {
+      navigator
+        .getBattery()
+        .then((bat) => {
+          if (!alive || !bat) return;
+          webBatteryObj = bat;
+          bat.addEventListener?.('chargingchange', syncLocalStatus);
+          bat.addEventListener?.('levelchange', syncLocalStatus);
+        })
+        .catch(() => {});
+    }
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') syncLocalStatus();
-    }, 30_000);
+    }, isNative ? 10_000 : 25_000);
     const onVis = () => {
       if (document.visibilityState === 'visible') syncLocalStatus();
     };
@@ -1307,6 +1335,8 @@ export default function App() {
       clearInterval(timer);
       window.removeEventListener('focus', syncLocalStatus);
       document.removeEventListener('visibilitychange', onVis);
+      webBatteryObj?.removeEventListener?.('chargingchange', syncLocalStatus);
+      webBatteryObj?.removeEventListener?.('levelchange', syncLocalStatus);
     };
   }, [lockState.locked, identityChosen, me]);
 
@@ -1855,6 +1885,45 @@ export default function App() {
     }
   };
 
+  const handleToggleBgSync = async () => {
+    haptic(8);
+    const next = !bgSyncEnabled;
+    try {
+      localStorage.setItem(BG_SYNC_STORAGE_KEY, next ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
+    setBgSyncEnabled(next);
+    if (!next) {
+      await stopNativeBackgroundService();
+    } else {
+      const restCfg = getFirebaseRestConfig();
+      if (restCfg.projectId && restCfg.apiKey) {
+        const partnerId = me === 'anuj' ? 'anvesha' : 'anuj';
+        const partnerName =
+          coupleState?.profiles?.[partnerId]?.displayName || (partnerId === 'anvesha' ? 'Anvesha' : 'Anuj');
+        const creds = await getFirebaseAuthCredentials(false).catch(() => ({}));
+        await syncNativeBackgroundService({
+          projectId: restCfg.projectId,
+          apiKey: restCfg.apiKey,
+          me,
+          partnerId,
+          partnerName,
+          sharingLocation: permStatus.location === 'granted' ? sharingLocation : false,
+          enabled: true,
+          ...creds
+        });
+      }
+    }
+    return getNativeBackgroundSyncStatus();
+  };
+
+  const handleRequestBatteryUnrestricted = async () => {
+    haptic(8);
+    await requestIgnoreBatteryOptimization();
+    return getNativeBackgroundSyncStatus();
+  };
+
   const handleUnlock = useCallback(() => {
     primeAlarmAudio();
     writeUnlockSession(Date.now(), false);
@@ -2341,16 +2410,41 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Live Touch Ping Toast */}
+      {/* Live Touch / Activity Toast Notification */}
       <AnimatePresence>
         {pingToast && !lockState.locked && (
-          <motion.div
+          <motion.button
+            type="button"
             {...M3_TOAST_MOTION}
-            className="pointer-events-none fixed left-1/2 z-40 -translate-x-1/2 rounded-full bg-[var(--accent)] px-4.5 py-2 text-[12.5px] font-semibold text-[var(--accent-ink)] shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
+            onClick={() => {
+              haptic(6);
+              const kind = String(pingToast.kind || '').toLowerCase();
+              setPingToast(null);
+              if (kind.includes('photo')) {
+                switchToTab('checkin');
+              } else if (kind.includes('whisper') || kind.includes('message')) {
+                switchToTab('couple');
+                setTimeout(() => window.dispatchEvent(new CustomEvent('agnnu:open-whisper-chat')), 80);
+              } else {
+                switchToTab('couple');
+              }
+            }}
+            className="pointer-events-auto fixed left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-card-strong)] px-3.5 py-2 text-left text-[var(--text-primary)] shadow-[0_14px_34px_rgba(0,0,0,0.48)] active:scale-97 cursor-pointer"
             style={{ top: 'calc(env(safe-area-inset-top, 10px) + 56px)' }}
           >
-            {pingToast.from === 'anuj' ? 'Anuj' : 'Anvesha'} sent {pingToast.kind}
-          </motion.div>
+            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[11.5px] font-bold text-[var(--accent-ink)]">
+              {(pingToast.from === 'anuj' ? 'A' : 'A')}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-[12px] font-semibold">
+                {coupleState?.profiles?.[pingToast.from]?.displayName || (pingToast.from === 'anuj' ? 'Anuj' : 'Anvesha')}{' '}
+                sent {pingToast.kind}
+              </span>
+              <span className="block text-[10px] font-medium text-[var(--accent)]">
+                Tap to open
+              </span>
+            </span>
+          </motion.button>
         )}
       </AnimatePresence>
 
@@ -2867,6 +2961,9 @@ export default function App() {
             onToggleLocation={handleToggleLocation}
             notifEnabled={notifEnabled}
             onToggleNotif={handleToggleNotif}
+            bgSyncEnabled={bgSyncEnabled}
+            onToggleBgSync={handleToggleBgSync}
+            onRequestBatteryUnrestricted={handleRequestBatteryUnrestricted}
             themePref={themePref}
             onChangeTheme={handleChangeTheme}
             deviceWallpaper={deviceWallpaper}

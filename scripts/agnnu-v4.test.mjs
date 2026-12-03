@@ -478,3 +478,19 @@ test('Study tab helpers compute stats, parse YouTube audio URLs, sync progress &
   assert.equal(hasSeenStudyFeatureTour('anuj'), true);
   assert.equal(hasSeenStudyFeatureTour('anvesha'), false);
 });
+
+test('saveSecretWhisper resets reply fields to null when sending subsequent non-reply messages', async () => {
+  installMockBrowserStorage();
+  const first = await saveSecretWhisper('anuj', 'Study 🤭', [], { id: 'w-orig' });
+  const reply = await saveSecretWhisper('anvesha', 'Okay!', [], {
+    id: 'w-rep',
+    replyToMessageId: first.id,
+    replyPreview: 'Anuj: Study 🤭'
+  });
+  assert.equal(reply.replyToMessageId, 'w-orig');
+  assert.equal(reply.replyPreview, 'Anuj: Study 🤭');
+
+  const nextPlain = await saveSecretWhisper('anuj', 'Miss you', [], { id: 'w-plain' });
+  assert.equal(nextPlain.replyToMessageId, null);
+  assert.equal(nextPlain.replyPreview, null);
+});

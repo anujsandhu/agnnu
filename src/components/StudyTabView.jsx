@@ -546,9 +546,13 @@ export default function StudyTabView({
         {toast && (
           <motion.div
             {...M3_TOAST_MOTION}
-            className="pointer-events-none fixed top-20 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[var(--accent)] px-4.5 py-2 text-[12.5px] font-semibold text-[var(--accent-ink)] shadow-[0_12px_30px_rgba(0,0,0,0.4)]"
+            className="pointer-events-none fixed left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-card-strong)] px-4 py-2 text-[12.5px] font-semibold text-[var(--text-primary)] shadow-[0_14px_34px_rgba(0,0,0,0.45)]"
+            style={{ top: 'calc(env(safe-area-inset-top, 10px) + 56px)' }}
           >
-            {toast}
+            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[10px] text-[var(--accent-ink)]">
+              ✓
+            </span>
+            <span className="truncate">{toast}</span>
           </motion.div>
         )}
       </AnimatePresence>

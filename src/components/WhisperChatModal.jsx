@@ -296,6 +296,8 @@ const WhisperChatModal = memo(function WhisperChatModal({
   useEffect(() => {
     if (!open) {
       setSelectedMsgId(null);
+      setReplyTo(null);
+      setEditingMsg(null);
       setProfileOpen(false);
       setSearchOpen(false);
       setSearchQuery('');
@@ -946,7 +948,10 @@ const WhisperChatModal = memo(function WhisperChatModal({
                     key={preset}
                     type="button"
                     disabled={sending}
-                    onClick={() => onSendMessage?.(preset)}
+                    onClick={() => {
+                      setReplyTo(null);
+                      onSendMessage?.(preset);
+                    }}
                     className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95 cursor-pointer disabled:opacity-50"
                   >
                     {preset}

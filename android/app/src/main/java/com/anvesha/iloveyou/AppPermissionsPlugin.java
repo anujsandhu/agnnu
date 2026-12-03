@@ -26,6 +26,7 @@ import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.CalendarContract;
 import android.provider.Settings;
 import androidx.annotation.RequiresApi;
@@ -352,7 +353,42 @@ public class AppPermissionsPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("running", PartnerSyncService.isRunning());
         ret.put("enabled", prefs.getBoolean("enabled", true));
+        ret.put("ignoringBatteryOptimizations", isIgnoringBatteryOptimizations());
         call.resolve(ret);
+    }
+
+    private boolean isIgnoringBatteryOptimizations() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true;
+        try {
+            PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+            return pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    @PluginMethod
+    public void requestIgnoreBatteryOptimizations(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || isIgnoringBatteryOptimizations()) {
+            call.resolve(new JSObject().put("ignoring", true));
+            return;
+        }
+        try {
+            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve(new JSObject().put("opened", true).put("ignoring", false));
+        } catch (Throwable ignored) {
+            try {
+                Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(fallback);
+                call.resolve(new JSObject().put("opened", true).put("ignoring", false));
+            } catch (Throwable err) {
+                call.resolve(new JSObject().put("opened", false).put("ignoring", false));
+            }
+        }
     }
 
     private boolean isBiometricHardwareReady() {
@@ -544,6 +580,7 @@ public class AppPermissionsPlugin extends Plugin {
         int batteryPct = -1;
         boolean charging = false;
         String batteryHealth = "good";
+        String chargeSource = "none";
         try {
             Intent batteryIntent = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             if (batteryIntent != null) {
@@ -553,8 +590,14 @@ public class AppPermissionsPlugin extends Plugin {
                     batteryPct = Math.max(0, Math.min(100, Math.round((level * 100f) / scale)));
                 }
                 int status = batteryIntent.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+                int plugged = batteryIntent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
                 charging = status == BatteryManager.BATTERY_STATUS_CHARGING
-                    || status == BatteryManager.BATTERY_STATUS_FULL;
+                    || status == BatteryManager.BATTERY_STATUS_FULL
+                    || plugged != 0;
+                if (plugged == BatteryManager.BATTERY_PLUGGED_AC) chargeSource = "ac";
+                else if (plugged == BatteryManager.BATTERY_PLUGGED_USB) chargeSource = "usb";
+                else if (plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS) chargeSource = "wireless";
+                else if (charging) chargeSource = "ac";
                 int health = batteryIntent.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_GOOD);
                 if (health == BatteryManager.BATTERY_HEALTH_OVERHEAT) batteryHealth = "overheat";
                 else if (health == BatteryManager.BATTERY_HEALTH_COLD) batteryHealth = "cold";
@@ -589,6 +632,7 @@ public class AppPermissionsPlugin extends Plugin {
         if (batteryPct >= 0) ret.put("batteryPct", batteryPct);
         ret.put("batteryHealth", batteryHealth);
         ret.put("charging", charging);
+        ret.put("chargeSource", chargeSource);
         ret.put("network", network);
         ret.put("powerState", powerState != null ? powerState : "on");
         ret.put("platform", "Android");
@@ -657,10 +701,11 @@ public class AppPermissionsPlugin extends Plugin {
             return;
         }
 
+        boolean forceRefresh = Boolean.TRUE.equals(call.getBoolean("forceRefresh", false));
         Context ctx = getContext();
         Location cached = readBestLastLocation(ctx);
         long now = System.currentTimeMillis();
-        if (cached != null && (now - cached.getTime()) < 90_000L) {
+        if (!forceRefresh && cached != null && (now - cached.getTime()) < 20_000L) {
             call.resolve(locationToJson(cached));
             return;
         }

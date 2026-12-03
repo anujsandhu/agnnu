@@ -205,6 +205,7 @@ public class PartnerSyncService extends Service implements LocationListener {
         filter.addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED);
         filter.addAction(Intent.ACTION_POWER_CONNECTED);
         filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
+        filter.addAction(Intent.ACTION_BATTERY_CHANGED);
         filter.addAction(Intent.ACTION_SHUTDOWN);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -244,8 +245,12 @@ public class PartnerSyncService extends Service implements LocationListener {
         String pwr = st.optString("powerState", "on");
 
         long now = System.currentTimeMillis();
-        String fingerprint = ringer + "|" + dnd + "|" + airplane + "|" + batteryHealth + "|" + charging + "|" + network + "|" + pwr + "|" + (battery / 3);
-        if (!force && fingerprint.equals(lastStatusFingerprint) && (now - lastStatusSentAt) < 45_000L) {
+        String fingerprint = ringer + "|" + dnd + "|" + airplane + "|" + batteryHealth + "|" + charging + "|" + network + "|" + pwr + "|" + battery;
+        boolean chargingTransition = lastStatusFingerprint.contains("|true|") != charging;
+        if (!force && !chargingTransition && fingerprint.equals(lastStatusFingerprint) && (now - lastStatusSentAt) < 45_000L) {
+            return;
+        }
+        if (!force && !chargingTransition && (now - lastStatusSentAt) < 8_000L && lastStatusSentAt > 0) {
             return;
         }
 

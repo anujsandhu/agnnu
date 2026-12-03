@@ -1317,9 +1317,10 @@ export async function saveSecretWhisper(from, text, existingHistory = [], option
     text: clean || (attachmentUrls.length > 0 ? '📷 Photo' : ''),
     at: now,
     createdAt: now,
-    ...(attachmentUrls.length > 0 ? { attachmentUrls, messageType: 'image' } : {}),
-    ...(options?.replyToMessageId ? { replyToMessageId: options.replyToMessageId } : {}),
-    ...(options?.replyPreview ? { replyPreview: String(options.replyPreview).slice(0, 120) } : {})
+    attachmentUrls,
+    messageType: attachmentUrls.length > 0 ? 'image' : 'text',
+    replyToMessageId: options?.replyToMessageId || null,
+    replyPreview: options?.replyPreview ? String(options.replyPreview).slice(0, 120) : null
   };
   const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
   const rawRetention = options?.retentionDays ?? cur?.chatRetention?.days;

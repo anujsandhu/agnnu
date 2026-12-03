@@ -271,6 +271,32 @@ export async function stopNativeBackgroundService() {
   }
 }
 
+export async function getNativeBackgroundSyncStatus() {
+  if (!isCapacitorNative()) {
+    return { running: false, enabled: true, ignoringBatteryOptimizations: true, native: false };
+  }
+  try {
+    const res = await AppPermissions.getBackgroundSyncStatus();
+    return {
+      running: Boolean(res?.running),
+      enabled: res?.enabled !== false,
+      ignoringBatteryOptimizations: Boolean(res?.ignoringBatteryOptimizations),
+      native: true
+    };
+  } catch {
+    return { running: false, enabled: true, ignoringBatteryOptimizations: false, native: true };
+  }
+}
+
+export async function requestIgnoreBatteryOptimization() {
+  if (!isCapacitorNative()) return { ignoring: true, opened: false };
+  try {
+    return await AppPermissions.requestIgnoreBatteryOptimizations();
+  } catch {
+    return { ignoring: false, opened: false };
+  }
+}
+
 export async function updateNativeWidget(payload = {}) {
   if (!isCapacitorNative()) return null;
   try {
@@ -289,10 +315,10 @@ export async function getNativeDeviceStatus() {
   }
 }
 
-export async function getNativeCurrentLocation() {
+export async function getNativeCurrentLocation(forceRefresh = false) {
   if (isCapacitorNative()) {
     try {
-      const res = await AppPermissions.getCurrentLocation();
+      const res = await AppPermissions.getCurrentLocation({ forceRefresh: Boolean(forceRefresh) });
       if (res && typeof res.lat === 'number' && typeof res.lng === 'number') {
         return {
           granted: true,
@@ -331,7 +357,11 @@ export async function getNativeCurrentLocation() {
           message: err?.message || 'Location unavailable'
         });
       },
-      { enableHighAccuracy: false, maximumAge: 120_000, timeout: 10_000 }
+      {
+        enableHighAccuracy: Boolean(forceRefresh),
+        timeout: 12_000,
+        maximumAge: forceRefresh ? 0 : 15_000
+      }
     );
   });
 }

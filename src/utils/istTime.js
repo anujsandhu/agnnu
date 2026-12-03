@@ -273,8 +273,8 @@ export function haversineDistanceKm(lat1, lon1, lat2, lon2) {
 
 export function formatDistanceLabel(km) {
   if (km == null || Number.isNaN(km)) return null;
-  if (km < 0.08) return 'Right beside each other 🤍';
-  if (km < 1) return `${Math.round(km * 1000)} m apart`;
+  if (km < 0.02) return 'Right beside each other 🤍';
+  if (km < 1) return `${Math.max(15, Math.round(km * 1000))} m apart`;
   if (km < 10) return `${km.toFixed(1)} km apart`;
   return `${Math.round(km)} km apart`;
 }

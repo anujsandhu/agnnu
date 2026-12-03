@@ -46,7 +46,7 @@ import {
   SparkStar3D
 } from './Icons3D.jsx';
 import { launchConfetti } from '../utils/confetti.js';
-import { M3_CARD_EXPAND, M3_ITEM_MOTION, m3CardProps } from '../utils/androidMotion.js';
+import { M3_CARD_EXPAND, M3_ITEM_MOTION, M3_TOAST_MOTION, m3CardProps } from '../utils/androidMotion.js';
 import { hapticLight, hapticSuccess } from '../utils/haptics.js';
 import { useAppStore } from '../store/useAppStore.js';
 import {
@@ -415,6 +415,7 @@ export default function CoupleSpaceView({
   const [alarmDraft, setAlarmDraft] = useState('');
   const [alarmStatus, setAlarmStatus] = useState('');
   const [sentBadge, setSentBadge] = useState('');
+  const [gpsRefreshing, setGpsRefreshing] = useState(false);
   const [tileOrder, setTileOrder] = useState(() => loadTileOrder(me));
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -614,8 +615,8 @@ export default function CoupleSpaceView({
           reactions: { ...(matched.reactions || {}), ...(opt.reactions || {}) },
           attachmentIds: matched.attachmentIds?.length ? matched.attachmentIds : opt.attachmentIds,
           attachmentUrls: matched.attachmentUrls?.length ? matched.attachmentUrls : opt.attachmentUrls,
-          replyToMessageId: matched.replyToMessageId || opt.replyToMessageId,
-          replyPreview: matched.replyPreview || opt.replyPreview
+          replyToMessageId: opt.replyToMessageId !== undefined ? opt.replyToMessageId : (matched.replyToMessageId || null),
+          replyPreview: opt.replyPreview !== undefined ? opt.replyPreview : (matched.replyPreview || null)
         });
       } else if (!byId.has(opt.id)) {
         byId.set(opt.id, opt);
@@ -1343,6 +1344,22 @@ export default function CoupleSpaceView({
     <section
       className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)]"
     >
+      {/* Floating Action Toast Banner */}
+      <AnimatePresence>
+        {sentBadge && (
+          <motion.div
+            {...M3_TOAST_MOTION}
+            className="pointer-events-none fixed left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-card-strong)] px-4 py-2 text-[12.5px] font-semibold text-[var(--text-primary)] shadow-[0_14px_34px_rgba(0,0,0,0.45)]"
+            style={{ top: 'calc(env(safe-area-inset-top, 10px) + 56px)' }}
+          >
+            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)]">
+              <Check className="h-3 w-3" weight="bold" />
+            </span>
+            <span className="truncate">{sentBadge}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Editorial Header */}
       <header
         className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
@@ -1356,9 +1373,6 @@ export default function CoupleSpaceView({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {sentBadge && (
-              <StatusBadge tone="accent">{sentBadge}</StatusBadge>
-            )}
             <button
               type="button"
               onClick={() => {
@@ -1510,6 +1524,7 @@ export default function CoupleSpaceView({
                         ? coupleState.lastActivity.at || 0
                         : 0
                     );
+                    const myDevice = coupleState?.deviceStatus?.[me] || null;
                     const healthCode = partnerDevice?.batteryHealth || 'good';
                     const healthText =
                       healthCode === 'overheat'
@@ -1523,75 +1538,98 @@ export default function CoupleSpaceView({
                     const mutedOffline = !partnerReachable ? 'opacity-75' : '';
 
                     return (
-                      <div
-                        className="flex w-full items-center justify-between gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3.5 py-1.5 text-[11px] font-medium leading-none text-[var(--text-primary)] whitespace-nowrap"
-                        title={`${partnerName}'s last known phone status`}
-                      >
-                        <span className="inline-flex min-w-0 items-center gap-1.5">
-                          <span
-                            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                              partnerOnline
-                                ? 'bg-emerald-500'
-                                : partnerShutDown
-                                  ? 'bg-[var(--status-danger)]'
-                                  : !partnerReachable
-                                    ? 'bg-amber-500'
-                                    : 'bg-[var(--text-muted)]'
-                            }`}
-                          />
-                          <span className="truncate text-[11px] font-medium text-[var(--text-primary)]">
-                            {partnerOnline ? 'Live' : lastOpenAt > 0 ? formatRelative(lastOpenAt) : 'Offline'}
-                          </span>
-                          {partnerShutDown ? (
-                            <Power className="h-3.5 w-3.5 shrink-0 text-[var(--status-danger)]" weight="bold" aria-label="Switched off" />
-                          ) : !partnerReachable ? (
-                            <Power className="h-3.5 w-3.5 shrink-0 text-amber-500" weight="bold" aria-label="Offline" />
-                          ) : null}
-                        </span>
-
-                        {partnerDevice && (
-                          <div className="flex shrink-0 items-center gap-2">
-                            <span className="inline-flex items-center gap-1.5">
-                              {partnerDevice.dndActive ? (
-                                <Moon className={`h-3.5 w-3.5 shrink-0 text-[var(--accent)] ${mutedOffline}`} weight="fill" aria-label="Do Not Disturb" />
-                              ) : partnerDevice.ringerMode === 'silent' ? (
-                                <BellSlash className={`h-3.5 w-3.5 shrink-0 text-amber-500 ${mutedOffline}`} weight="fill" aria-label="Silent" />
-                              ) : partnerDevice.ringerMode === 'vibrate' ? (
-                                <Vibrate className={`h-3.5 w-3.5 shrink-0 text-[var(--accent)] ${mutedOffline}`} weight="fill" aria-label="Vibrate" />
-                              ) : (
-                                <BellRinging className={`h-3.5 w-3.5 shrink-0 text-emerald-500 ${mutedOffline}`} weight="fill" aria-label="Sound on" />
-                              )}
-
-                              {partnerDevice.airplaneMode ? (
-                                <AirplaneTilt className={`h-3.5 w-3.5 shrink-0 text-amber-500 ${mutedOffline}`} weight="fill" aria-label="Flight mode" />
-                              ) : partnerDevice.network === 'wifi' ? (
-                                <WifiHigh className={`h-3.5 w-3.5 shrink-0 text-emerald-500 ${mutedOffline}`} weight="bold" aria-label="Wi-Fi" />
-                              ) : partnerDevice.network === 'mobile' ? (
-                                <CellSignalFull className={`h-3.5 w-3.5 shrink-0 text-emerald-500 ${mutedOffline}`} weight="fill" aria-label="Mobile data" />
-                              ) : null}
+                      <div className="space-y-1.5">
+                        <div
+                          className="flex w-full items-center justify-between gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3.5 py-1.5 text-[11px] font-medium leading-none text-[var(--text-primary)] whitespace-nowrap"
+                          title={`${partnerName}'s live phone telemetry`}
+                        >
+                          <span className="inline-flex min-w-0 items-center gap-1.5">
+                            <span
+                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                                partnerOnline
+                                  ? 'bg-emerald-500'
+                                  : partnerShutDown
+                                    ? 'bg-[var(--status-danger)]'
+                                    : !partnerReachable
+                                      ? 'bg-amber-500'
+                                      : 'bg-[var(--text-muted)]'
+                              }`}
+                            />
+                            <span className="truncate text-[11px] font-medium text-[var(--text-primary)]">
+                              {partnerOnline ? 'Live' : lastOpenAt > 0 ? formatRelative(lastOpenAt) : 'Offline'}
                             </span>
+                            {partnerShutDown ? (
+                              <Power className="h-3.5 w-3.5 shrink-0 text-[var(--status-danger)]" weight="bold" aria-label="Switched off" />
+                            ) : !partnerReachable ? (
+                              <Power className="h-3.5 w-3.5 shrink-0 text-amber-500" weight="bold" aria-label="Offline" />
+                            ) : null}
+                          </span>
 
-                            {typeof partnerDevice.batteryPct === 'number' && (
-                              <>
-                                <span className="h-3 w-px shrink-0 bg-[var(--border-strong)] opacity-60" aria-hidden="true" />
-                                <span
-                                  className={`font-mono-num inline-flex items-center gap-1 text-[11px] ${mutedOffline} ${
-                                    healthWarn || (partnerDevice.batteryPct <= 15 && !partnerDevice.charging)
-                                      ? 'text-amber-500'
-                                      : 'text-[var(--text-muted)]'
-                                  }`}
-                                  aria-label={`Battery ${partnerDevice.batteryPct}%, health ${healthText}`}
-                                >
-                                  {partnerDevice.charging ? (
-                                    <BatteryCharging className="h-3.5 w-3.5 shrink-0 text-emerald-500" weight="fill" />
-                                  ) : (
-                                    <BatteryMedium className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" weight="fill" />
-                                  )}
-                                  <span>
-                                    {partnerDevice.batteryPct}%{partnerDevice.batteryHealth ? ` · ${healthText}` : ''}
+                          {partnerDevice && (
+                            <div className="flex shrink-0 items-center gap-2">
+                              <span className="inline-flex items-center gap-1.5">
+                                {partnerDevice.dndActive ? (
+                                  <Moon className={`h-3.5 w-3.5 shrink-0 text-[var(--accent)] ${mutedOffline}`} weight="fill" aria-label="Do Not Disturb" />
+                                ) : partnerDevice.ringerMode === 'silent' ? (
+                                  <BellSlash className={`h-3.5 w-3.5 shrink-0 text-amber-500 ${mutedOffline}`} weight="fill" aria-label="Silent" />
+                                ) : partnerDevice.ringerMode === 'vibrate' ? (
+                                  <Vibrate className={`h-3.5 w-3.5 shrink-0 text-[var(--accent)] ${mutedOffline}`} weight="fill" aria-label="Vibrate" />
+                                ) : (
+                                  <BellRinging className={`h-3.5 w-3.5 shrink-0 text-emerald-500 ${mutedOffline}`} weight="fill" aria-label="Sound on" />
+                                )}
+
+                                {partnerDevice.airplaneMode ? (
+                                  <AirplaneTilt className={`h-3.5 w-3.5 shrink-0 text-amber-500 ${mutedOffline}`} weight="fill" aria-label="Flight mode" />
+                                ) : partnerDevice.network === 'wifi' ? (
+                                  <WifiHigh className={`h-3.5 w-3.5 shrink-0 text-emerald-500 ${mutedOffline}`} weight="bold" aria-label="Wi-Fi" />
+                                ) : partnerDevice.network === 'mobile' ? (
+                                  <CellSignalFull className={`h-3.5 w-3.5 shrink-0 text-emerald-500 ${mutedOffline}`} weight="fill" aria-label="Mobile data" />
+                                ) : null}
+                              </span>
+
+                              {typeof partnerDevice.batteryPct === 'number' && (
+                                <>
+                                  <span className="h-3 w-px shrink-0 bg-[var(--border-strong)] opacity-60" aria-hidden="true" />
+                                  <span
+                                    className={`font-mono-num inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] ${mutedOffline} ${
+                                      partnerDevice.charging
+                                        ? 'bg-emerald-500/15 font-semibold text-emerald-500'
+                                        : healthWarn || partnerDevice.batteryPct <= 15
+                                          ? 'text-amber-500'
+                                          : 'text-[var(--text-muted)]'
+                                    }`}
+                                    aria-label={`Battery ${partnerDevice.batteryPct}%, ${partnerDevice.charging ? 'Charging ON' : `health ${healthText}`}`}
+                                  >
+                                    {partnerDevice.charging ? (
+                                      <BatteryCharging className="h-3.5 w-3.5 shrink-0 text-emerald-500" weight="fill" />
+                                    ) : (
+                                      <BatteryMedium className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" weight="fill" />
+                                    )}
+                                    <span>
+                                      {partnerDevice.batteryPct}%
+                                      {partnerDevice.charging
+                                        ? ' · Charging'
+                                        : partnerDevice.batteryHealth
+                                          ? ` · ${healthText}`
+                                          : ''}
+                                    </span>
                                   </span>
-                                </span>
-                              </>
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {typeof myDevice?.batteryPct === 'number' && (
+                          <div className="flex items-center justify-between px-2 text-[10.5px] text-[var(--text-muted)]">
+                            <span className="inline-flex items-center gap-1">
+                              <span>You ({myDevice.platform || 'Device'}):</span>
+                              <span className={myDevice.charging ? 'font-semibold text-emerald-500' : 'text-[var(--text-primary)]'}>
+                                {myDevice.batteryPct}%{myDevice.charging ? ' · Charging ⚡' : ''}
+                              </span>
+                            </span>
+                            {myDevice.updatedAt && (
+                              <span className="opacity-80">Synced {formatRelative(myDevice.updatedAt)}</span>
                             )}
                           </div>
                         )}
@@ -1667,79 +1705,97 @@ export default function CoupleSpaceView({
 
                 {/* Live Connection Strip + Mood */}
                 <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
-                  {/* Location & Distance */}
-                  <div className="app-well flex items-center justify-between gap-3 px-3.5 py-3">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <Pin3D className="h-7 w-7 shrink-0" />
-                      <div className="min-w-0">
-                        <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
-                          {distanceLabel ||
-                            (locationPermStatus !== 'granted' && !sharingLocation
-                              ? 'Location off'
-                              : myLoc?.lat
-                                ? 'GPS active'
-                                : !isOnline
-                                  ? 'Location paused'
-                                  : 'Locating…')}
+                  {/* Location & Distance (Separate Partner & Live My GPS Pins) */}
+                  <div className="app-well flex flex-col gap-2 px-3.5 py-3">
+                    <div className="flex items-center justify-between gap-2.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Pin3D className="h-7 w-7 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                            {distanceLabel ||
+                              (locationPermStatus !== 'granted' && !sharingLocation
+                                ? 'Location off'
+                                : myLoc?.lat
+                                  ? 'Your live GPS active'
+                                  : !isOnline
+                                    ? 'Location paused'
+                                    : 'Locating…')}
+                          </div>
+                          <div className="truncate text-[11px] text-[var(--text-muted)]">
+                            {partnerLoc?.lat && partnerLoc?.updatedAt
+                              ? `${partnerName}: ${formatRelative(partnerLoc.updatedAt)}`
+                              : `${partnerName}: not shared`}
+                            {' · '}
+                            {myLoc?.lat && myLoc?.updatedAt
+                              ? `You: ${formatRelative(myLoc.updatedAt)}`
+                              : sharingLocation
+                                ? 'Getting your GPS…'
+                                : 'Your GPS off'}
+                          </div>
                         </div>
-                        <div className="truncate text-[11px] text-[var(--text-muted)]">
-                          {!isOnline
-                            ? partnerLoc?.updatedAt
-                              ? `${partnerName} · ${formatRelative(partnerLoc.updatedAt)}`
-                              : 'Waiting for connection'
-                            : partnerLoc?.lat && partnerLoc?.updatedAt
-                              ? `${partnerName} · ${formatRelative(partnerLoc.updatedAt)}`
-                              : myLoc?.updatedAt
-                                ? `You · ${formatRelative(myLoc.updatedAt)} · Waiting for ${partnerName}`
-                                : locationPermStatus === 'granted' && sharingLocation
-                                  ? 'Getting your GPS pin…'
-                                  : `${partnerName} hasn't shared yet`}
-                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {locationPermStatus !== 'granted' ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              haptic?.(6);
+                              onRequestLocation?.();
+                            }}
+                            className="inline-flex h-8 shrink-0 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[11px] font-semibold text-[var(--accent)] cursor-pointer"
+                          >
+                            Allow GPS
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={gpsRefreshing}
+                            onClick={async () => {
+                              haptic?.(6);
+                              setGpsRefreshing(true);
+                              try {
+                                await onRefreshLocation?.();
+                                flashSent('Live GPS updated 📍');
+                              } finally {
+                                setGpsRefreshing(false);
+                              }
+                            }}
+                            title="Refresh live GPS"
+                            aria-label="Refresh live GPS"
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--accent)] cursor-pointer disabled:opacity-50"
+                          >
+                            <ArrowClockwise className={`h-3.5 w-3.5 ${gpsRefreshing ? 'animate-spin' : ''}`} weight="bold" />
+                          </button>
+                        )}
                       </div>
                     </div>
 
-                    {partnerLoc?.lat && partnerLoc?.lng ? (
-                      <a
-                        href={`https://maps.google.com/?q=${partnerLoc.lat},${partnerLoc.lng}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[11px] font-semibold text-[var(--accent)]"
-                      >
-                        <span>Maps</span>
-                        <ArrowSquareOut className="h-3 w-3" />
-                      </a>
-                    ) : locationPermStatus !== 'granted' ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          haptic?.(6);
-                          onRequestLocation?.();
-                        }}
-                        className="inline-flex h-8 shrink-0 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[11px] font-semibold text-[var(--accent)] cursor-pointer"
-                      >
-                        Allow
-                      </button>
-                    ) : myLoc?.lat && myLoc?.lng ? (
-                      <a
-                        href={`https://maps.google.com/?q=${myLoc.lat},${myLoc.lng}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[11px] font-semibold text-[var(--accent)]"
-                      >
-                        <span>Maps</span>
-                        <ArrowSquareOut className="h-3 w-3" />
-                      </a>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          haptic?.(6);
-                          onRefreshLocation?.();
-                        }}
-                        className="inline-flex h-8 shrink-0 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[11px] font-semibold text-[var(--accent)] cursor-pointer"
-                      >
-                        Refresh
-                      </button>
+                    {(partnerLoc?.lat || myLoc?.lat) && (
+                      <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--border-subtle)]/70 pt-2">
+                        {partnerLoc?.lat && partnerLoc?.lng && (
+                          <a
+                            href={`https://www.google.com/maps/search/?api=1&query=${partnerLoc.lat},${partnerLoc.lng}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex h-7.5 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[11px] font-semibold text-[var(--accent)]"
+                          >
+                            <span>{partnerName} Map</span>
+                            <ArrowSquareOut className="h-3 w-3" />
+                          </a>
+                        )}
+                        {myLoc?.lat && myLoc?.lng && (
+                          <a
+                            href={`https://www.google.com/maps/search/?api=1&query=${myLoc.lat},${myLoc.lng}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex h-7.5 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[11px] font-semibold text-[var(--text-primary)]"
+                          >
+                            <span>My Pin ({myLoc.lat.toFixed(3)}, {myLoc.lng.toFixed(3)})</span>
+                            <ArrowSquareOut className="h-3 w-3" />
+                          </a>
+                        )}
+                      </div>
                     )}
                   </div>
 
