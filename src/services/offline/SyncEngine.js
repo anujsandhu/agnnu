@@ -22,6 +22,7 @@ import {
   getFirestoreDb,
   registerCoupleMember,
   saveFirestorePortrait,
+  savePartnerStudyProgress,
   saveSecretWhisper,
   saveWhisperReaction,
   submitDailyCheckin,
@@ -510,6 +511,11 @@ class SyncEngineService {
 
       case OPS.SPECIAL_DATE_DELETE: {
         await deleteSpecialDate(p.id);
+        return true;
+      }
+
+      case OPS.STUDY_PROGRESS_SYNC: {
+        await savePartnerStudyProgress(p.role || 'anuj', p.summary || {});
         return true;
       }
 

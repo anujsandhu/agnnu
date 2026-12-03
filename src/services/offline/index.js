@@ -17,5 +17,6 @@ export {
   BucketRepo,
   MoodsRepo,
   CheckinsRepo,
-  MemoriesRepo
+  MemoriesRepo,
+  StudyRepo
 } from './OfflineRepositories.js';

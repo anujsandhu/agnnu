@@ -358,3 +358,34 @@ export const MemoriesRepo = {
     return tombstone;
   }
 };
+
+export const StudyRepo = {
+  async getByRole(role = 'anuj') {
+    const cleanRole = role === 'anvesha' ? 'anvesha' : 'anuj';
+    const rec = await LocalDatabase.get('studyData', `study_${cleanRole}`);
+    return rec?.data || null;
+  },
+
+  async saveByRole(role = 'anuj', data) {
+    const cleanRole = role === 'anvesha' ? 'anvesha' : 'anuj';
+    const record = {
+      key: `study_${cleanRole}`,
+      role: cleanRole,
+      data,
+      updatedAt: Date.now(),
+      syncStatus: 'SYNCED'
+    };
+    await LocalDatabase.put('studyData', record);
+    return record;
+  },
+
+  async queueProgressSync(role = 'anuj', summary = {}) {
+    const cleanRole = role === 'anvesha' ? 'anvesha' : 'anuj';
+    return SyncEngine.executeLocalFirst({
+      type: OPS.STUDY_PROGRESS_SYNC,
+      entityType: 'studyProgress',
+      entityId: `study_progress_${cleanRole}`,
+      payload: { role: cleanRole, summary }
+    });
+  }
+};

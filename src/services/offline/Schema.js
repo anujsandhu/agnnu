@@ -1,5 +1,5 @@
 export const OFFLINE_DB_NAME = 'agnnu_v5_offline';
-export const OFFLINE_DB_VERSION = 2;
+export const OFFLINE_DB_VERSION = 3;
 
 /**
  * Schema definitions for Dexie v1 -> v2 migrations and Android SQLite DDL mapping.
@@ -32,7 +32,12 @@ export const V2_STORES = {
   localPreferences: 'key, updatedAt'
 };
 
-export const TABLE_NAMES = Object.freeze(Object.keys(V2_STORES));
+export const V3_STORES = {
+  ...V2_STORES,
+  studyData: 'key, role, updatedAt'
+};
+
+export const TABLE_NAMES = Object.freeze(Object.keys(V3_STORES));
 
 export const TABLE_PRIMARY_KEYS = Object.freeze({
   messages: 'messageId',
@@ -46,10 +51,12 @@ export const TABLE_PRIMARY_KEYS = Object.freeze({
   syncQueue: 'opId',
   syncMetadata: 'key',
   deliveryReceipts: 'receiptId',
-  localPreferences: 'key'
+  localPreferences: 'key',
+  studyData: 'key'
 });
 
 export const MIGRATION_HISTORY = Object.freeze([
   { version: 1, description: 'Initial V5 offline-first 12-table repository schema' },
-  { version: 2, description: 'Add tombstone (deletedAt), attachmentId, and entityId compound indexes' }
+  { version: 2, description: 'Add tombstone (deletedAt), attachmentId, and entityId compound indexes' },
+  { version: 3, description: 'Add studyData structured store for offline Study Hub workspace & streak logs' }
 ]);

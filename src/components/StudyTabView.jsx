@@ -36,6 +36,7 @@ import {
   savePartnerStudyProgress,
   sendCouplePing
 } from '../services/firestore.js';
+import { StudyRepo } from '../services/offline/index.js';
 import {
   computeStudyStats,
   getBackgroundMeta,
@@ -118,6 +119,27 @@ export default function StudyTabView({
   useEffect(() => {
     setStudyData(loadStudyData(me));
     setTourOpen(!hasSeenStudyFeatureTour(me));
+    let alive = true;
+    StudyRepo.getByRole(me)
+      .then((stored) => {
+        if (!alive || !stored || typeof stored !== 'object') return;
+        setStudyData((prev) => {
+          const merged = {
+            ...prev,
+            ...stored,
+            tasks: Array.isArray(stored.tasks) && stored.tasks.length >= (prev.tasks?.length || 0) ? stored.tasks : prev.tasks,
+            reminders: Array.isArray(stored.reminders) && stored.reminders.length >= (prev.reminders?.length || 0) ? stored.reminders : prev.reminders,
+            learningLogs: Array.isArray(stored.learningLogs) && stored.learningLogs.length >= (prev.learningLogs?.length || 0) ? stored.learningLogs : prev.learningLogs,
+            quizResults: Array.isArray(stored.quizResults) && stored.quizResults.length >= (prev.quizResults?.length || 0) ? stored.quizResults : prev.quizResults
+          };
+          saveStudyData(me, merged);
+          return merged;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
   }, [me]);
 
   const myBgMeta = useMemo(() => getBackgroundMeta(me), [me]);
@@ -167,13 +189,14 @@ export default function StudyTabView({
     setStudyData((prev) => {
       const next = typeof updater === 'function' ? updater(prev) : updater;
       saveStudyData(me, next);
+      StudyRepo.saveByRole(me, next).catch(() => {});
       return next;
     });
   }, [me]);
 
-  // Sync summarized study progress, subjects, scores & daily heatmap activity to Firestore cleanly
+  // Sync summarized study progress, subjects, scores & daily heatmap activity (queued offline via StudyRepo)
   useEffect(() => {
-    savePartnerStudyProgress(me, {
+    const summaryPayload = {
       todayMinutes: stats.todayMinutes,
       totalMinutes: stats.totalMinutes,
       streakDays: stats.streakDays,
@@ -188,9 +211,17 @@ export default function StudyTabView({
       studyingNow: Boolean(focusStatus.running),
       subjects: mySubjects,
       dailyActivity: stats.dailyActivity
-    }).catch(() => {});
+    };
+    if (isOnline) {
+      savePartnerStudyProgress(me, summaryPayload).catch(() => {
+        StudyRepo.queueProgressSync(me, summaryPayload).catch(() => {});
+      });
+    } else {
+      StudyRepo.queueProgressSync(me, summaryPayload).catch(() => {});
+    }
   }, [
     me,
+    isOnline,
     stats.todayMinutes,
     stats.totalMinutes,
     stats.streakDays,

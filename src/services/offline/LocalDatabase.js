@@ -157,6 +157,19 @@ class LocalDatabaseManager {
         );
       }
 
+      for (const role of ['anuj', 'anvesha']) {
+        const study = parse(`agnnu_study_data_v1_${role}`);
+        if (study && typeof study === 'object') {
+          await adapter.put('studyData', {
+            key: `study_${role}`,
+            role,
+            data: study,
+            updatedAt: Date.now(),
+            syncStatus: 'SYNCED'
+          });
+        }
+      }
+
       await adapter.put('syncMetadata', {
         key: 'v5_legacy_migrated',
         version: OFFLINE_DB_VERSION,

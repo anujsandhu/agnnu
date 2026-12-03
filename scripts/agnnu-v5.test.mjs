@@ -23,6 +23,7 @@ import {
   OFFLINE_DB_VERSION,
   OPS,
   QUEUE_STATUS,
+  StudyRepo,
   SyncEngine,
   SyncQueue,
   SyncStatusManager,
@@ -428,4 +429,40 @@ test('Scenario 21: Offline message reactions, reply previews, and chat retention
   await SyncEngine.drainQueue();
   assert.equal(syncedOps.length, 4);
   assert.equal((await SyncQueue.getAll()).length, 0);
+});
+
+test('Scenario 22: V5 StudyRepo persists offline study workspace, coalesces progress ops & Firestore collections are query-bounded', async () => {
+  resetOfflineEnv();
+  const synced = [];
+  SyncEngine.registerExecutor(OPS.STUDY_PROGRESS_SYNC, async (op) => synced.push(op));
+
+  await StudyRepo.saveByRole('anvesha', {
+    subjects: ['Accountancy', 'Economics'],
+    tasks: [{ id: 't1', title: 'Revise Balance Sheet', done: true }],
+    learningLogs: [{ id: 'l1', subject: 'Accountancy', minutes: 40, dateKey: '2026-12-03', at: Date.now() }]
+  });
+
+  const restored = await StudyRepo.getByRole('anvesha');
+  assert.equal(restored.subjects[0], 'Accountancy');
+  assert.equal(restored.tasks.length, 1);
+
+  NetworkMonitor.setState(CONNECTION_STATE.OFFLINE);
+  await StudyRepo.queueProgressSync('anvesha', { todayMinutes: 20, streakDays: 3 });
+  await StudyRepo.queueProgressSync('anvesha', { todayMinutes: 40, streakDays: 3 });
+  const pending = await SyncQueue.getAll();
+  // Coalesced into a single pending STUDY_PROGRESS_SYNC op with latest payload
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].payload.summary.todayMinutes, 40);
+
+  NetworkMonitor.setState(CONNECTION_STATE.ONLINE);
+  await SyncEngine.drainQueue();
+  assert.equal(synced.length, 1);
+  assert.equal(synced[0].payload.summary.todayMinutes, 40);
+
+  const fsSrc = readFileSync(resolve(process.cwd(), 'src/services/firestore.js'), 'utf8');
+  assert.equal(/collection\(db,\s*PORTRAITS_COL\),\s*orderBy\('createdAt',\s*'desc'\),\s*limit\(/.test(fsSrc), true);
+  assert.equal(/collection\(db,\s*BUCKET_COL\),\s*orderBy\('createdAt',\s*'desc'\),\s*limit\(120\)/.test(fsSrc), true);
+  assert.equal(/collection\(db,\s*NOTES_COL\),\s*orderBy\('createdAt',\s*'desc'\),\s*limit\(120\)/.test(fsSrc), true);
+  assert.equal(/collection\(db,\s*CHECKINS_COL\),\s*orderBy\('dateKey',\s*'desc'\),\s*limit\(limitCount\)/.test(fsSrc), true);
+  assert.equal(/doc\(db,\s*DAILY_ANSWERS_COL,\s*dayKey\)/.test(fsSrc), true);
 });

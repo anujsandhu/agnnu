@@ -16,6 +16,7 @@ import {
   persistentMultipleTabManager,
   query,
   setDoc,
+  startAfter,
   updateDoc
 } from 'firebase/firestore';
 
@@ -124,6 +125,8 @@ const CHECKINS_COL = 'dailyCheckins';
 const BUCKET_COL = 'bucketList';
 const NOTES_COL = 'loveNotes';
 const OCCASIONS_COL = 'specialDates';
+const DAILY_ANSWERS_COL = 'dailyAnswers';
+const DEFAULT_PAGE_LIMIT = 150;
 const LOCK_DOC_PATH = ['appSettings', 'lock'];
 const COUPLE_DOC_PATH = ['appSettings', 'coupleLive'];
 const COUPLE_SIGNAL_DOC_PATH = ['appSettings', 'coupleSignals'];
@@ -224,29 +227,42 @@ function subscribeLocal(key, fallback, cb) {
 }
 
 // ---------- Portraits & Shared Album ----------
-export async function fetchFirestorePortraits() {
+export async function fetchFirestorePortraits({ limitCount = DEFAULT_PAGE_LIMIT } = {}) {
   const db = getDb();
   if (!db) return [];
-  const q = query(collection(db, PORTRAITS_COL), orderBy('createdAt', 'asc'));
+  const q = query(collection(db, PORTRAITS_COL), orderBy('createdAt', 'desc'), limit(limitCount));
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() })).reverse();
+}
+
+export async function fetchMoreFirestorePortraits({ beforeCreatedAt, pageSize = 80 } = {}) {
+  const db = getDb();
+  if (!db || !beforeCreatedAt) return [];
+  const q = query(
+    collection(db, PORTRAITS_COL),
+    orderBy('createdAt', 'desc'),
+    startAfter(beforeCreatedAt),
+    limit(pageSize)
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() })).reverse();
 }
 
 export function getCachedPortraitsMeta() {
   return readLocal(LOCAL_KEYS.portraits, []);
 }
 
-export function subscribeFirestorePortraits(cb) {
+export function subscribeFirestorePortraits(cb, { limitCount = DEFAULT_PAGE_LIMIT } = {}) {
   const db = getDb();
   if (!db) {
     cb(readLocal(LOCAL_KEYS.portraits, []));
     return () => {};
   }
-  const q = query(collection(db, PORTRAITS_COL), orderBy('createdAt', 'asc'));
+  const q = query(collection(db, PORTRAITS_COL), orderBy('createdAt', 'desc'), limit(limitCount));
   return onSnapshot(
     q,
     (snap) => {
-      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() })).reverse();
       saveLocalQuiet(LOCAL_KEYS.portraits, list);
       cb(list);
     },
@@ -305,11 +321,11 @@ export function getCachedCheckins() {
   return readLocal(LOCAL_KEYS.checkins, []);
 }
 
-export function subscribeDailyCheckins(cb) {
+export function subscribeDailyCheckins(cb, { limitCount = 365 } = {}) {
   const db = getDb();
   if (!db) return subscribeLocal(LOCAL_KEYS.checkins, [], cb);
 
-  const q = query(collection(db, CHECKINS_COL), orderBy('dateKey', 'desc'), limit(30));
+  const q = query(collection(db, CHECKINS_COL), orderBy('dateKey', 'desc'), limit(limitCount));
   return onSnapshot(
     q,
     (snap) => {
@@ -319,6 +335,19 @@ export function subscribeDailyCheckins(cb) {
     },
     () => cb(readLocal(LOCAL_KEYS.checkins, []))
   );
+}
+
+export async function fetchMoreDailyCheckins({ beforeDateKey, pageSize = 180 } = {}) {
+  const db = getDb();
+  if (!db || !beforeDateKey) return [];
+  const q = query(
+    collection(db, CHECKINS_COL),
+    orderBy('dateKey', 'desc'),
+    startAfter(beforeDateKey),
+    limit(pageSize)
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
 export async function submitDailyCheckin({ dateKey, slot, who, imageUrl, note = '' }) {
@@ -656,11 +685,16 @@ export function subscribeCoupleState(cb) {
 
   let latestLive = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
   let latestSignals = latestLive;
+  let latestDailyAnswers = {};
   let gotAny = false;
 
   const emit = () => {
     if (!gotAny) return;
-    const merged = mergeCoupleState(latestLive, latestSignals);
+    const baseMerged = mergeCoupleState(latestLive, latestSignals);
+    const merged = {
+      ...baseMerged,
+      dailyAnswers: mergeDailyAnswers(baseMerged.dailyAnswers, latestDailyAnswers)
+    };
     saveLocalQuiet(LOCAL_KEYS.couple, merged);
     cb(merged);
   };
@@ -700,9 +734,30 @@ export function subscribeCoupleState(cb) {
     }
   );
 
+  // Sharded dailyAnswers collection prevents unbounded coupleLive growth
+  const unsubDailyAnswers = onSnapshot(
+    query(collection(db, DAILY_ANSWERS_COL), orderBy('dayKey', 'desc'), limit(60)),
+    (snap) => {
+      const map = {};
+      for (const d of snap.docs) {
+        const data = d.data() || {};
+        map[d.id] = {
+          ...(data.anuj ? { anuj: data.anuj } : {}),
+          ...(data.anvesha ? { anvesha: data.anvesha } : {})
+        };
+      }
+      latestDailyAnswers = map;
+      if (gotAny) emit();
+    },
+    () => {
+      // Fall back cleanly to legacy coupleLive.dailyAnswers if dailyAnswers collection empty/unavailable
+    }
+  );
+
   return () => {
     unsubLive?.();
     unsubSignals?.();
+    unsubDailyAnswers?.();
   };
 }
 
@@ -831,22 +886,20 @@ export async function updatePartnerProfile(who, patch) {
 export async function saveDailyAnswer(dayKey, who, answer) {
   const clean = answer.trim();
   if (!clean) return;
+  const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+  const prevDay = cur.dailyAnswers?.[dayKey] || {};
+  writeLocal(LOCAL_KEYS.couple, {
+    ...cur,
+    dailyAnswers: {
+      ...(cur.dailyAnswers || {}),
+      [dayKey]: { ...prevDay, [who]: clean }
+    }
+  });
   const db = getDb();
-  if (!db) {
-    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
-    const prevDay = cur.dailyAnswers?.[dayKey] || {};
-    writeLocal(LOCAL_KEYS.couple, {
-      ...cur,
-      dailyAnswers: {
-        ...(cur.dailyAnswers || {}),
-        [dayKey]: { ...prevDay, [who]: clean }
-      }
-    });
-    return;
-  }
+  if (!db) return;
   await setDoc(
-    doc(db, ...COUPLE_DOC_PATH),
-    { dailyAnswers: { [dayKey]: { [who]: clean } } },
+    doc(db, DAILY_ANSWERS_COL, dayKey),
+    { dayKey, [who]: clean, updatedAt: Date.now() },
     { merge: true }
   );
 }
@@ -1388,11 +1441,11 @@ export function subscribeBucketList(cb) {
   };
   seedRefreshListeners.bucket.add(emit);
 
-  const q = query(collection(db, BUCKET_COL), orderBy('createdAt', 'asc'));
+  const q = query(collection(db, BUCKET_COL), orderBy('createdAt', 'desc'), limit(120));
   const unsub = onSnapshot(
     q,
     (snap) => {
-      lastRawItems = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      lastRawItems = snap.docs.map((d) => ({ id: d.id, ...d.data() })).reverse();
       emit();
     },
     () => cb(getCachedBucketList())
@@ -1401,6 +1454,19 @@ export function subscribeBucketList(cb) {
     seedRefreshListeners.bucket.delete(emit);
     unsub?.();
   };
+}
+
+export async function fetchMoreBucketItems({ beforeCreatedAt, pageSize = 80 } = {}) {
+  const db = getDb();
+  if (!db || !beforeCreatedAt) return [];
+  const q = query(
+    collection(db, BUCKET_COL),
+    orderBy('createdAt', 'desc'),
+    startAfter(beforeCreatedAt),
+    limit(pageSize)
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() })).reverse();
 }
 
 export async function addBucketItem(title, addedBy, extras = {}) {
@@ -1515,7 +1581,7 @@ export function subscribeLoveNotes(cb) {
   };
   seedRefreshListeners.notes.add(emit);
 
-  const q = query(collection(db, NOTES_COL), orderBy('createdAt', 'desc'));
+  const q = query(collection(db, NOTES_COL), orderBy('createdAt', 'desc'), limit(120));
   const unsub = onSnapshot(
     q,
     (snap) => {
@@ -1528,6 +1594,19 @@ export function subscribeLoveNotes(cb) {
     seedRefreshListeners.notes.delete(emit);
     unsub?.();
   };
+}
+
+export async function fetchMoreLoveNotes({ beforeCreatedAt, pageSize = 80 } = {}) {
+  const db = getDb();
+  if (!db || !beforeCreatedAt) return [];
+  const q = query(
+    collection(db, NOTES_COL),
+    orderBy('createdAt', 'desc'),
+    startAfter(beforeCreatedAt),
+    limit(pageSize)
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
 export async function addLoveNote(body, author, extras = {}) {
@@ -1596,15 +1675,15 @@ export function getCachedSpecialDates() {
   return readLocal(LOCAL_KEYS.occasions, []);
 }
 
-export function subscribeSpecialDates(cb) {
+export function subscribeSpecialDates(cb, { limitCount = 100 } = {}) {
   const db = getDb();
   if (!db) return subscribeLocal(LOCAL_KEYS.occasions, [], cb);
 
-  const q = query(collection(db, OCCASIONS_COL), orderBy('createdAt', 'asc'));
+  const q = query(collection(db, OCCASIONS_COL), orderBy('createdAt', 'desc'), limit(limitCount));
   return onSnapshot(
     q,
     (snap) => {
-      const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const items = snap.docs.map((d) => ({ id: d.id, ...d.data() })).reverse();
       saveLocalQuiet(LOCAL_KEYS.occasions, items);
       cb(items);
     },

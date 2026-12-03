@@ -1,6 +1,6 @@
 import Dexie from 'dexie';
 import { DatabaseAdapter } from './DatabaseAdapter.js';
-import { OFFLINE_DB_NAME, TABLE_PRIMARY_KEYS, V1_STORES, V2_STORES } from './Schema.js';
+import { OFFLINE_DB_NAME, TABLE_PRIMARY_KEYS, V1_STORES, V2_STORES, V3_STORES } from './Schema.js';
 
 /**
  * PWA / Web IndexedDB repository powered by Dexie.js with versioned schema migrations.
@@ -33,6 +33,8 @@ export class DexieAdapter extends DatabaseAdapter {
           }
         }
       });
+
+    db.version(3).stores(V3_STORES);
 
     await db.open();
     this.db = db;
