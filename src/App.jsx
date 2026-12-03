@@ -108,8 +108,10 @@ import {
   updatePartnerLocation,
   updatePartnerPresence,
   updateSharedWallpaper,
-  sendCouplePing
+  sendCouplePing,
+  sendAiFlirtNotification
 } from './services/firestore.js';
+import { generateAiCringeFlirtNotification, pickDeviceTriggerContext } from './services/groq.js';
 import { primeAlarmAudio, startAlarmFeedback } from './utils/alarmAudio.js';
 import { hasStoredPin, setLocalPinHash } from './utils/appLock.js';
 import {
@@ -298,6 +300,7 @@ export default function App() {
   const confettiFiredRef = useRef(null);
   const hiddenAtRef = useRef(0);
   const lastPingIdRef = useRef(null);
+  const lastAiPushIdRef = useRef(null);
   const lastWhisperIdRef = useRef(null);
   const lastAlarmIdRef = useRef(null);
   const lastActivityIdRef = useRef(null);
@@ -788,6 +791,38 @@ export default function App() {
         }
       }
 
+      const aiPush = next?.lastAiPush;
+      if (aiPush?.id && aiPush.id !== lastAiPushIdRef.current) {
+        const firstAiLoad = lastAiPushIdRef.current === null;
+        lastAiPushIdRef.current = aiPush.id;
+        if (!firstAiLoad && aiPush.from !== currentMe && Date.now() - (aiPush.at || 0) < 180_000) {
+          let alreadyNotified = false;
+          try {
+            if (localStorage.getItem('agnnu_last_aipush_id_v1') === aiPush.id) {
+              alreadyNotified = true;
+            } else {
+              localStorage.setItem('agnnu_last_aipush_id_v1', aiPush.id);
+            }
+          } catch {
+            alreadyNotified = false;
+          }
+          if (!alreadyNotified && !isChatMuted()) {
+            haptic(14);
+            showInstantNotification(
+              aiPush.title || `${aiPush.fromName || 'Partner'} 💘`,
+              aiPush.body
+            );
+            setPingToast({
+              id: aiPush.id,
+              from: aiPush.from,
+              kind: `💘 ${aiPush.body}`,
+              at: aiPush.at
+            });
+            setTimeout(() => setPingToast(null), 5000);
+          }
+        }
+      }
+
       const sw = next?.secretWhisper;
       if (sw?.id && sw.id !== lastWhisperIdRef.current) {
         const firstWhisperLoad = lastWhisperIdRef.current === null;
@@ -922,6 +957,83 @@ export default function App() {
       unsubDates?.();
     };
   }, []);
+
+  // Device-aware automatic AI Hinglish/English flirty notification trigger (rate-limited to >=45 min to avoid clutter)
+  useEffect(() => {
+    if (lockState.locked || !identityChosen || !isOnline || !notifEnabled) return undefined;
+    let alive = true;
+
+    const maybeSendDeviceAwareAiPush = async () => {
+      if (!alive || !navigator.onLine || isChatMuted()) return;
+      const now = Date.now();
+      const AUTO_PUSH_KEY = 'agnnu_auto_ai_push_at_v1';
+      let lastAutoAt = 0;
+      try {
+        lastAutoAt = Number(localStorage.getItem(AUTO_PUSH_KEY) || 0);
+      } catch {
+        lastAutoAt = 0;
+      }
+      if (now - lastAutoAt < 45 * 60_000) return;
+
+      const cur = coupleStateRef.current || {};
+      const currentMe = meRef.current === 'anvesha' ? 'anvesha' : 'anuj';
+      const partnerKey = currentMe === 'anuj' ? 'anvesha' : 'anuj';
+      const myLastPushAt = cur?.lastAiPush?.from === currentMe ? (cur.lastAiPush.at || 0) : 0;
+      if (now - myLastPushAt < 35 * 60_000) return;
+
+      const myDevice = cur?.deviceStatus?.[currentMe] || null;
+      const partnerDevice = cur?.deviceStatus?.[partnerKey] || null;
+      const myLoc = cur?.locations?.[currentMe];
+      const partnerLoc = cur?.locations?.[partnerKey];
+      const distanceKm = (myLoc?.lat && myLoc?.lng && partnerLoc?.lat && partnerLoc?.lng)
+        ? haversineDistanceKm(myLoc.lat, myLoc.lng, partnerLoc.lat, partnerLoc.lng)
+        : null;
+      const period = getIstStatus()?.greeting?.period || 'evening';
+      const trigger = pickDeviceTriggerContext({ partnerDevice, myDevice, period, distanceKm });
+
+      // Only send automatically on meaningful device/time signals or after >3h quiet
+      const quietLongEnough = !cur?.lastAiPush?.at || (now - cur.lastAiPush.at > 3 * 3600_000);
+      if (trigger.reason === 'flirty_general' && !quietLongEnough) return;
+
+      try {
+        localStorage.setItem(AUTO_PUSH_KEY, String(now));
+      } catch {
+        // Ignore storage error
+      }
+
+      const myName = cur?.profiles?.[currentMe]?.displayName || (currentMe === 'anuj' ? 'Anuj' : 'Anvesha');
+      const partnerName = cur?.profiles?.[partnerKey]?.displayName || (partnerKey === 'anuj' ? 'Anuj' : 'Anvesha');
+      const partnerMood = cur?.moods?.[partnerKey] || '';
+
+      const generated = await generateAiCringeFlirtNotification({
+        senderRole: currentMe,
+        senderName: myName,
+        partnerName,
+        senderDevice: myDevice,
+        partnerDevice,
+        period,
+        distanceKm,
+        partnerMood
+      }).catch(() => null);
+
+      if (!alive || !generated?.body) return;
+      await sendAiFlirtNotification({
+        from: currentMe,
+        fromName: myName,
+        title: generated.title,
+        body: generated.body,
+        triggerReason: generated.triggerReason
+      }).catch(() => {});
+    };
+
+    const initialTimer = setTimeout(maybeSendDeviceAwareAiPush, 12_000);
+    const intervalId = setInterval(maybeSendDeviceAwareAiPush, 12 * 60_000);
+    return () => {
+      alive = false;
+      clearTimeout(initialTimer);
+      clearInterval(intervalId);
+    };
+  }, [lockState.locked, identityChosen, isOnline, notifEnabled]);
 
   useEffect(() => {
     if (!partnerTyping) return undefined;

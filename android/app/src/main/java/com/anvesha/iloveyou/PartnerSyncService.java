@@ -63,6 +63,7 @@ public class PartnerSyncService extends Service implements LocationListener {
     private String lastSeenActivityId = null;
     private String lastSeenWhisperId = null;
     private String lastSeenAlarmId = null;
+    private String lastSeenAiPushId = null;
     private long lastSeenTypingAt = 0;
     private long lastTypingNotifyAt = 0;
     private long lastWidgetAlbumFetchAt = 0;
@@ -609,12 +610,22 @@ public class PartnerSyncService extends Service implements LocationListener {
             ? Math.max(optLong(secretWhisper, "at"), optLong(secretWhisper, "createdAt"))
             : 0;
 
+        // 5. Device-Aware AI Flirty / Hinglish Push Detection
+        JSONObject lastAiPush = getMapFields(fields, "lastAiPush");
+        String aiPushId = lastAiPush != null ? optString(lastAiPush, "id") : "";
+        String aiPushFrom = lastAiPush != null ? optString(lastAiPush, "from") : "";
+        String aiPushFromName = lastAiPush != null ? optString(lastAiPush, "fromName") : "";
+        String aiPushTitle = lastAiPush != null ? optString(lastAiPush, "title") : "";
+        String aiPushBody = lastAiPush != null ? optString(lastAiPush, "body") : "";
+        long aiPushAt = lastAiPush != null ? optLong(lastAiPush, "at") : 0;
+
         if (!baselineLoaded) {
             baselineLoaded = true;
             lastSeenTypingAt = typingAt;
             lastSeenActivityId = actId;
             lastSeenWhisperId = whisperId;
             lastSeenAlarmId = alarmId;
+            lastSeenAiPushId = aiPushId;
             return;
         }
 
@@ -682,12 +693,29 @@ public class PartnerSyncService extends Service implements LocationListener {
                     false
                 );
             }
+
+            if (!aiPushId.isEmpty()
+                && !aiPushId.equals(lastSeenAiPushId)
+                && !me.equals(aiPushFrom)
+                && !aiPushBody.isEmpty()
+                && (now - aiPushAt) < 240_000L) {
+                String fromLabel = aiPushFromName.isEmpty() ? partnerName : aiPushFromName;
+                String notifTitle = aiPushTitle.isEmpty() ? (fromLabel + " 💘") : aiPushTitle;
+                postPartnerNotification(
+                    CHANNEL_ALERTS,
+                    7106,
+                    notifTitle,
+                    aiPushBody,
+                    false
+                );
+            }
         }
 
         lastSeenTypingAt = typingAt;
         if (!actId.isEmpty()) lastSeenActivityId = actId;
         if (!whisperId.isEmpty()) lastSeenWhisperId = whisperId;
         if (!alarmId.isEmpty()) lastSeenAlarmId = alarmId;
+        if (!aiPushId.isEmpty()) lastSeenAiPushId = aiPushId;
     }
 
     private void postPartnerNotification(String channelId, int notifId, String title, String body, boolean urgent) {
@@ -709,6 +737,7 @@ public class PartnerSyncService extends Service implements LocationListener {
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(body)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setPriority(urgent ? NotificationCompat.PRIORITY_MAX : NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pi);

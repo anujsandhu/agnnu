@@ -18,11 +18,13 @@ import {
   saveAlarmMode
 } from '../data/quickActions.js';
 import {
+  sendAiFlirtNotification,
   sendCoupleAlarm,
   sendCouplePing,
   updatePartnerMood
 } from '../services/firestore.js';
 import {
+  generateAiCringeFlirtNotification,
   generateFreshAlarmMessage,
   generateFreshQuickNote
 } from '../services/groq.js';
@@ -54,6 +56,7 @@ export default function QuickTraySheet({
   const [alarmMode, setAlarmMode] = useState(getSavedAlarmMode);
   const [alarmDraft, setAlarmDraft] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [aiFlirtBusy, setAiFlirtBusy] = useState(false);
 
   const partnerKey = me === 'anuj' ? 'anvesha' : 'anuj';
   const myProfile = coupleState?.profiles?.[me] || {};
@@ -119,6 +122,33 @@ export default function QuickTraySheet({
     haptic?.(8);
     flash(`Mood: ${mood}`);
     await updatePartnerMood(me, mood);
+  };
+
+  const handleAiFlirtPush = async () => {
+    if (aiFlirtBusy) return;
+    haptic?.(14);
+    setAiFlirtBusy(true);
+    try {
+      const generated = await generateAiCringeFlirtNotification({
+        senderRole: me,
+        senderName: myDisplayName,
+        partnerName,
+        senderDevice: coupleState?.deviceStatus?.[me] || null,
+        partnerDevice: coupleState?.deviceStatus?.[partnerKey] || null,
+        period: istStatus?.greeting?.period || 'evening',
+        partnerMood: coupleState?.moods?.[partnerKey] || ''
+      });
+      await sendAiFlirtNotification({
+        from: me,
+        fromName: myDisplayName,
+        title: generated.title,
+        body: generated.body,
+        triggerReason: generated.triggerReason
+      });
+      flash('AI Flirt Push sent 💘');
+    } finally {
+      setAiFlirtBusy(false);
+    }
   };
 
   return (
@@ -313,6 +343,15 @@ export default function QuickTraySheet({
                 <span>Send love &amp; update mood</span>
               </div>
               <div className="mb-2 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
+                <button
+                  type="button"
+                  disabled={aiFlirtBusy}
+                  onClick={handleAiFlirtPush}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent)] px-3 py-1 text-[11px] font-semibold text-[var(--accent-ink)] active:scale-95 disabled:opacity-60"
+                >
+                  <Sparkle className={`h-3 w-3 ${aiFlirtBusy ? 'animate-spin' : ''}`} weight="fill" />
+                  <span>{aiFlirtBusy ? 'Crafting…' : 'AI Flirt Push 💘'}</span>
+                </button>
                 {PINGS.map((ping) => (
                   <button
                     key={ping.id}

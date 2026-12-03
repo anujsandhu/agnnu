@@ -17,6 +17,7 @@ import {
   mergeWhisperHistory,
   saveSecretWhisper,
   saveWhisperReaction,
+  sendAiFlirtNotification,
   updateChatRetentionDays
 } from '../src/services/firestore.js';
 import {
@@ -30,9 +31,11 @@ import {
 } from '../src/utils/identityPersistence.js';
 import { useAppStore } from '../src/store/useAppStore.js';
 import {
+  generateAiCringeFlirtNotification,
   getCachedDailyQuestion,
   getCachedHeroLine,
   getOrCreateDailyHeroLine,
+  pickDeviceTriggerContext,
   setCachedHeroLine
 } from '../src/services/groq.js';
 
@@ -287,4 +290,37 @@ test('chat retention days, reactions, and clearWhisperChat sync cleanly', async 
     JSON.parse(globalThis.localStorage.getItem('anvesha_couple_state_v1'))
   );
   assert.equal(clearedMerged.length, 0);
+});
+
+test('device-aware AI Hinglish/English flirt notification adapts to battery, silent mode & syncs lastAiPush', async () => {
+  installMockBrowserStorage();
+  assert.equal(
+    pickDeviceTriggerContext({ partnerDevice: { batteryPct: 14, charging: false } }).reason,
+    'low_battery'
+  );
+  assert.equal(
+    pickDeviceTriggerContext({ partnerDevice: { batteryPct: 80, ringerMode: 'silent' } }).reason,
+    'silent_or_dnd'
+  );
+
+  const generated = await generateAiCringeFlirtNotification({
+    senderRole: 'anuj',
+    senderName: 'Anuj',
+    partnerName: 'Anvesha',
+    partnerDevice: { batteryPct: 14, charging: false, platform: 'Android' },
+    period: 'night'
+  });
+  assert.ok(generated.title && generated.body);
+  assert.equal(generated.triggerReason, 'low_battery');
+
+  const pushed = await sendAiFlirtNotification({
+    from: 'anuj',
+    fromName: 'Anuj',
+    title: generated.title,
+    body: generated.body,
+    triggerReason: generated.triggerReason
+  });
+  const merged = mergeCoupleState({}, { lastAiPush: pushed });
+  assert.equal(merged.lastAiPush.body, generated.body);
+  assert.equal(merged.lastAiPush.from, 'anuj');
 });

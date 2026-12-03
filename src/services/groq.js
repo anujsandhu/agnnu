@@ -355,3 +355,211 @@ export async function generateFreshLoveNoteSuggestion({
     `Thank you for making every ordinary day feel softer and brighter just by being in my life, ${partnerName}.`
   );
 }
+
+const recentAiFlirtPushes = [];
+
+const DEVICE_FLIRT_FALLBACKS = {
+  low_battery: [
+    ({ partnerName, pct }) => ({
+      title: `Battery alert from your lover 🔋`,
+      body: `${partnerName} phone ${pct}% pe hai, charger laga lo jaan… tumhari battery low hui toh mera dil hang ho jayega 😭💘`
+    }),
+    ({ pct }) => ({
+      title: `Low battery = low pyaar? No way ⚡`,
+      body: `Baby ${pct}% battery bachi hai! Charge pe lagao phone, abhi toh full night cringe flirt karna baaki hai 😘🔌`
+    }),
+    ({ pct }) => ({
+      title: `Emergency pyaar notification 🚨`,
+      body: `Your phone is at ${pct}% and you are still stealing 100% of my heart, go plug in the charger cutiee 🔋❤️`
+    })
+  ],
+  charging: [
+    () => ({
+      title: `Charging mode ON ⚡`,
+      body: `Phone ko toh charger mil gaya Madam ji, mujhe aapka cute sa ek reply kab milega? 🥺👉👈`
+    }),
+    () => ({
+      title: `Full voltage romance 🔥`,
+      body: `Phone charge ho raha hai aur main yahan tumhare baare mein soch ke overheat ho raha hoon 😳⚡❤️`
+    })
+  ],
+  silent_or_dnd: [
+    () => ({
+      title: `Silent phone, loud dil 🔕💓`,
+      body: `Phone silent pe rakh ke kya chhupa rahi ho jaan? Mera pyaar toh DND bhi bypass kar deta hai 😏💘`
+    }),
+    () => ({
+      title: `DND cannot block me 😌`,
+      body: `You put your phone on silent, too bad my heart still rings for you at 100% volume baby 🥰🔔`
+    })
+  ],
+  vibrate: [
+    () => ({
+      title: `Bzz bzz… pyaar incoming 📳`,
+      body: `Phone vibrate pe hai na? Soch lo har vibration mera ek virtual flying kiss hai tumhare liye 😘💋`
+    })
+  ],
+  late_night: [
+    () => ({
+      title: `Raat ki cringe yaad 🌙`,
+      body: `So gayi kya jaan, ya abhi bhi pillow pakad ke mere baare mein hi overthink kar rahi ho? 😉❤️`
+    }),
+    () => ({
+      title: `Late night confession ✨`,
+      body: `Itni raat ko neend chura ke baithi ho… kam se kam sapno mein toh haath pakad lena baby 🌙🥺💘`
+    })
+  ],
+  morning: [
+    () => ({
+      title: `Utho jaanu ☀️`,
+      body: `Good morning sunshine! Jaldi utho, aaj firse tumpe beinteha cringe lines maarne ka target hai 😘🌸`
+    }),
+    () => ({
+      title: `Morning pyaar check ☀️`,
+      body: `Wake up cutie, today’s weather forecast is 100% chance of me annoying you with love 💘✨`
+    })
+  ],
+  distance_far: [
+    ({ km }) => ({
+      title: `${km} km door, phir bhi dil paas 🥺`,
+      body: `Ye ${km} km ki doori bhi kya cheez hai baby, aankh band karo main wahin bagal mein hoon 😘💞`
+    }),
+    ({ km }) => ({
+      title: `Long-distance cringe alert ✈️❤️`,
+      body: `${km} km away and you're still the only notification I ever want to see on my lock screen 🥰`
+    })
+  ],
+  flirty_general: [
+    ({ partnerName }) => ({
+      title: `Kuch zaroori baat suno ${partnerName} 😳`,
+      body: `Tum google ho kya? Kyunki mere har sawaal ka cute sa jawaab bas tum hi ho yaar 😍💘`
+    }),
+    () => ({
+      title: `Cringe level: 1000/10 😌💋`,
+      body: `Kya kar rahi ho baby? Phone chhodo aur thoda sa mujhe bhi yaad kar lo, free mein pyaar mil raha hai 🥺❤️`
+    }),
+    () => ({
+      title: `Warning: Too much pyaar ⚠️💘`,
+      body: `Doctor ne bola hai roz ek baar tumhari awaaz na sunu toh cuteness deficiency ho jaati hai 😘🩺`
+    }),
+    () => ({
+      title: `Excuse me Madam/Sir ji 😏`,
+      body: `If being dangerously cute were a crime, you would be serving a life sentence in my heart forever ❤️🔒`
+    })
+  ]
+};
+
+export function pickDeviceTriggerContext({
+  partnerDevice = null,
+  myDevice = null,
+  period = 'evening',
+  distanceKm = null
+} = {}) {
+  const pct = typeof partnerDevice?.batteryPct === 'number' ? partnerDevice.batteryPct : null;
+  if (pct !== null && pct > 0 && pct <= 25 && !partnerDevice?.charging) {
+    return { reason: 'low_battery', detail: `partner battery ${pct}%`, pct };
+  }
+  if (partnerDevice?.dndActive || partnerDevice?.ringerMode === 'silent') {
+    return { reason: 'silent_or_dnd', detail: partnerDevice?.dndActive ? 'DND active' : 'phone on silent', pct };
+  }
+  if (partnerDevice?.charging) {
+    return { reason: 'charging', detail: `charging (${pct ?? '?'}%)`, pct };
+  }
+  if (partnerDevice?.ringerMode === 'vibrate') {
+    return { reason: 'vibrate', detail: 'phone on vibrate', pct };
+  }
+  if (period === 'night' || period === 'late_night') {
+    return { reason: 'late_night', detail: 'late night IST', pct };
+  }
+  if (period === 'morning') {
+    return { reason: 'morning', detail: 'morning IST', pct };
+  }
+  if (typeof distanceKm === 'number' && distanceKm >= 5) {
+    return { reason: 'distance_far', detail: `${Math.round(distanceKm)} km apart`, pct, km: Math.round(distanceKm) };
+  }
+  const myPlat = myDevice?.platform || 'Phone';
+  const partnerPlat = partnerDevice?.platform || 'Phone';
+  return { reason: 'flirty_general', detail: `${myPlat} -> ${partnerPlat}`, pct };
+}
+
+/**
+ * Uses Groq AI to craft extra-cheesy, cringey-flirty Hinglish or English push notifications
+ * tailored to both partners' real device states (battery, silent/DND, charging, platform, distance, IST time).
+ */
+export async function generateAiCringeFlirtNotification({
+  senderRole = 'anuj',
+  senderName = 'Anuj',
+  partnerName = 'Anvesha',
+  senderDevice = null,
+  partnerDevice = null,
+  period = 'evening',
+  distanceKm = null,
+  partnerMood = '',
+  preferEnglish = null
+} = {}) {
+  const trigger = pickDeviceTriggerContext({ partnerDevice, myDevice: senderDevice, period, distanceKm });
+  const useEnglish = preferEnglish !== null ? Boolean(preferEnglish) : Math.random() < 0.25;
+  const languageStyle = useEnglish
+    ? 'playful cute English with max 1-2 emojis'
+    : 'filmy, extra-cringe romantic Hinglish (Roman Hindi + English words like jaan, baby, cutie, dil, pagal) with 1-2 emojis';
+
+  const senderSummary = [
+    senderDevice?.platform || 'Android',
+    typeof senderDevice?.batteryPct === 'number' ? `${senderDevice.batteryPct}% battery` : null,
+    senderDevice?.charging ? 'charging' : null
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  const partnerSummary = [
+    partnerDevice?.platform || 'Android',
+    typeof partnerDevice?.batteryPct === 'number' ? `${partnerDevice.batteryPct}% battery` : null,
+    partnerDevice?.charging ? 'charging' : null,
+    partnerDevice?.dndActive ? 'DND on' : partnerDevice?.ringerMode ? `${partnerDevice.ringerMode} mode` : null
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  const entropy = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const avoidList = recentAiFlirtPushes.slice(0, 5).join(' | ');
+
+  const raw = await callGroqChat({
+    temperature: 1.05,
+    maxTokens: 90,
+    timeoutMs: 4200,
+    systemPrompt:
+      'You generate hilarious, super-cheesy, cringey-flirty couple push notifications from one partner to the other. Format strictly as: TITLE | BODY (two short parts separated by " | "). Keep TITLE under 6 words and BODY under 24 words. Never be mean or creepy; always affectionate, dramatic, filmy, playful romance. No hashtags or surrounding quotes.',
+    userPrompt: `Language style: ${languageStyle}. From: ${senderName} (${senderRole}, ${senderSummary}) to ${partnerName} (${partnerSummary}). Context hook: ${trigger.detail}. Partner mood: ${partnerMood || 'sweet'}. Time: ${period}. Distance: ${typeof distanceKm === 'number' ? `${Math.round(distanceKm)} km` : 'close'}. Avoid: ${avoidList || 'none'}. Seed: ${entropy}. Return ONLY "TITLE | BODY".`
+  });
+
+  if (raw && raw.includes('|')) {
+    const parts = raw.split('|');
+    const title = cleanModelLine(parts[0]).slice(0, 60);
+    const body = cleanModelLine(parts.slice(1).join(' ')).slice(0, 180);
+    if (title && body) {
+      rememberUnique(recentAiFlirtPushes, body);
+      return { title, body, triggerReason: trigger.reason, language: useEnglish ? 'en' : 'hinglish', source: 'groq' };
+    }
+  }
+  if (raw && raw.length > 8) {
+    rememberUnique(recentAiFlirtPushes, raw);
+    return {
+      title: `${senderName} sent a flirty thought 💘`,
+      body: raw.slice(0, 180),
+      triggerReason: trigger.reason,
+      language: useEnglish ? 'en' : 'hinglish',
+      source: 'groq'
+    };
+  }
+
+  const bank = DEVICE_FLIRT_FALLBACKS[trigger.reason] || DEVICE_FLIRT_FALLBACKS.flirty_general;
+  const pickedFn = bank[Math.floor(Math.random() * bank.length)];
+  const fallback = pickedFn({
+    senderName,
+    partnerName,
+    pct: trigger.pct ?? 20,
+    km: trigger.km ?? 10
+  });
+  rememberUnique(recentAiFlirtPushes, fallback.body);
+  return { ...fallback, triggerReason: trigger.reason, language: 'hinglish', source: 'fallback' };
+}

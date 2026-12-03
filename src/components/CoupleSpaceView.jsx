@@ -80,6 +80,7 @@ import {
   saveDailyQuestionPrompt,
   saveSecretWhisper,
   saveSongOfTheDay,
+  sendAiFlirtNotification,
   sendCoupleAlarm,
   sendCouplePing,
   subscribeBucketList,
@@ -106,6 +107,7 @@ import {
   setChatMuted
 } from '../utils/chatPreferences.js';
 import {
+  generateAiCringeFlirtNotification,
   generateFreshAlarmMessage,
   generateFreshLoveNoteSuggestion,
   generateFreshQuickNote,
@@ -457,6 +459,7 @@ export default function CoupleSpaceView({
   const [editingQuickNotes, setEditingQuickNotes] = useState(false);
   const [newQuickNoteDraft, setNewQuickNoteDraft] = useState('');
   const [whisperInspireBusy, setWhisperInspireBusy] = useState(false);
+  const [aiPushBusy, setAiPushBusy] = useState(false);
   const [noteInspireBusy, setNoteInspireBusy] = useState(false);
   const [songUrlDraft, setSongUrlDraft] = useState('');
   const [songTitleDraft, setSongTitleDraft] = useState('');
@@ -859,6 +862,41 @@ export default function CoupleSpaceView({
         : ['#b85c6e', '#ffffff', '#d9a1aa']
     });
     await sendCouplePing(me, `${ping.label} ${ping.emoji}`);
+  };
+
+  const handleSendAiFlirtPush = async (preferEnglish = null) => {
+    if (!ensureOnline('send an AI flirty push to your partner')) return;
+    if (aiPushBusy) return;
+    haptic?.(14);
+    setAiPushBusy(true);
+    try {
+      const generated = await generateAiCringeFlirtNotification({
+        senderRole: me,
+        senderName: myDisplayName,
+        partnerName,
+        senderDevice: coupleState?.deviceStatus?.[me] || null,
+        partnerDevice: partnerDevice,
+        period: istStatus.greeting.period,
+        distanceKm,
+        partnerMood,
+        preferEnglish
+      });
+      await sendAiFlirtNotification({
+        from: me,
+        fromName: myDisplayName,
+        title: generated.title,
+        body: generated.body,
+        triggerReason: generated.triggerReason
+      });
+      launchConfetti({
+        particleCount: 24,
+        spread: 52,
+        origin: { y: 0.4 }
+      });
+      flashSent(`Push sent to ${partnerName} 💘`);
+    } finally {
+      setAiPushBusy(false);
+    }
   };
 
   const handleQuickMessage = async (label, fallbackText) => {
@@ -2120,6 +2158,22 @@ export default function CoupleSpaceView({
                     </p>
                   </div>
                 )}
+
+                <div className="mt-3 flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={aiPushBusy}
+                    onClick={() => handleSendAiFlirtPush(null)}
+                    className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-[var(--accent)]/35 bg-[var(--accent-tint)] px-3 py-2.5 text-[12px] font-semibold text-[var(--accent)] active:scale-[0.98] cursor-pointer disabled:opacity-60"
+                  >
+                    <Sparkle className={`h-4 w-4 ${aiPushBusy ? 'animate-spin' : ''}`} weight="fill" />
+                    <span>
+                      {aiPushBusy
+                        ? 'Crafting Hinglish flirt…'
+                        : `Send AI Hinglish / Flirty Push to ${partnerName} 💘`}
+                    </span>
+                  </button>
+                </div>
 
                 <div className="mt-3.5 flex items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">

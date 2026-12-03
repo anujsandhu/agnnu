@@ -406,6 +406,7 @@ const DEFAULT_COUPLE_STATE = {
   },
   whisperHistory: [],
   lastPing: null,
+  lastAiPush: null,
   lastActivity: null,
   activeAlarm: null,
   songOfTheDay: null,
@@ -544,6 +545,7 @@ export function mergeCoupleState(liveData, signalData) {
     deviceStatus: pickNewerPartnerMap(safeSig.deviceStatus, safeLive.deviceStatus, 'updatedAt'),
     typing: pickNewerPartnerMap(safeSig.typing, safeLive.typing, 'at'),
     lastPing: pickNewerEntry(safeSig.lastPing, safeLive.lastPing, 'at'),
+    lastAiPush: pickNewerEntry(safeSig.lastAiPush, safeLive.lastAiPush, 'at'),
     lastActivity: pickNewerEntry(safeSig.lastActivity, safeLive.lastActivity, 'at'),
     activeAlarm,
     songOfTheDay: pickNewerEntry(safeSig.songOfTheDay, safeLive.songOfTheDay, 'updatedAt') || null,
@@ -878,6 +880,36 @@ export async function sendCouplePing(from, kind) {
   await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
   mirrorSignalToLegacy(db, patch);
   return ping;
+}
+
+export async function sendAiFlirtNotification({
+  from,
+  fromName,
+  title,
+  body,
+  triggerReason = 'flirty_general'
+}) {
+  const cleanBody = String(body || '').trim();
+  if (!cleanBody) return null;
+  const aiPush = {
+    id: `aipush-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    from: from === 'anvesha' ? 'anvesha' : 'anuj',
+    fromName: fromName || (from === 'anvesha' ? 'Anvesha' : 'Anuj'),
+    title: String(title || `${fromName || 'Partner'} 💘`).trim().slice(0, 72),
+    body: cleanBody.slice(0, 220),
+    triggerReason,
+    at: Date.now()
+  };
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    writeLocal(LOCAL_KEYS.couple, { ...cur, lastAiPush: aiPush });
+    return aiPush;
+  }
+  const patch = { lastAiPush: aiPush };
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+  mirrorSignalToLegacy(db, patch);
+  return aiPush;
 }
 
 export async function sendCoupleAlarm({ from, fromName, message, mode = 'both' }) {
