@@ -684,6 +684,20 @@ public class AppPermissionsPlugin extends Plugin {
                 else if (health == BatteryManager.BATTERY_HEALTH_DEAD) batteryHealth = "dead";
                 else if (health == BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE) batteryHealth = "over_voltage";
             }
+            BatteryManager bm = (BatteryManager) ctx.getSystemService(Context.BATTERY_SERVICE);
+            if (bm != null) {
+                int directCap = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                if (directCap >= 0 && directCap <= 100) {
+                    batteryPct = directCap;
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    boolean bmCharging = bm.isCharging();
+                    if (bmCharging) {
+                        charging = true;
+                        if ("none".equals(chargeSource)) chargeSource = "ac";
+                    }
+                }
+            }
         } catch (Exception ignored) {
         }
 

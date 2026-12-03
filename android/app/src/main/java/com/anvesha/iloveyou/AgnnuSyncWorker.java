@@ -236,18 +236,31 @@ public class AgnnuSyncWorker extends Worker {
                 return Result.success();
             }
 
+            // Ensure foreground service stays alive if OS stopped it, and directly push battery/status + location even through Doze
+            if (!PartnerSyncService.isRunning()) {
+                PartnerSyncService.start(ctx);
+            }
+            PartnerSyncService.pushDeviceStatusSnapshot(ctx, "on");
+            PartnerSyncService.pushLocationSnapshot(ctx, AppPermissionsPlugin.readBestLastLocation(ctx));
+
             String endpoint = String.format(
                 Locale.US,
                 "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents/appSettings/coupleSignals",
                 projectId
             );
-            HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
-            conn.setConnectTimeout(6000);
-            conn.setReadTimeout(6000);
-            conn.setRequestMethod("GET");
-            AgnnuFirebaseAuthClient.applyAuthHeaders(ctx, conn, apiKey);
-            int code = conn.getResponseCode();
-            if (code == 200) {
+            HttpURLConnection conn = null;
+            int code = 0;
+            for (int attempt = 0; attempt < 2; attempt++) {
+                conn = (HttpURLConnection) new URL(endpoint).openConnection();
+                conn.setConnectTimeout(6000);
+                conn.setReadTimeout(6000);
+                conn.setRequestMethod("GET");
+                AgnnuFirebaseAuthClient.applyAuthHeaders(ctx, conn, apiKey, attempt > 0);
+                code = conn.getResponseCode();
+                if (code != 401 && code != 403) break;
+                conn.disconnect();
+            }
+            if (code == 200 && conn != null) {
                 StringBuilder sb = new StringBuilder();
                 try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                     String line;
@@ -266,7 +279,7 @@ public class AgnnuSyncWorker extends Worker {
                     AgnnuCoupleWidgetProvider.refreshAll(ctx);
                 }
             }
-            conn.disconnect();
+            if (conn != null) conn.disconnect();
             checkAppReleaseAndNotify(ctx, projectId, apiKey);
             if (code >= 500 || code == 429) {
                 return Result.retry();

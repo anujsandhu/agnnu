@@ -32,12 +32,13 @@ public final class AgnnuFirebaseAuthClient {
         SharedPreferences.Editor ed = prefs.edit();
         if (idToken != null && !idToken.isEmpty()) {
             ed.putString(KEY_ID_TOKEN, idToken);
+            long effectiveExpiry = expiresAtMs > 0L ? expiresAtMs : (System.currentTimeMillis() + 3300_000L);
+            ed.putLong(KEY_EXPIRES_AT, effectiveExpiry);
+        } else if (expiresAtMs > 0L) {
+            ed.putLong(KEY_EXPIRES_AT, expiresAtMs);
         }
         if (refreshToken != null && !refreshToken.isEmpty()) {
             ed.putString(KEY_REFRESH_TOKEN, refreshToken);
-        }
-        if (expiresAtMs > 0L) {
-            ed.putLong(KEY_EXPIRES_AT, expiresAtMs);
         }
         ed.apply();
     }
@@ -48,6 +49,14 @@ public final class AgnnuFirebaseAuthClient {
     }
 
     public static String getValidIdToken(Context ctx, String apiKey) {
+        return getValidIdToken(ctx, apiKey, false);
+    }
+
+    public static String forceRefreshIdToken(Context ctx, String apiKey) {
+        return getValidIdToken(ctx, apiKey, true);
+    }
+
+    private static String getValidIdToken(Context ctx, String apiKey, boolean forceRefresh) {
         if (ctx == null) return "";
         SharedPreferences prefs = AgnnuSecurePrefs.open(ctx, PartnerSyncService.PREFS_NAME);
         String idToken = prefs.getString(KEY_ID_TOKEN, "");
@@ -55,7 +64,7 @@ public final class AgnnuFirebaseAuthClient {
         long expiresAt = prefs.getLong(KEY_EXPIRES_AT, 0L);
 
         long now = System.currentTimeMillis();
-        if (!idToken.isEmpty() && !isTokenExpired(expiresAt, now)) {
+        if (!forceRefresh && !idToken.isEmpty() && !isTokenExpired(expiresAt, now) && (expiresAt > 0L || refreshToken.isEmpty())) {
             return idToken;
         }
         if (refreshToken == null || refreshToken.isEmpty() || apiKey == null || apiKey.isEmpty()) {
@@ -65,7 +74,7 @@ public final class AgnnuFirebaseAuthClient {
         synchronized (REFRESH_LOCK) {
             String latestToken = prefs.getString(KEY_ID_TOKEN, "");
             long latestExp = prefs.getLong(KEY_EXPIRES_AT, 0L);
-            if (!latestToken.isEmpty() && !isTokenExpired(latestExp, System.currentTimeMillis())) {
+            if (!forceRefresh && !latestToken.isEmpty() && !isTokenExpired(latestExp, System.currentTimeMillis()) && latestExp > 0L) {
                 return latestToken;
             }
             HttpURLConnection conn = null;
@@ -112,11 +121,15 @@ public final class AgnnuFirebaseAuthClient {
     }
 
     public static void applyAuthHeaders(Context ctx, HttpURLConnection conn, String apiKey) {
+        applyAuthHeaders(ctx, conn, apiKey, false);
+    }
+
+    public static void applyAuthHeaders(Context ctx, HttpURLConnection conn, String apiKey, boolean forceRefresh) {
         if (conn == null) return;
         if (apiKey != null && !apiKey.isEmpty()) {
             conn.setRequestProperty("X-Goog-Api-Key", apiKey);
         }
-        String bearer = getValidIdToken(ctx, apiKey);
+        String bearer = getValidIdToken(ctx, apiKey, forceRefresh);
         if (bearer != null && !bearer.isEmpty()) {
             conn.setRequestProperty("Authorization", "Bearer " + bearer);
         }

@@ -175,6 +175,16 @@ public class PartnerSyncService extends Service implements LocationListener {
     }
 
     @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        try {
+            AgnnuSyncWorker.schedulePeriodicSync(getApplicationContext());
+            AgnnuSyncWorker.enqueueImmediateWhenConnected(getApplicationContext());
+        } catch (Throwable ignored) {
+        }
+        super.onTaskRemoved(rootIntent);
+    }
+
+    @Override
     public void onDestroy() {
         running = false;
         unregisterDeviceStateReceiver();
@@ -226,6 +236,94 @@ public class PartnerSyncService extends Service implements LocationListener {
         deviceStateReceiver = null;
     }
 
+    public static boolean pushDeviceStatusSnapshot(Context ctx, String powerState) {
+        if (ctx == null) return false;
+        SharedPreferences prefs = AgnnuSecurePrefs.open(ctx, PREFS_NAME);
+        if (!prefs.getBoolean("enabled", true)) return false;
+        String projectId = prefs.getString("projectId", "");
+        String apiKey = prefs.getString("apiKey", "");
+        String me = prefs.getString("me", "");
+        if (projectId.isEmpty() || apiKey.isEmpty() || me.isEmpty()) return false;
+
+        JSObject st = AppPermissionsPlugin.readLocalDeviceStatus(ctx, powerState);
+        String ringer = st.optString("ringerMode", "normal");
+        boolean dnd = st.optBoolean("dndActive", false);
+        boolean airplane = st.optBoolean("airplaneMode", false);
+        int battery = st.has("batteryPct") ? st.optInt("batteryPct", -1) : -1;
+        String batteryHealth = st.optString("batteryHealth", "good");
+        boolean charging = st.optBoolean("charging", false);
+        String chargeSource = st.optString("chargeSource", "none");
+        String network = st.optString("network", "offline");
+        String pwr = st.optString("powerState", "on");
+        long now = System.currentTimeMillis();
+
+        try {
+            String endpoint = String.format(
+                Locale.US,
+                "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents/appSettings/coupleSignals?updateMask.fieldPaths=deviceStatus.%s",
+                projectId,
+                me
+            );
+
+            JSONObject statusFields = new JSONObject();
+            statusFields.put("ringerMode", new JSONObject().put("stringValue", ringer));
+            statusFields.put("dndActive", new JSONObject().put("booleanValue", dnd));
+            statusFields.put("airplaneMode", new JSONObject().put("booleanValue", airplane));
+            statusFields.put("batteryHealth", new JSONObject().put("stringValue", batteryHealth));
+            statusFields.put("charging", new JSONObject().put("booleanValue", charging));
+            statusFields.put("chargeSource", new JSONObject().put("stringValue", chargeSource));
+            statusFields.put("network", new JSONObject().put("stringValue", network));
+            statusFields.put("powerState", new JSONObject().put("stringValue", pwr));
+            statusFields.put("platform", new JSONObject().put("stringValue", "Android"));
+            statusFields.put("updatedAt", new JSONObject().put("integerValue", String.valueOf(now)));
+            if (battery >= 0) {
+                statusFields.put("batteryPct", new JSONObject().put("integerValue", String.valueOf(battery)));
+            }
+
+            JSONObject partnerMap = new JSONObject();
+            partnerMap.put("mapValue", new JSONObject().put("fields", statusFields));
+
+            JSONObject deviceStatusMap = new JSONObject();
+            deviceStatusMap.put("mapValue", new JSONObject().put("fields", new JSONObject().put(me, partnerMap)));
+
+            JSONObject body = new JSONObject();
+            body.put("fields", new JSONObject().put("deviceStatus", deviceStatusMap));
+
+            int code = sendFirestorePatchWithAuthRetry(ctx, endpoint, apiKey, body.toString(), 4500);
+            return code >= 200 && code < 300;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    static int sendFirestorePatchWithAuthRetry(
+        Context ctx,
+        String endpoint,
+        String apiKey,
+        String payload,
+        int timeoutMs
+    ) throws Exception {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
+            conn.setConnectTimeout(timeoutMs);
+            conn.setReadTimeout(timeoutMs);
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("X-HTTP-Method-Override", "PATCH");
+            AgnnuFirebaseAuthClient.applyAuthHeaders(ctx, conn, apiKey, attempt > 0);
+            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            conn.setDoOutput(true);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(payload.getBytes(StandardCharsets.UTF_8));
+            }
+            int code = conn.getResponseCode();
+            conn.disconnect();
+            if (code != 401 && code != 403) {
+                return code;
+            }
+        }
+        return 401;
+    }
+
     private void pushDeviceStatusIfChanged(boolean force, String powerState) {
         SharedPreferences prefs = AgnnuSecurePrefs.open(this, PREFS_NAME);
         if (!prefs.getBoolean("enabled", true)) return;
@@ -254,55 +352,9 @@ public class PartnerSyncService extends Service implements LocationListener {
             return;
         }
 
-        try {
-            String endpoint = String.format(
-                Locale.US,
-                "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents/appSettings/coupleSignals?updateMask.fieldPaths=deviceStatus.%s",
-                projectId,
-                me
-            );
-
-            JSONObject statusFields = new JSONObject();
-            statusFields.put("ringerMode", new JSONObject().put("stringValue", ringer));
-            statusFields.put("dndActive", new JSONObject().put("booleanValue", dnd));
-            statusFields.put("airplaneMode", new JSONObject().put("booleanValue", airplane));
-            statusFields.put("batteryHealth", new JSONObject().put("stringValue", batteryHealth));
-            statusFields.put("charging", new JSONObject().put("booleanValue", charging));
-            statusFields.put("network", new JSONObject().put("stringValue", network));
-            statusFields.put("powerState", new JSONObject().put("stringValue", pwr));
-            statusFields.put("platform", new JSONObject().put("stringValue", "Android"));
-            statusFields.put("updatedAt", new JSONObject().put("integerValue", String.valueOf(now)));
-            if (battery >= 0) {
-                statusFields.put("batteryPct", new JSONObject().put("integerValue", String.valueOf(battery)));
-            }
-
-            JSONObject partnerMap = new JSONObject();
-            partnerMap.put("mapValue", new JSONObject().put("fields", statusFields));
-
-            JSONObject deviceStatusMap = new JSONObject();
-            deviceStatusMap.put("mapValue", new JSONObject().put("fields", new JSONObject().put(me, partnerMap)));
-
-            JSONObject body = new JSONObject();
-            body.put("fields", new JSONObject().put("deviceStatus", deviceStatusMap));
-
-            HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
-            conn.setConnectTimeout(4500);
-            conn.setReadTimeout(4500);
-            conn.setRequestMethod("POST");
-            conn.setRequestProperty("X-HTTP-Method-Override", "PATCH");
-            AgnnuFirebaseAuthClient.applyAuthHeaders(this, conn, apiKey);
-            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-            conn.setDoOutput(true);
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write(body.toString().getBytes(StandardCharsets.UTF_8));
-            }
-            int code = conn.getResponseCode();
-            conn.disconnect();
-            if (code >= 200 && code < 300) {
-                lastStatusFingerprint = fingerprint;
-                lastStatusSentAt = now;
-            }
-        } catch (Exception ignored) {
+        if (pushDeviceStatusSnapshot(this, powerState)) {
+            lastStatusFingerprint = fingerprint;
+            lastStatusSentAt = now;
         }
     }
 
@@ -456,31 +508,19 @@ public class PartnerSyncService extends Service implements LocationListener {
     @Override
     public void onProviderDisabled(String provider) {}
 
-    private void pushLocationIfNeeded(Location loc) {
-        SharedPreferences prefs = AgnnuSecurePrefs.open(this, PREFS_NAME);
-        if (!prefs.getBoolean("sharingLocation", true)) return;
+    public static boolean pushLocationSnapshot(Context ctx, Location loc) {
+        if (ctx == null || loc == null) return false;
+        SharedPreferences prefs = AgnnuSecurePrefs.open(ctx, PREFS_NAME);
+        if (!prefs.getBoolean("enabled", true) || !prefs.getBoolean("sharingLocation", true)) return false;
 
         String projectId = prefs.getString("projectId", "");
         String apiKey = prefs.getString("apiKey", "");
         String me = prefs.getString("me", "");
-        if (projectId.isEmpty() || apiKey.isEmpty() || me.isEmpty()) return;
+        if (projectId.isEmpty() || apiKey.isEmpty() || me.isEmpty()) return false;
 
         double lat = Math.round(loc.getLatitude() * 100000.0) / 100000.0;
         double lng = Math.round(loc.getLongitude() * 100000.0) / 100000.0;
         long now = System.currentTimeMillis();
-
-        float[] results = new float[1];
-        if (lastSentLocAt > 0) {
-            Location.distanceBetween(lastSentLat, lastSentLng, lat, lng, results);
-            if (results[0] < 25f && (now - lastSentLocAt) < 30_000L) {
-                return;
-            }
-        }
-
-        lastSentLat = lat;
-        lastSentLng = lng;
-        lastSentLocAt = now;
-
         try {
             String endpoint = String.format(
                 Locale.US,
@@ -502,20 +542,33 @@ public class PartnerSyncService extends Service implements LocationListener {
             JSONObject body = new JSONObject();
             body.put("fields", new JSONObject().put("locations", locationsMap));
 
-            HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
-            conn.setConnectTimeout(6000);
-            conn.setReadTimeout(6000);
-            conn.setRequestMethod("POST");
-            conn.setRequestProperty("X-HTTP-Method-Override", "PATCH");
-            AgnnuFirebaseAuthClient.applyAuthHeaders(this, conn, apiKey);
-            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-            conn.setDoOutput(true);
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write(body.toString().getBytes(StandardCharsets.UTF_8));
-            }
-            conn.getResponseCode();
-            conn.disconnect();
+            int code = sendFirestorePatchWithAuthRetry(ctx, endpoint, apiKey, body.toString(), 6000);
+            return code >= 200 && code < 300;
         } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private void pushLocationIfNeeded(Location loc) {
+        SharedPreferences prefs = AgnnuSecurePrefs.open(this, PREFS_NAME);
+        if (!prefs.getBoolean("sharingLocation", true)) return;
+
+        double lat = Math.round(loc.getLatitude() * 100000.0) / 100000.0;
+        double lng = Math.round(loc.getLongitude() * 100000.0) / 100000.0;
+        long now = System.currentTimeMillis();
+
+        float[] results = new float[1];
+        if (lastSentLocAt > 0) {
+            Location.distanceBetween(lastSentLat, lastSentLng, lat, lng, results);
+            if (results[0] < 25f && (now - lastSentLocAt) < 30_000L) {
+                return;
+            }
+        }
+
+        if (pushLocationSnapshot(this, loc)) {
+            lastSentLat = lat;
+            lastSentLng = lng;
+            lastSentLocAt = now;
         }
     }
 
@@ -556,14 +609,20 @@ public class PartnerSyncService extends Service implements LocationListener {
             "https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents/appSettings/coupleSignals",
             projectId
         );
-        HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
-        conn.setConnectTimeout(6000);
-        conn.setReadTimeout(6000);
-        conn.setRequestMethod("GET");
-        AgnnuFirebaseAuthClient.applyAuthHeaders(this, conn, apiKey);
-        int code = conn.getResponseCode();
-        if (code != 200) {
+        HttpURLConnection conn = null;
+        int code = 0;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            conn = (HttpURLConnection) new URL(endpoint).openConnection();
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(6000);
+            conn.setRequestMethod("GET");
+            AgnnuFirebaseAuthClient.applyAuthHeaders(this, conn, apiKey, attempt > 0);
+            code = conn.getResponseCode();
+            if (code != 401 && code != 403) break;
             conn.disconnect();
+        }
+        if (code != 200 || conn == null) {
+            if (conn != null) conn.disconnect();
             consecutivePollFailures = Math.min(6, consecutivePollFailures + 1);
             return;
         }

@@ -316,8 +316,16 @@ test('Lightboxes portal cleanly, Study cards carry CardArtwork without boxed ico
 
   // Mandatory Allow-all-the-time location & phone battery info permissions
   assert.equal(/ACCESS_BACKGROUND_LOCATION/.test(manifestXml), true);
+  assert.equal(/AgnnuBootReceiver/.test(manifestXml) && /BOOT_COMPLETED/.test(manifestXml), true);
   assert.equal(/alias\s*=\s*"locationBackground"/.test(pluginJava), true);
+  assert.equal(/BATTERY_PROPERTY_CAPACITY/.test(pluginJava), true);
   assert.equal(/locationBackground/.test(pluginJava) && /battery/.test(pluginJava), true);
+  const workerJava = readSrc('android/app/src/main/java/com/anvesha/iloveyou/AgnnuSyncWorker.java');
+  const serviceJava = readSrc('android/app/src/main/java/com/anvesha/iloveyou/PartnerSyncService.java');
+  const authJava = readSrc('android/app/src/main/java/com/anvesha/iloveyou/AgnnuFirebaseAuthClient.java');
+  assert.equal(/pushDeviceStatusSnapshot/.test(workerJava) && /pushLocationSnapshot/.test(workerJava), true);
+  assert.equal(/sendFirestorePatchWithAuthRetry/.test(serviceJava) && /onTaskRemoved/.test(serviceJava), true);
+  assert.equal(/forceRefreshIdToken/.test(authJava), true);
   assert.equal(/requestBackgroundLocationPermission/.test(notifSrc) && /requestBatteryUnrestrictedPermission/.test(notifSrc), true);
   assert.equal(/createPortal/.test(gateSrc) && /locationBackground/.test(gateSrc) && /battery/.test(gateSrc), true);
   assert.equal(/locationBackground/.test(appSrc) && /permStatus\.battery/.test(appSrc), true);

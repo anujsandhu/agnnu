@@ -1224,7 +1224,9 @@ export default function App() {
     me,
     coupleState?.profiles,
     sharingLocation,
-    permStatus.location
+    permStatus.location,
+    permStatus.locationBackground,
+    permStatus.battery
   ]);
 
   // Track real online / offline state silently; only prompt modal on online-only actions
