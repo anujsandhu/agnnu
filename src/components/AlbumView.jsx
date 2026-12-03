@@ -88,19 +88,6 @@ function formatPhotoMetaTime(photo) {
   }
 }
 
-function formatShortTileDate(photo) {
-  if (!photo?.createdAt) return 'Featured';
-  try {
-    return new Intl.DateTimeFormat('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      day: '2-digit',
-      month: 'short'
-    }).format(new Date(photo.createdAt));
-  } catch {
-    return '';
-  }
-}
-
 function formatFileSize(bytes) {
   const n = Number(bytes);
   if (!Number.isFinite(n) || n <= 0) return '';
@@ -111,12 +98,8 @@ function formatFileSize(bytes) {
 const AlbumPhotoTile = memo(function AlbumPhotoTile({
   photo,
   safeSrc,
-  uploaderName,
   index = 0,
-  downloading = false,
-  onClick,
-  onDownload,
-  onToggleLike
+  onClick
 }) {
   const thumbSrc = useMemo(() => getCloudinaryThumbUrl(safeSrc, 560), [safeSrc]);
   const thumbSrcSet = useMemo(() => getCloudinarySrcSet(safeSrc), [safeSrc]);
@@ -143,21 +126,20 @@ const AlbumPhotoTile = memo(function AlbumPhotoTile({
     };
   }, [thumbSrc]);
 
-  const dateShort = formatShortTileDate(photo);
   const resTag = photo.width && photo.height && Math.max(photo.width, photo.height) >= 1600 ? 'HD' : '';
 
   return (
     <motion.div
       whileTap={{ scale: 0.985 }}
       initial={false}
-      className="offscreen-card group mb-3 break-inside-avoid overflow-hidden rounded-[18px] border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-card)] md:mb-4"
+      className="offscreen-card group mb-2 break-inside-avoid overflow-hidden rounded-[16px] bg-[var(--surface-well)] shadow-sm md:mb-3"
     >
       <button
         type="button"
         onClick={onClick}
-        className="relative block w-full overflow-hidden bg-[var(--surface-well)] text-left cursor-pointer"
+        className="relative block w-full overflow-hidden text-left cursor-pointer"
       >
-        {!loaded && <SkeletonBlock className="h-48 w-full rounded-none" />}
+        {!loaded && <SkeletonBlock className="h-44 w-full rounded-none" />}
         <img
           src={resolvedSrc}
           srcSet={resolvedSrc === thumbSrc ? thumbSrcSet : undefined}
@@ -176,62 +158,12 @@ const AlbumPhotoTile = memo(function AlbumPhotoTile({
             {photo.filterLabel || resTag}
           </span>
         )}
+        {photo.liked && loaded && (
+          <span className="pointer-events-none absolute right-2 bottom-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-black/55 text-[#F47286]">
+            <Heart className="h-3.5 w-3.5" weight="fill" />
+          </span>
+        )}
       </button>
-
-      {/* Clean Uncluttered Card Metadata & Quick Actions */}
-      <div className="flex items-center justify-between gap-2 px-2.5 py-2">
-        <button
-          type="button"
-          onClick={onClick}
-          className="min-w-0 flex-1 text-left cursor-pointer"
-        >
-          {photo.caption ? (
-            <p className="m-0 truncate text-[11.5px] font-semibold text-[var(--text-primary)]">
-              {photo.caption}
-            </p>
-          ) : null}
-          <div className="flex items-center gap-1.5 text-[10.5px] text-[var(--text-muted)]">
-            <span className="truncate font-medium text-[var(--text-primary)]/85">{uploaderName}</span>
-            <span>·</span>
-            <span className="shrink-0">{dateShort}</span>
-          </div>
-        </button>
-
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleLike?.(photo);
-            }}
-            aria-label={photo.liked ? 'Remove favorite' : 'Mark favorite'}
-            className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors cursor-pointer ${
-              photo.liked
-                ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
-                : 'text-[var(--text-muted)] hover:bg-[var(--surface-well)]'
-            }`}
-          >
-            <Heart className="h-3.5 w-3.5" weight={photo.liked ? 'fill' : 'regular'} />
-          </button>
-          <button
-            type="button"
-            disabled={downloading}
-            onClick={(e) => {
-              e.stopPropagation();
-              onDownload?.(photo);
-            }}
-            aria-label="Download photo"
-            title="Download photo"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-well)] hover:text-[var(--text-primary)] disabled:opacity-50 cursor-pointer"
-          >
-            {downloading ? (
-              <CircleNotch className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <DownloadSimple className="h-3.5 w-3.5" weight="bold" />
-            )}
-          </button>
-        </div>
-      </div>
     </motion.div>
   );
 });
@@ -798,16 +730,16 @@ const AlbumView = memo(function AlbumView({
             />
           </div>
         ) : (
-          <div className="mx-auto w-full max-w-6xl space-y-6">
+          <div className="mx-auto w-full max-w-6xl space-y-4">
             {photoSections.map((group, gIdx) => (
               <div key={group.label}>
-                <div className="mb-3 flex items-center justify-between">
+                <div className="mb-2 flex items-center justify-between">
                   <span className="type-label text-[var(--text-muted)]">{group.label}</span>
                   <span className="ml-3 h-px flex-1 bg-[var(--border-subtle)]" />
                 </div>
-                <div className="columns-2 gap-3 sm:columns-3 md:gap-4 lg:columns-4">
+                <div className="columns-2 gap-2 sm:columns-3 md:gap-3 lg:columns-4">
                   {gIdx === 0 && uploading && (
-                    <SkeletonBlock className="mb-3 h-52 w-full break-inside-avoid rounded-[18px] border border-[var(--border-subtle)] md:mb-4" />
+                    <SkeletonBlock className="mb-2 h-48 w-full break-inside-avoid rounded-[16px] md:mb-3" />
                   )}
                   {group.items.map((photo, idx) => {
                     const safeSrc = sanitizeImageUrl(photo.src);
@@ -818,11 +750,7 @@ const AlbumView = memo(function AlbumView({
                         key={photo.id}
                         photo={photo}
                         safeSrc={safeSrc}
-                        uploaderName={getUploaderDisplayName(photo)}
                         index={idx}
-                        downloading={downloadingId === photo.id}
-                        onDownload={handleDownloadPhoto}
-                        onToggleLike={onToggleLike}
                         onClick={() => {
                           haptic?.(6);
                           setShowInfoSheet(false);

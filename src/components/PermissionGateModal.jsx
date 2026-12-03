@@ -119,26 +119,30 @@ export default function PermissionGateModal({ status, onRefreshStatus, haptic })
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[130] flex flex-col items-center justify-center overflow-y-auto bg-black/84 p-4 text-[var(--text-primary)]"
+      className="fixed inset-0 z-[130] flex items-center justify-center bg-black/84 px-4 text-[var(--text-primary)]"
+      style={{
+        paddingTop: 'calc(env(safe-area-inset-top, 16px) + 18px)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom, 16px) + 18px)'
+      }}
     >
       <motion.div
         initial={{ opacity: 0, y: 12, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        className="w-full max-w-md rounded-3xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-5 shadow-2xl"
+        className="flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-3xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] shadow-2xl"
       >
-        <div className="mb-4 flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
           <ShieldCheck className="h-9 w-9 shrink-0 text-[var(--accent)]" weight="duotone" />
-          <div>
+          <div className="min-w-0">
             <h2 className="font-editorial m-0 text-[20px] font-medium italic text-[var(--text-primary)]">
               Permissions required
             </h2>
-            <p className="m-0 mt-0.5 text-[12px] text-[var(--text-muted)]">
+            <p className="m-0 mt-0.5 text-[12px] leading-snug text-[var(--text-muted)]">
               Both members must allow all permissions (including Allow all the time location &amp; phone status)
             </p>
           </div>
         </div>
 
-        <div className="max-h-[52vh] space-y-2 overflow-y-auto pr-0.5">
+        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-3.5">
           {items.map((item) => {
             const granted = item.state === 'granted';
             const denied = item.state === 'denied';
@@ -147,7 +151,7 @@ export default function PermissionGateModal({ status, onRefreshStatus, haptic })
             return (
               <div
                 key={item.id}
-                className="flex items-center justify-between gap-3 rounded-2xl p-3"
+                className="flex items-center justify-between gap-3 rounded-2xl px-3.5 py-3"
                 style={{
                   border: granted
                     ? '1px solid rgba(90, 192, 142, 0.35)'
@@ -167,8 +171,8 @@ export default function PermissionGateModal({ status, onRefreshStatus, haptic })
                     weight="duotone"
                   />
                   <div className="min-w-0">
-                    <div className="text-[13px] font-semibold text-[var(--text-primary)]">{item.title}</div>
-                    <div className="text-[11px] leading-snug text-[var(--text-muted)]">{item.desc}</div>
+                    <div className="text-[13px] font-semibold leading-tight text-[var(--text-primary)]">{item.title}</div>
+                    <div className="mt-0.5 text-[11px] leading-snug text-[var(--text-muted)]">{item.desc}</div>
                   </div>
                 </div>
 
@@ -179,7 +183,7 @@ export default function PermissionGateModal({ status, onRefreshStatus, haptic })
                     type="button"
                     disabled={Boolean(busyKey)}
                     onClick={() => handleGrantSingle(item)}
-                    className="shrink-0 rounded-full bg-[var(--accent)] px-3 py-1.5 text-[11px] font-semibold text-[var(--accent-ink)] disabled:opacity-50 cursor-pointer"
+                    className="shrink-0 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-[11px] font-semibold text-[var(--accent-ink)] disabled:opacity-50 cursor-pointer"
                   >
                     {busyKey === item.id ? 'Wait…' : 'Allow'}
                   </button>
@@ -189,18 +193,18 @@ export default function PermissionGateModal({ status, onRefreshStatus, haptic })
           })}
         </div>
 
-        {(hasDenied || needsAlwaysLoc) && (
-          <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 p-2.5 text-[11px] leading-relaxed text-[var(--text-primary)]">
-            <WarningCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" weight="fill" />
-            <span>
-              {isNative
-                ? 'In Android App Permissions → Location, select "Allow all the time" and set Battery to "Unrestricted", then tap Recheck.'
-                : 'Blocked by browser settings. Enable Camera, Location, and Notifications in site settings, then tap Recheck.'}
-            </span>
-          </div>
-        )}
+        <div className="shrink-0 space-y-2 border-t border-[var(--border-subtle)] px-4 pt-3 pb-4">
+          {(hasDenied || needsAlwaysLoc) && (
+            <div className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 p-2.5 text-[11px] leading-relaxed text-[var(--text-primary)]">
+              <WarningCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" weight="fill" />
+              <span>
+                {isNative
+                  ? 'In Android App Permissions → Location, select "Allow all the time" and set Battery to "Unrestricted", then tap Recheck.'
+                  : 'Blocked by browser settings. Enable Camera, Location, and Notifications in site settings, then tap Recheck.'}
+              </span>
+            </div>
+          )}
 
-        <div className="mt-4 flex flex-col gap-2">
           <button
             type="button"
             disabled={Boolean(busyKey)}
