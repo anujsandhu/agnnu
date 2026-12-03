@@ -1,8 +1,8 @@
 {
-  "version": "2.6.7",
-  "build": 41,
+  "version": "2.6.9",
+  "build": 43,
   "minCompatibleVersion": "1.0.0",
-  "releasedAt": "2026-12-03T16:03:33.279Z",
+  "releasedAt": "2026-12-03T16:16:30.366Z",
   "notes": "Security hardening, performance & battery optimizations, fixed chat replies, real-time charging, and separate live GPS Maps pins.",
   "apkUrl": "https://github.com/anujsandhu/anvesha/releases/latest",
   "githubRepo": "anujsandhu/anvesha"

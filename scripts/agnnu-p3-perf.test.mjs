@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 
 import {
   BEAUTY_FILTERS,
+  buildEditCssFilter,
   getBeautyFilterById,
   getBeautyPreviewStyle
 } from '../src/utils/photoFilters.js';
@@ -321,9 +322,14 @@ test('Lightboxes portal cleanly, Study cards carry CardArtwork without boxed ico
   assert.equal(/createPortal/.test(gateSrc) && /locationBackground/.test(gateSrc) && /battery/.test(gateSrc), true);
   assert.equal(/locationBackground/.test(appSrc) && /permStatus\.battery/.test(appSrc), true);
 
-  // Portaled lightboxes render into document.body above nav dock
+  // Portaled 3-mode Native Gallery Lightbox renders into document.body above nav dock & Living Portrait has explicit Back nav
   assert.equal(/createPortal\([\s\S]*z-\[110\]/.test(albumSrc), true);
+  assert.equal(/Stored locally|Synced with cloud/.test(albumSrc) && !/opacity-25/.test(albumSrc), true);
+  assert.equal(/Rotate \+90°/.test(albumSrc) && /Save HD photo/.test(albumSrc) && /Edit photo/.test(albumSrc), true);
+  assert.equal(buildEditCssFilter({ brightness: 110, contrast: 105, saturate: 120, warmth: 10 }).includes('brightness'), true);
   assert.equal(/createPortal\([\s\S]*z-\[110\]/.test(dailySrc), true);
+  assert.equal(/aria-label="Back to Album"/.test(appSrc) && /ArrowLeft/.test(appSrc), true);
+  assert.equal(!/ROMANTIC_LINES/.test(appSrc) && /if \(id === 'portrait'\) handleChangeHomeMode\('album'\)/.test(appSrc), true);
 
   // Study cards have CardArtwork backgrounds and unboxed larger icons
   for (const src of [focusSrc, musicSrc, heatSrc, quizHubSrc, studySrc]) {

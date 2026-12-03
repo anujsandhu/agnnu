@@ -1,10 +1,10 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
+  ArrowLeft,
   Camera,
   CircleNotch,
   DownloadSimple,
-  Images,
   MagnifyingGlassPlus,
   Pause,
   Play,
@@ -62,8 +62,8 @@ import {
   persistIdentityEverywhere,
   readIdentitySync
 } from './utils/identityPersistence.js';
-import { BUILT_IN_PORTRAITS, ROMANTIC_LINES } from './data/portraits.js';
-import { BUILT_IN_WALLPAPERS, DARK_ROMANCE_LINES, DEFAULT_WALLPAPER } from './data/themesAndWallpapers.js';
+import { BUILT_IN_PORTRAITS } from './data/portraits.js';
+import { BUILT_IN_WALLPAPERS, DEFAULT_WALLPAPER } from './data/themesAndWallpapers.js';
 import { getIstStatus } from './utils/istTime.js';
 import {
   cacheRemoteMedia,
@@ -439,27 +439,17 @@ export default function App() {
     loadedImgsRef.current.set(url, img);
   }, []);
   const builtInPortraitsRef = useRef([]);
-  const [homeMode, setHomeMode] = useState(() => {
-    try {
-      return localStorage.getItem(HOME_MODE_STORAGE_KEY) === 'living' ? 'living' : 'album';
-    } catch {
-      return 'album';
-    }
-  });
+  const [homeMode, setHomeMode] = useState('album');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [motionMode, setMotionMode] = useState('breathe');
   const [renderMode, setRenderMode] = useState('phrase');
   const [autoMorph, setAutoMorph] = useState(true);
-  const [lineIndex, setLineIndex] = useState(() => Math.floor(Math.random() * ROMANTIC_LINES.length));
   const [istStatus, setIstStatus] = useState(() => getIstStatus());
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [dismissedMilestoneKey, setDismissedMilestoneKey] = useState(null);
 
   const resolvedTheme = themePref === 'system' ? (systemDark ? 'dark' : 'light') : themePref;
   const { keyboardOpen } = useNativeChrome(resolvedTheme);
-  const activeLines = resolvedTheme === 'romance'
-    ? [...DARK_ROMANCE_LINES, ...ROMANTIC_LINES]
-    : ROMANTIC_LINES;
 
   // Record startup readiness and warm Living Portrait Web Worker on idle
   useEffect(() => {
@@ -1543,7 +1533,7 @@ export default function App() {
         .filter((item) => Boolean(item.sourceUrl))
         .map((item) => ({
           id: item.id,
-          label: item.label || ROMANTIC_LINES[0],
+          label: item.label || 'Saved Memory',
           caption: item.caption || '',
           uploadedBy: item.uploadedBy || 'anuj',
           liked: Boolean(item.liked),
@@ -1595,7 +1585,7 @@ export default function App() {
         .filter((item) => Boolean(item?.imageUrl || item?.src))
         .map((item) => ({
           id: item.id,
-          label: item.label || ROMANTIC_LINES[0],
+          label: item.label || 'Saved Memory',
           caption: item.caption || '',
           uploadedBy: item.uploadedBy || 'anuj',
           liked: Boolean(item.liked),
@@ -1684,18 +1674,6 @@ export default function App() {
     }, intervalMs);
     return () => clearInterval(id);
   }, [activeTab, homeMode, popoverOpen]);
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      setLineIndex((prev) => {
-        if (activeLines.length <= 1) return 0;
-        let next = Math.floor(Math.random() * activeLines.length);
-        if (next === prev) next = (next + 1) % activeLines.length;
-        return next;
-      });
-    }, 4500);
-    return () => clearInterval(id);
-  }, [activeLines.length]);
 
   useEffect(() => {
     const m = istStatus.milestone;
@@ -2058,6 +2036,97 @@ export default function App() {
     handleChangeWallpaper({ id: 'custom', customUrl: srcUrl });
   };
 
+  const handleUpdatePortraitPhoto = async (photo, editedFile, { caption = '', filterLabel = '' } = {}) => {
+    if (!photo) return null;
+    if (editedFile && !photo.isCustom) {
+      await processPortraitFiles([editedFile], caption || photo.caption || '', { filterLabel });
+      return photo.id;
+    }
+
+    let nextSrc = photo.src;
+    let nextImg = photo.img || null;
+    let nextCloudId = photo.cloudinaryPublicId || null;
+    let nextW = photo.width || null;
+    let nextH = photo.height || null;
+    let nextBytes = photo.bytes || null;
+    let localDataUrl = photo.src;
+
+    if (editedFile) {
+      const compressed = await compressImageForCache(editedFile, {
+        maxDim: 2560,
+        quality: 0.95,
+        preserveOriginalMaxBytes: 9 * 1024 * 1024
+      });
+      localDataUrl = compressed.src;
+      nextSrc = compressed.src;
+      nextImg = compressed.img;
+      nextW = Number(compressed.width) || compressed.img?.naturalWidth || nextW;
+      nextH = Number(compressed.height) || compressed.img?.naturalHeight || nextH;
+      nextBytes = Number(compressed.bytes) || editedFile.size || nextBytes;
+      cacheDecodedImage(localDataUrl, nextImg);
+
+      if (isOnline && isCloudinaryConfigured()) {
+        try {
+          const cloudRes = await uploadToCloudinary(localDataUrl);
+          nextSrc = cloudRes.secureUrl;
+          nextCloudId = cloudRes.publicId;
+          nextImg = await loadImage(nextSrc);
+          cacheDecodedImage(nextSrc, nextImg);
+          nextW = cloudRes.width || nextW;
+          nextH = cloudRes.height || nextH;
+          nextBytes = cloudRes.bytes || nextBytes;
+        } catch (err) {
+          console.warn('Edited photo Cloudinary upload failed, keeping local cache:', err);
+        }
+      }
+    }
+
+    const updatedRecord = {
+      id: photo.id,
+      label: caption || photo.label || 'Album Memory',
+      caption: caption ?? photo.caption ?? '',
+      uploadedBy: photo.uploadedBy || me,
+      liked: Boolean(photo.liked),
+      src: localDataUrl,
+      imageUrl: nextSrc,
+      cloudinaryPublicId: nextCloudId,
+      width: nextW,
+      height: nextH,
+      bytes: nextBytes,
+      filterLabel: filterLabel ?? photo.filterLabel ?? '',
+      createdAt: photo.createdAt || Date.now()
+    };
+
+    setPortraits((prev) =>
+      prev.map((p) =>
+        p.id === photo.id
+          ? {
+              ...p,
+              label: updatedRecord.label,
+              caption: updatedRecord.caption,
+              src: nextSrc,
+              img: nextImg,
+              cloudinaryPublicId: nextCloudId,
+              width: nextW,
+              height: nextH,
+              bytes: nextBytes,
+              filterLabel: updatedRecord.filterLabel
+            }
+          : p
+      )
+    );
+
+    if (photo.isCustom) {
+      await Promise.all([
+        savePortraitToCache(updatedRecord).catch(() => {}),
+        isOnline && isFirebaseConfigured()
+          ? saveFirestorePortrait(updatedRecord).catch(() => {})
+          : Promise.resolve()
+      ]);
+    }
+    return photo.id;
+  };
+
   const processPortraitFiles = async (files, caption = '', { filterLabel = '' } = {}) => {
     if (!files?.length) return;
     haptic(10);
@@ -2079,7 +2148,7 @@ export default function App() {
               preserveOriginalMaxBytes: 9 * 1024 * 1024
             });
             const id = `custom-${Date.now()}-${offset}-${Math.random().toString(36).slice(2, 6)}`;
-            const label = ROMANTIC_LINES[Math.floor(Math.random() * ROMANTIC_LINES.length)];
+            const label = caption || 'Album Memory';
             const createdAt = Date.now() + offset;
 
             cacheDecodedImage(localDataUrl, localImg);
@@ -2541,6 +2610,7 @@ export default function App() {
                   }}
                   onPlayPortrait={handlePlayPortrait}
                   onSetWallpaper={handleSetAlbumWallpaper}
+                  onUpdatePhoto={handleUpdatePortraitPhoto}
                   onDeletePhoto={handleRemovePhoto}
                   onToggleLike={handleTogglePhotoLike}
                   haptic={haptic}
@@ -2574,37 +2644,40 @@ export default function App() {
           </div>
 
           <header
-            className="pointer-events-none fixed inset-x-0 top-0 z-10 flex justify-center bg-gradient-to-b from-black/85 via-black/45 to-transparent px-3.5 pb-5"
+            className="pointer-events-none fixed inset-x-0 top-0 z-30 flex justify-center bg-gradient-to-b from-black/88 via-black/50 to-transparent px-3 pb-5"
             style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 8px)' }}
           >
             <div className="flex w-full max-w-[460px] md:max-w-[600px] flex-col items-center gap-2">
-              <div className="flex w-full items-center justify-between gap-2">
-                <div className="pointer-events-auto flex items-center gap-1.5">
+              <div className="pointer-events-auto flex w-full items-center justify-between gap-1.5 rounded-full border border-white/14 bg-[#141114]/94 px-1.5 py-1.5 backdrop-blur-xl shadow-[0_12px_32px_rgba(0,0,0,0.6)]">
+                <div className="flex shrink-0 items-center gap-1">
                   <motion.button
-                    whileTap={{ scale: 0.92 }}
+                    whileTap={{ scale: 0.94 }}
                     type="button"
                     onClick={() => {
                       haptic(6);
                       handleChangeHomeMode('album');
                     }}
                     title="Back to Album"
-                    aria-label="Open shared album"
-                    className="inline-flex h-8.5 items-center gap-1.5 rounded-full border border-white/15 bg-[#161316]/94 px-3 text-[11.5px] font-medium text-[#F6F1EE] cursor-pointer"
+                    aria-label="Back to Album"
+                    className="inline-flex h-8 items-center gap-1 rounded-full bg-white/10 px-2.5 text-[11.5px] font-semibold text-[#F6F1EE] transition-colors hover:bg-white/16 cursor-pointer"
                   >
-                    <Images className="h-3.5 w-3.5 text-[#D98A99]" weight="duotone" />
-                    <span>Album</span>
+                    <ArrowLeft className="h-3.5 w-3.5 shrink-0 text-[#D98A99]" weight="bold" />
+                    <span>Back</span>
                   </motion.button>
                   {!isOnline && (
-                    <span className="inline-flex h-8.5 items-center gap-1 rounded-full border border-amber-300/25 bg-[#161316]/94 px-2.5 text-[10.5px] font-medium text-amber-200">
-                      <WifiSlash className="h-3 w-3" />
-                      <span>Offline</span>
+                    <span
+                      title="Offline"
+                      aria-label="Offline"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber-300/25 bg-amber-500/12 text-amber-200"
+                    >
+                      <WifiSlash className="h-3.5 w-3.5" />
                     </span>
                   )}
                 </div>
 
                 <div
                   ref={dayWrapRef}
-                  className="pointer-events-auto relative inline-flex flex-col items-center"
+                  className="relative flex min-w-0 flex-col items-center justify-center"
                   onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPopoverOpen(true)}
                   onMouseLeave={() => window.matchMedia('(hover: hover)').matches && setPopoverOpen(false)}
                 >
@@ -2618,10 +2691,10 @@ export default function App() {
                     }}
                     aria-expanded={popoverOpen}
                     aria-haspopup="dialog"
-                    className={`font-mono-num rounded-full border px-3 py-1 text-[10.5px] font-medium tracking-wide transition-colors cursor-pointer ${
+                    className={`font-mono-num inline-flex h-8 shrink-0 items-center rounded-full border px-2.5 text-[11px] font-semibold tracking-wide transition-colors cursor-pointer ${
                       milestone || popoverOpen
-                        ? 'border-[#D98A99]/60 bg-[#D98A99] font-semibold text-[#180D11]'
-                        : 'border-white/15 bg-[#161316]/94 text-[#F6F1EE]'
+                        ? 'border-[#D98A99]/60 bg-[#D98A99] text-[#180D11]'
+                        : 'border-white/14 bg-white/8 text-[#F6F1EE] hover:bg-white/14'
                     }`}
                   >
                     {istStatus.dayLabel}
@@ -2636,7 +2709,7 @@ export default function App() {
                         transition={{ type: 'spring', stiffness: 420, damping: 28 }}
                         role="dialog"
                         aria-label="Propose Day Details"
-                        className="absolute top-[calc(100%+9px)] left-1/2 z-30 w-[244px] -translate-x-1/2 rounded-2xl border border-white/15 bg-[#1A181B]/97 px-4 py-3.5 text-center text-[#F6F1EE] shadow-[0_18px_42px_rgba(0,0,0,0.72)]"
+                        className="absolute top-[calc(100%+12px)] left-1/2 z-[90] w-[244px] -translate-x-1/2 rounded-2xl border border-white/15 bg-[#161316] px-4 py-3.5 text-center text-[#F6F1EE] shadow-[0_20px_48px_rgba(0,0,0,0.88)]"
                       >
                         <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#D98A99]">
                           Propose Day
@@ -2652,15 +2725,15 @@ export default function App() {
                             {liveDistanceText}
                           </div>
                         )}
-                        <div className="text-[11px] italic text-[#A69CA0]">
-                          {milestone ? milestone.line : 'Counting every moment since then'}
+                        <div className="text-[11px] text-[#B7ADB1]">
+                          Shared live counter
                         </div>
                       </motion.div>
                     )}
                   </AnimatePresence>
                 </div>
 
-                <div className="pointer-events-auto flex items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1">
                   <motion.button
                     whileTap={{ scale: 0.9 }}
                     type="button"
@@ -2670,10 +2743,10 @@ export default function App() {
                     }}
                     title="Cycle portrait zoom"
                     aria-label="Cycle portrait zoom"
-                    className={`inline-flex h-8.5 items-center justify-center gap-1 rounded-full border px-2 text-[10.5px] font-mono-num font-semibold transition-colors cursor-pointer ${
+                    className={`inline-flex h-8 items-center justify-center gap-1 rounded-full px-2 text-[10.5px] font-mono-num font-semibold transition-colors cursor-pointer ${
                       portraitZoom > 1
-                        ? 'border-[#D98A99]/60 bg-[#D98A99] text-[#180D11]'
-                        : 'border-white/15 bg-[#161316]/94 text-[#F6F1EE]'
+                        ? 'bg-[#D98A99] text-[#180D11]'
+                        : 'bg-white/10 text-[#F6F1EE] hover:bg-white/16'
                     }`}
                   >
                     <MagnifyingGlassPlus className="h-3.5 w-3.5" />
@@ -2689,10 +2762,10 @@ export default function App() {
                     }}
                     title={autoMorph ? 'Pause cycle' : 'Play cycle'}
                     aria-label="Toggle auto-cycle"
-                    className={`inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border transition-colors cursor-pointer ${
+                    className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors cursor-pointer ${
                       autoMorph
-                        ? 'border-[#D98A99]/60 bg-[#D98A99] text-[#180D11]'
-                        : 'border-white/15 bg-[#161316]/94 text-[#F6F1EE]'
+                        ? 'bg-[#D98A99] text-[#180D11]'
+                        : 'bg-white/10 text-[#F6F1EE] hover:bg-white/16'
                     }`}
                   >
                     {autoMorph ? <Pause className="h-3.5 w-3.5" weight="fill" /> : <Play className="h-3.5 w-3.5 pl-0.5" weight="fill" />}
@@ -2705,7 +2778,7 @@ export default function App() {
                       onClick={handleRemoveCustom}
                       title="Remove photo"
                       aria-label="Remove saved photo"
-                      className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border border-white/15 bg-[#161316]/94 text-[#F6F1EE] cursor-pointer"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-[#F6F1EE] transition-colors hover:bg-red-500/25 hover:text-red-200 cursor-pointer"
                     >
                       <Trash className="h-3.5 w-3.5" />
                     </motion.button>
@@ -2717,25 +2790,12 @@ export default function App() {
                     onClick={handleSave}
                     title="Save snapshot"
                     aria-label="Save snapshot"
-                    className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border border-white/15 bg-[#161316]/94 text-[#F6F1EE] cursor-pointer"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-[#F6F1EE] transition-colors hover:bg-white/16 cursor-pointer"
                   >
                     <DownloadSimple className="h-3.5 w-3.5" />
                   </motion.button>
                 </div>
               </div>
-
-              <AnimatePresence mode="wait">
-                <motion.span
-                  key={`${resolvedTheme}-${lineIndex}`}
-                  initial={{ opacity: 0, y: 2 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -2 }}
-                  transition={{ duration: 0.25 }}
-                  className="font-editorial max-w-[300px] text-center text-[14px] italic text-[#F6F1EE]/90 drop-shadow"
-                >
-                  {activeLines[lineIndex % activeLines.length]}
-                </motion.span>
-              </AnimatePresence>
 
               <AnimatePresence>
                 {showMilestoneBanner && (
@@ -3165,6 +3225,7 @@ export default function App() {
                 aria-current={active ? 'page' : undefined}
                 onClick={() => {
                   haptic(6);
+                  if (id === 'portrait') handleChangeHomeMode('album');
                   switchToTab(id);
                 }}
                 className={`relative flex h-full w-full flex-col items-center justify-center gap-0.5 rounded-full select-none transition-colors duration-200 cursor-pointer ${

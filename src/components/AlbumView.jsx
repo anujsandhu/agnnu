@@ -2,25 +2,40 @@ import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ArrowClockwise,
+  ArrowCounterClockwise,
+  ArrowLeft,
   ArrowsOutSimple,
   Camera,
   CaretLeft,
   CaretRight,
   CircleNotch,
+  CloudCheck,
+  Crop,
   DownloadSimple,
+  FlipHorizontal,
   Heart,
+  Image as ImageIcon,
   Info,
+  PencilSimple,
   Rows,
+  SlidersHorizontal,
   Sparkle,
   SquaresFour,
   TextT,
   Trash,
+  UserCircle,
   X
 } from '@phosphor-icons/react';
 import { Camera3D, SparkStar3D } from './Icons3D.jsx';
 import { getCloudinarySrcSet, getCloudinaryThumbUrl } from '../services/cloudinary.js';
 import { cacheRemoteMedia, getCachedMediaUrl } from '../utils/imageCache.js';
 import { saveAlbumImageToDevice } from '../utils/notifications.js';
+import {
+  BEAUTY_FILTERS,
+  buildEditCssFilter,
+  renderEditedImageFile
+} from '../utils/photoFilters.js';
 import {
   M3_EMPHASIZED_EASE,
   M3_TOAST_MOTION,
@@ -149,7 +164,7 @@ const AlbumPhotoTile = memo(function AlbumPhotoTile({
           sizes={resolvedSrc === thumbSrc && thumbSrcSet ? '(max-width: 640px) 50vw, 25vw' : undefined}
           decoding="async"
           alt={photo.caption || photo.label || 'Our photo'}
-          loading="lazy"
+          loading={index < 6 ? 'eager' : 'lazy'}
           onLoad={() => setLoaded(true)}
           onError={() => setLoaded(true)}
           className={`block h-auto w-full object-cover transition-transform transition-opacity duration-200 group-hover:scale-[1.02] ${
@@ -236,6 +251,7 @@ const AlbumView = memo(function AlbumView({
   uploading,
   onOpenCamera,
   onPlayPortrait,
+  onUpdatePhoto,
   onDeletePhoto,
   onToggleLike,
   haptic
@@ -243,7 +259,19 @@ const AlbumView = memo(function AlbumView({
   const [filter, setFilter] = useState('all'); // 'all' | 'anuj' | 'anvesha' | 'favorites'
   const [viewLayout, setViewLayout] = useState('grid'); // 'grid' | 'stack'
   const [lightboxId, setLightboxId] = useState(null);
-  const [lightboxMetaVisible, setLightboxMetaVisible] = useState(true);
+  const [showInfoSheet, setShowInfoSheet] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTool, setEditTool] = useState('crop'); // 'crop' | 'adjust' | 'filter' | 'caption'
+  const [activeAdjustKey, setActiveAdjustKey] = useState('brightness'); // 'brightness' | 'contrast' | 'saturate' | 'warmth'
+  const [editRot, setEditRot] = useState(0);
+  const [editFlipH, setEditFlipH] = useState(false);
+  const [editBrightness, setEditBrightness] = useState(100);
+  const [editContrast, setEditContrast] = useState(100);
+  const [editSaturate, setEditSaturate] = useState(100);
+  const [editWarmth, setEditWarmth] = useState(0);
+  const [editFilterId, setEditFilterId] = useState('natural');
+  const [editCaption, setEditCaption] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
   const [toast, setToast] = useState('');
   const [heroRenderMode, setHeroRenderMode] = useState('text'); // 'text' | 'emoji'
   const [confirmDeletePhoto, setConfirmDeletePhoto] = useState(null);
@@ -309,6 +337,52 @@ const AlbumView = memo(function AlbumView({
   );
   const activePhoto = lightboxIndex >= 0 ? filteredPhotos[lightboxIndex] : null;
 
+  const resetEdits = (captionText = '') => {
+    setEditRot(0);
+    setEditFlipH(false);
+    setEditBrightness(100);
+    setEditContrast(100);
+    setEditSaturate(100);
+    setEditWarmth(0);
+    setEditFilterId('natural');
+    setEditCaption(captionText);
+  };
+
+  useEffect(() => {
+    setShowInfoSheet(false);
+    setEditOpen(false);
+    setEditTool('crop');
+    setActiveAdjustKey('brightness');
+    const target = filteredPhotos.find((p) => p.id === lightboxId);
+    resetEdits(target?.caption || '');
+  }, [lightboxId]);
+
+  const activeCssFilter = useMemo(
+    () =>
+      buildEditCssFilter({
+        filterId: editFilterId,
+        beautyFactor: 0.65,
+        brightness: editBrightness,
+        contrast: editContrast,
+        saturate: editSaturate,
+        warmth: editWarmth
+      }),
+    [editFilterId, editBrightness, editContrast, editSaturate, editWarmth]
+  );
+
+  const hasVisualEdits =
+    editRot !== 0 ||
+    editFlipH ||
+    editBrightness !== 100 ||
+    editContrast !== 100 ||
+    editSaturate !== 100 ||
+    editWarmth !== 0 ||
+    editFilterId !== 'natural';
+
+  const hasAnyEdits =
+    hasVisualEdits ||
+    Boolean(activePhoto && editCaption.trim() !== (activePhoto.caption || '').trim());
+
   useEffect(() => {
     if (!activePhoto) return undefined;
     const onKeyDown = (e) => {
@@ -346,17 +420,77 @@ const AlbumView = memo(function AlbumView({
     setDownloadingId(photo.id || 'downloading');
     try {
       const stamp = photo.createdAt ? new Date(photo.createdAt).toISOString().slice(0, 10) : 'memory';
+      const fileName = `agnnu-${stamp}-${photo.id || 'photo'}.jpg`;
+      let targetUrl = safeUrl;
+      let tempUrl = '';
+      if (hasVisualEdits && photo.id === activePhoto?.id) {
+        const rendered = await renderEditedImageFile(safeUrl, {
+          rotationDeg: editRot,
+          flipH: editFlipH,
+          brightness: editBrightness,
+          contrast: editContrast,
+          saturate: editSaturate,
+          warmth: editWarmth,
+          filterId: editFilterId,
+          fileName
+        });
+        tempUrl = URL.createObjectURL(rendered.file);
+        targetUrl = tempUrl;
+      }
       const res = await saveAlbumImageToDevice({
-        url: safeUrl,
-        fileName: `agnnu-${stamp}-${photo.id || 'photo'}.jpg`
+        url: targetUrl,
+        fileName
       });
+      if (tempUrl) URL.revokeObjectURL(tempUrl);
       if (res?.saved) {
         showToast(res.location ? `Saved to ${res.location}` : 'Saved to device');
       } else {
         showToast('Could not download photo');
       }
+    } catch {
+      showToast('Could not export edited photo');
     } finally {
       setDownloadingId('');
+    }
+  };
+
+  const handleApplyAndSaveEdit = async () => {
+    if (!activePhoto || savingEdit) return;
+    const safeUrl = sanitizeImageUrl(activePhoto.src);
+    if (!safeUrl) return;
+    haptic?.(10);
+    setSavingEdit(true);
+    try {
+      let editedFile = null;
+      let nextFilterLabel = activePhoto.filterLabel || '';
+      if (hasVisualEdits) {
+        const rendered = await renderEditedImageFile(safeUrl, {
+          rotationDeg: editRot,
+          flipH: editFlipH,
+          brightness: editBrightness,
+          contrast: editContrast,
+          saturate: editSaturate,
+          warmth: editWarmth,
+          filterId: editFilterId,
+          fileName: `agnnu-edited-${Date.now()}.jpg`
+        });
+        editedFile = rendered.file;
+        nextFilterLabel = rendered.filterLabel || activePhoto.filterLabel || '';
+      }
+      const nextId = await onUpdatePhoto?.(activePhoto, editedFile, {
+        caption: editCaption.trim(),
+        filterLabel: nextFilterLabel
+      });
+      setEditOpen(false);
+      resetEdits(editCaption.trim());
+      if (nextId && nextId !== activePhoto.id) {
+        setLightboxId(nextId);
+      }
+      showToast('Photo changes saved ✓');
+    } catch (err) {
+      showToast(err?.message || 'Could not save edits');
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -658,7 +792,7 @@ const AlbumView = memo(function AlbumView({
               }}
               onOpenPhoto={(photo) => {
                 haptic?.(6);
-                setLightboxMetaVisible(true);
+                setShowInfoSheet(false);
                 setLightboxId(photo.id);
               }}
             />
@@ -691,7 +825,7 @@ const AlbumView = memo(function AlbumView({
                         onToggleLike={onToggleLike}
                         onClick={() => {
                           haptic?.(6);
-                          setLightboxMetaVisible(true);
+                          setShowInfoSheet(false);
                           setLightboxId(photo.id);
                         }}
                       />
@@ -704,7 +838,7 @@ const AlbumView = memo(function AlbumView({
         )}
       </PullToRefresh>
 
-      {/* Editorial Pinch-to-Zoom Lightbox with Detailed Photo Information & HD Download */}
+      {/* Native-Grade 3-Mode Gallery Lightbox (Viewer / Info Sheet / Editor) */}
       {typeof document !== 'undefined' &&
         createPortal(
           <AnimatePresence>
@@ -713,181 +847,534 @@ const AlbumView = memo(function AlbumView({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="fixed inset-0 z-[110] flex flex-col bg-[#0D0B0D]/97 text-[#F6F1EE]"
+                className="fixed inset-0 z-[110] flex flex-col bg-black text-[#F6F1EE]"
               >
-            <div
-              className={`flex items-start justify-between gap-3 px-4 pb-2 transition-opacity duration-200 ${
-                lightboxMetaVisible ? 'opacity-100' : 'opacity-25'
-              }`}
-              style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 12px)' }}
-            >
-              <div className="min-w-0">
-                <div className="font-editorial truncate text-[17.5px] italic text-[#F6F1EE]">
-                  {activePhoto.caption || activePhoto.label || 'Saved Memory'}
-                </div>
-                <div className="mt-0.5 text-[11px] text-[#B7ADB1]">
-                  Uploaded by <span className="font-semibold text-white">{getUploaderDisplayName(activePhoto)}</span>
-                  {activePhoto.createdAt ? ` · ${formatPhotoMetaTime(activePhoto)}` : ''}
-                </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setLightboxMetaVisible((v) => !v)}
-                  aria-label="Toggle photo details"
-                  className="inline-flex h-9.5 w-9.5 items-center justify-center rounded-full bg-white/10 text-white/85 cursor-pointer"
-                >
-                  <Info className="h-4.5 w-4.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLightboxId(null)}
-                  aria-label="Close photo"
-                  className="inline-flex h-9.5 w-9.5 items-center justify-center rounded-full bg-white/12 text-white cursor-pointer"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-            </div>
-
-            <div className="relative flex min-h-0 flex-1 items-center justify-center px-3 md:px-14">
-              {filteredPhotos.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const prev = filteredPhotos[(lightboxIndex - 1 + filteredPhotos.length) % filteredPhotos.length];
-                    setLightboxId(prev.id);
-                  }}
-                  aria-label="Previous photo"
-                  className="hidden md:inline-flex absolute left-5 z-20 h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white cursor-pointer"
-                >
-                  <CaretLeft className="h-5 w-5" />
-                </button>
-              )}
-
-              <PinchZoomViewer
-                src={sanitizeImageUrl(activePhoto.src)}
-                alt={activePhoto.caption || activePhoto.label || 'Our photo'}
-                itemKey={activePhoto.id}
-                onDismiss={() => setLightboxId(null)}
-                onNext={() => {
-                  if (filteredPhotos.length > 1) {
-                    const next = filteredPhotos[(lightboxIndex + 1) % filteredPhotos.length];
-                    setLightboxId(next.id);
-                  }
-                }}
-                onPrev={() => {
-                  if (filteredPhotos.length > 1) {
-                    const prev = filteredPhotos[(lightboxIndex - 1 + filteredPhotos.length) % filteredPhotos.length];
-                    setLightboxId(prev.id);
-                  }
-                }}
-                onDoubleTapAction={() => {
-                  if (!activePhoto.liked) onToggleLike?.(activePhoto);
-                }}
-                onLongPressAction={() => setLightboxMetaVisible((v) => !v)}
-              />
-
-              {filteredPhotos.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = filteredPhotos[(lightboxIndex + 1) % filteredPhotos.length];
-                    setLightboxId(next.id);
-                  }}
-                  aria-label="Next photo"
-                  className="hidden md:inline-flex absolute right-5 z-20 h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white cursor-pointer"
-                >
-                  <CaretRight className="h-5 w-5" />
-                </button>
-              )}
-            </div>
-
-            {/* Clean Info Strip & Actions Footer */}
-            <div
-              className={`mx-auto flex w-full max-w-2xl shrink-0 flex-col items-center gap-2.5 px-4 pt-2 transition-opacity duration-200 ${
-                lightboxMetaVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
-              }`}
-              style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 12px) + 22px)' }}
-            >
-              {(activePhoto.width || activePhoto.bytes || activePhoto.filterLabel) && (
-                <div className="flex flex-wrap items-center justify-center gap-1.5 text-[10.5px] text-white/75">
-                  {activePhoto.width && activePhoto.height && (
-                    <span className="rounded-full border border-white/15 bg-white/8 px-2.5 py-0.5">
-                      {activePhoto.width} × {activePhoto.height}
-                    </span>
-                  )}
-                  {formatFileSize(activePhoto.bytes) && (
-                    <span className="rounded-full border border-white/15 bg-white/8 px-2.5 py-0.5">
-                      {formatFileSize(activePhoto.bytes)}
-                    </span>
-                  )}
-                  {activePhoto.filterLabel && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#D98A99]/40 bg-[#D98A99]/15 px-2.5 py-0.5 text-[#F6B2BE]">
-                      <Sparkle className="h-3 w-3" weight="fill" />
-                      <span>{activePhoto.filterLabel}</span>
-                    </span>
-                  )}
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onToggleLike?.(activePhoto)}
-                  className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-[12px] font-semibold cursor-pointer ${
-                    activePhoto.liked
-                      ? 'border-[#D98A99] bg-[#D98A99]/20 text-[#F6B2BE]'
-                      : 'border-white/20 bg-white/10 text-white'
-                  }`}
-                >
-                  <Heart className="h-4 w-4" weight={activePhoto.liked ? 'fill' : 'regular'} />
-                  <span>{activePhoto.liked ? 'Favorited' : 'Favorite'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={downloadingId === activePhoto.id}
-                  onClick={() => handleDownloadPhoto(activePhoto)}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#D98A99] px-4 text-[12px] font-semibold text-[#180D11] disabled:opacity-60 cursor-pointer"
-                >
-                  {downloadingId === activePhoto.id ? (
-                    <CircleNotch className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <DownloadSimple className="h-4 w-4" weight="bold" />
-                  )}
-                  <span>{downloadingId === activePhoto.id ? 'Saving…' : 'Download HD'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const id = activePhoto.id;
-                    setLightboxId(null);
-                    onPlayPortrait(id);
-                  }}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-4 text-[12px] font-semibold text-white cursor-pointer"
-                >
-                  <Sparkle className="h-4 w-4" weight="fill" />
-                  <span>Living Portrait</span>
-                </button>
-
-                {activePhoto.isCustom && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setConfirmDeletePhoto(activePhoto);
-                    }}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-full border border-red-400/35 bg-red-500/20 px-4 text-[12px] font-semibold text-red-200 cursor-pointer"
+                {/* Top Navigation Header (Viewer mode only — clean back + timestamp + Living Art) */}
+                {!editOpen && !showInfoSheet && (
+                  <div
+                    className="flex shrink-0 items-center justify-between gap-3 px-3.5 pb-2.5"
+                    style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 10px)' }}
                   >
-                    <Trash className="h-4 w-4" />
-                    <span>Delete</span>
-                  </button>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setLightboxId(null)}
+                        aria-label="Close photo"
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white hover:bg-white/10 cursor-pointer"
+                      >
+                        <ArrowLeft className="h-5.5 w-5.5" weight="bold" />
+                      </button>
+                      <div className="min-w-0">
+                        <div className="truncate text-[16px] font-semibold tracking-tight text-white">
+                          {formatPhotoDateLabel(activePhoto, todayIstKey)}
+                        </div>
+                        <div className="truncate text-[12px] text-white/65">
+                          {activePhoto.createdAt ? formatPhotoMetaTime(activePhoto) : getUploaderDisplayName(activePhoto)}
+                          {activePhoto.createdAt ? ` · ${getUploaderDisplayName(activePhoto)}` : ''}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const id = activePhoto.id;
+                          setLightboxId(null);
+                          onPlayPortrait(id);
+                        }}
+                        aria-label="Open Living Portrait"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/16 bg-[#1C1C1E] px-3 text-[11.5px] font-semibold text-white hover:bg-white/14 cursor-pointer"
+                      >
+                        <Sparkle className="h-3.5 w-3.5 text-[#D98A99]" weight="fill" />
+                        <span>Living Art</span>
+                      </button>
+                    </div>
+                  </div>
                 )}
-              </div>
-            </div>
-          </motion.div>
+
+                {/* Main Photo Canvas */}
+                <div
+                  className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden ${
+                    showInfoSheet ? 'px-4 pt-6 pb-2' : 'px-2 md:px-14'
+                  }`}
+                  style={
+                    showInfoSheet || editOpen
+                      ? { paddingTop: 'calc(env(safe-area-inset-top, 10px) + 12px)' }
+                      : undefined
+                  }
+                >
+                  {!editOpen && !showInfoSheet && filteredPhotos.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const prev = filteredPhotos[(lightboxIndex - 1 + filteredPhotos.length) % filteredPhotos.length];
+                        setLightboxId(prev.id);
+                      }}
+                      aria-label="Previous photo"
+                      className="hidden md:inline-flex absolute left-5 z-20 h-10 w-10 items-center justify-center rounded-full bg-white/12 text-white cursor-pointer"
+                    >
+                      <CaretLeft className="h-5 w-5" />
+                    </button>
+                  )}
+
+                  <PinchZoomViewer
+                    src={sanitizeImageUrl(activePhoto.src)}
+                    alt={activePhoto.caption || activePhoto.label || 'Our photo'}
+                    itemKey={activePhoto.id}
+                    rotationDeg={editRot}
+                    flipH={editFlipH}
+                    cssFilter={activeCssFilter}
+                    compact={editOpen || showInfoSheet}
+                    onDismiss={() => {
+                      if (editOpen) {
+                        resetEdits(activePhoto.caption || '');
+                        setEditOpen(false);
+                      } else if (showInfoSheet) {
+                        setShowInfoSheet(false);
+                      } else {
+                        setLightboxId(null);
+                      }
+                    }}
+                    onNext={() => {
+                      if (!editOpen && filteredPhotos.length > 1) {
+                        const next = filteredPhotos[(lightboxIndex + 1) % filteredPhotos.length];
+                        setLightboxId(next.id);
+                      }
+                    }}
+                    onPrev={() => {
+                      if (!editOpen && filteredPhotos.length > 1) {
+                        const prev = filteredPhotos[(lightboxIndex - 1 + filteredPhotos.length) % filteredPhotos.length];
+                        setLightboxId(prev.id);
+                      }
+                    }}
+                    onDoubleTapAction={() => {
+                      if (!editOpen && !activePhoto.liked) onToggleLike?.(activePhoto);
+                    }}
+                    onLongPressAction={() => {
+                      if (!editOpen) setShowInfoSheet((v) => !v);
+                    }}
+                  />
+
+                  {!editOpen && !showInfoSheet && filteredPhotos.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = filteredPhotos[(lightboxIndex + 1) % filteredPhotos.length];
+                        setLightboxId(next.id);
+                      }}
+                      aria-label="Next photo"
+                      className="hidden md:inline-flex absolute right-5 z-20 h-10 w-10 items-center justify-center rounded-full bg-white/12 text-white cursor-pointer"
+                    >
+                      <CaretRight className="h-5 w-5" />
+                    </button>
+                  )}
+                </div>
+
+                {/* MODE 2: Clean Slide-Up Photo Information Sheet */}
+                <AnimatePresence>
+                  {showInfoSheet && !editOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 24 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 24 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                      className="shrink-0 rounded-t-[28px] border-t border-white/12 bg-[#161518] px-5 pt-4 pb-24 text-[#F6F1EE] shadow-[0_-18px_48px_rgba(0,0,0,0.6)]"
+                    >
+                      <div className="mb-3 flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-[17px] font-bold tracking-tight text-white">
+                            {activePhoto.createdAt ? formatPhotoMetaTime(activePhoto) : 'Curated Memory'}
+                          </div>
+                          <div className="mt-0.5 truncate text-[12.5px] text-white/65">
+                            {activePhoto.caption || activePhoto.label || 'Shared Album Memory'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            haptic?.(6);
+                            setShowInfoSheet(false);
+                            setEditOpen(true);
+                          }}
+                          className="shrink-0 rounded-full bg-[#D98A99]/18 px-3.5 py-1 text-[12px] font-semibold text-[#F6B2BE] cursor-pointer"
+                        >
+                          Adjust
+                        </button>
+                      </div>
+
+                      <div className="mb-3 border-t border-white/10 pt-3">
+                        <div className="text-[13px] font-semibold text-white">
+                          {activePhoto.width && activePhoto.height
+                            ? `${((activePhoto.width * activePhoto.height) / 1_000_000).toFixed(1)} MP · ${activePhoto.width} × ${activePhoto.height}`
+                            : 'High Resolution Memory'}
+                          {formatFileSize(activePhoto.bytes) ? ` · ${formatFileSize(activePhoto.bytes)}` : ''}
+                        </div>
+                        <div className="mt-0.5 text-[11.5px] text-white/55">
+                          {activePhoto.filterLabel ? `Filter: ${activePhoto.filterLabel} · ` : ''}JPEG Image
+                        </div>
+                      </div>
+
+                      <div className="space-y-2.5 text-[13px]">
+                        <div className="flex items-center gap-3 text-white/85">
+                          <UserCircle className="h-5 w-5 shrink-0 text-[#D98A99]" />
+                          <span>Uploaded by {getUploaderDisplayName(activePhoto)}</span>
+                        </div>
+                        <div className="flex items-center gap-3 text-white/85">
+                          <CloudCheck className="h-5 w-5 shrink-0 text-emerald-400" />
+                          <span>{activePhoto.cloudinaryPublicId ? 'Synced with cloud' : 'Stored locally'}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const id = activePhoto.id;
+                            setLightboxId(null);
+                            onPlayPortrait(id);
+                          }}
+                          className="flex w-full items-center justify-between rounded-xl bg-white/6 px-3 py-2 text-left text-white hover:bg-white/10 cursor-pointer"
+                        >
+                          <span className="flex items-center gap-2.5 font-medium">
+                            <ImageIcon className="h-4.5 w-4.5 text-[#D98A99]" />
+                            <span>View in Living Portrait</span>
+                          </span>
+                          <CaretRight className="h-4 w-4 text-white/50" />
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* MODE 1 & 2 FOOTER: Thumbnail Filmstrip + Floating Gallery Pill Bar */}
+                {!editOpen && (
+                  <div
+                    className={`${showInfoSheet ? 'fixed inset-x-0 bottom-0 z-30' : 'shrink-0'} flex flex-col gap-2.5 px-4 pt-2`}
+                    style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 12px) + 14px)' }}
+                  >
+                    {!showInfoSheet && filteredPhotos.length > 1 && (
+                      <div className="no-scrollbar mx-auto flex max-w-full items-center gap-1.5 overflow-x-auto px-2 py-1">
+                        {filteredPhotos.map((p) => {
+                          const s = sanitizeImageUrl(p.src);
+                          const isCurr = p.id === activePhoto.id;
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => {
+                                haptic?.(4);
+                                setLightboxId(p.id);
+                              }}
+                              aria-label={p.caption || p.label || 'Select photo'}
+                              className={`h-11 w-8.5 shrink-0 overflow-hidden rounded-[6px] transition-all cursor-pointer ${
+                                isCurr
+                                  ? 'scale-105 ring-2 ring-white opacity-100'
+                                  : 'opacity-45 hover:opacity-80'
+                              }`}
+                            >
+                              {s && <img src={s} alt="" className="h-full w-full object-cover" loading="lazy" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="mx-auto flex w-full max-w-sm items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        disabled={downloadingId === activePhoto.id}
+                        onClick={() => handleDownloadPhoto(activePhoto)}
+                        aria-label="Save HD photo"
+                        title="Save HD photo"
+                        className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white/12 bg-[#1D1D20]/95 text-white shadow-lg hover:bg-white/16 disabled:opacity-55 cursor-pointer"
+                      >
+                        {downloadingId === activePhoto.id ? (
+                          <CircleNotch className="h-5 w-5 animate-spin" />
+                        ) : (
+                          <DownloadSimple className="h-5 w-5" weight="bold" />
+                        )}
+                      </button>
+
+                      <div className="flex h-12 flex-1 items-center justify-around rounded-full border border-white/12 bg-[#1D1D20]/95 px-2 shadow-lg">
+                        <button
+                          type="button"
+                          onClick={() => onToggleLike?.(activePhoto)}
+                          aria-label={activePhoto.liked ? 'Unfavorite photo' : 'Favorite photo'}
+                          className={`inline-flex h-10 w-11 items-center justify-center rounded-full transition-colors cursor-pointer ${
+                            activePhoto.liked ? 'text-[#F47286]' : 'text-white hover:bg-white/10'
+                          }`}
+                        >
+                          <Heart className="h-5.5 w-5.5" weight={activePhoto.liked ? 'fill' : 'regular'} />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            haptic?.(6);
+                            setShowInfoSheet(false);
+                            setEditOpen(true);
+                          }}
+                          aria-label="Edit photo"
+                          title="Edit photo"
+                          className="inline-flex h-10 w-11 items-center justify-center rounded-full text-white hover:bg-white/10 cursor-pointer"
+                        >
+                          <PencilSimple className="h-5.5 w-5.5" />
+                        </button>
+
+                        {activePhoto.isCustom ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeletePhoto(activePhoto)}
+                            aria-label="Delete photo"
+                            title="Delete photo"
+                            className="inline-flex h-10 w-11 items-center justify-center rounded-full text-white hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
+                          >
+                            <Trash className="h-5.5 w-5.5" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const id = activePhoto.id;
+                              setLightboxId(null);
+                              onPlayPortrait(id);
+                            }}
+                            aria-label="Living Portrait"
+                            title="Living Portrait"
+                            className="inline-flex h-10 w-11 items-center justify-center rounded-full text-[#D98A99] hover:bg-white/10 cursor-pointer"
+                          >
+                            <Sparkle className="h-5.5 w-5.5" weight="fill" />
+                          </button>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          haptic?.(6);
+                          setShowInfoSheet((v) => !v);
+                        }}
+                        aria-label="Photo details"
+                        aria-expanded={showInfoSheet}
+                        className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border shadow-lg transition-colors cursor-pointer ${
+                          showInfoSheet
+                            ? 'border-white bg-white text-black'
+                            : 'border-white/12 bg-[#1D1D20]/95 text-white hover:bg-white/16'
+                        }`}
+                      >
+                        <Info className="h-5.5 w-5.5" weight={showInfoSheet ? 'fill' : 'regular'} />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* MODE 3: Native Photo Editor Footer (Crop/Rotate / Adjust / Filter / Caption + Cancel / Save) */}
+                {editOpen && (
+                  <div
+                    className="shrink-0 bg-gradient-to-t from-black via-black/95 to-transparent px-4 pt-2"
+                    style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 12px) + 14px)' }}
+                  >
+                    {/* Active Tool Sub-panel */}
+                    <div className="mx-auto mb-3 max-w-md">
+                      {editTool === 'crop' && (
+                        <div className="flex items-center justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              haptic?.(6);
+                              setEditRot((r) => (r + 270) % 360);
+                            }}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-[#1D1D20] px-3.5 text-[12px] font-semibold text-white cursor-pointer"
+                          >
+                            <ArrowCounterClockwise className="h-4 w-4 text-[#D98A99]" />
+                            <span>-90°</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              haptic?.(6);
+                              setEditRot((r) => (r + 90) % 360);
+                            }}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-[#1D1D20] px-3.5 text-[12px] font-semibold text-white cursor-pointer"
+                          >
+                            <ArrowClockwise className="h-4 w-4 text-[#D98A99]" />
+                            <span>Rotate +90°</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              haptic?.(6);
+                              setEditFlipH((f) => !f);
+                            }}
+                            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[12px] font-semibold cursor-pointer ${
+                              editFlipH
+                                ? 'border-[#D98A99] bg-[#D98A99]/22 text-[#F6B2BE]'
+                                : 'border-white/15 bg-[#1D1D20] text-white'
+                            }`}
+                          >
+                            <FlipHorizontal className="h-4 w-4" />
+                            <span>Flip</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {editTool === 'adjust' && (
+                        <div className="space-y-2 rounded-2xl border border-white/12 bg-[#161518] p-3">
+                          <div className="flex items-center justify-between gap-1.5">
+                            {[
+                              { id: 'brightness', label: 'Brightness', val: editBrightness },
+                              { id: 'contrast', label: 'Contrast', val: editContrast },
+                              { id: 'saturate', label: 'Color', val: editSaturate },
+                              { id: 'warmth', label: 'Warmth', val: editWarmth }
+                            ].map((item) => (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => setActiveAdjustKey(item.id)}
+                                className={`flex-1 rounded-xl py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                                  activeAdjustKey === item.id
+                                    ? 'bg-[#D98A99] text-[#180D11]'
+                                    : 'bg-white/6 text-white/75'
+                                }`}
+                              >
+                                {item.label}
+                              </button>
+                            ))}
+                          </div>
+                          {(() => {
+                            const cfg = {
+                              brightness: { label: 'Brightness', v: editBrightness, set: setEditBrightness, min: 65, max: 140 },
+                              contrast: { label: 'Contrast', v: editContrast, set: setEditContrast, min: 70, max: 145 },
+                              saturate: { label: 'Saturation', v: editSaturate, set: setEditSaturate, min: 40, max: 165 },
+                              warmth: { label: 'Warmth', v: editWarmth, set: setEditWarmth, min: 0, max: 45 }
+                            }[activeAdjustKey];
+                            return (
+                              <div className="flex items-center gap-3 px-1 pt-0.5">
+                                <span className="font-mono-num w-10 text-[11px] font-semibold text-[#F6B2BE]">
+                                  {cfg.v}%
+                                </span>
+                                <input
+                                  type="range"
+                                  min={cfg.min}
+                                  max={cfg.max}
+                                  value={cfg.v}
+                                  onChange={(e) => cfg.set(Number(e.target.value))}
+                                  className="h-1.5 flex-1 accent-[#D98A99] cursor-pointer"
+                                />
+                              </div>
+                            );
+                          })()}
+                        </div>
+                      )}
+
+                      {editTool === 'filter' && (
+                        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto py-1">
+                          {BEAUTY_FILTERS.map((bf) => (
+                            <button
+                              key={bf.id}
+                              type="button"
+                              onClick={() => {
+                                haptic?.(4);
+                                setEditFilterId(bf.id);
+                              }}
+                              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11.5px] font-semibold cursor-pointer ${
+                                editFilterId === bf.id
+                                  ? 'border-[#D98A99] bg-[#D98A99] text-[#180D11]'
+                                  : 'border-white/14 bg-[#1D1D20] text-white/85'
+                              }`}
+                            >
+                              <span
+                                className="h-3 w-3 rounded-full border border-white/30"
+                                style={{ background: bf.swatch }}
+                              />
+                              <span>{bf.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {editTool === 'caption' && (
+                        <input
+                          type="text"
+                          value={editCaption}
+                          onChange={(e) => setEditCaption(e.target.value)}
+                          placeholder="Add photo caption…"
+                          className="h-10 w-full rounded-full border border-white/16 bg-[#1D1D20] px-4 text-[12.5px] text-white placeholder:text-white/45 focus:border-[#D98A99] focus:outline-none select-text"
+                        />
+                      )}
+                    </div>
+
+                    {/* Circular Editor Tool Icons */}
+                    <div className="mx-auto mb-3.5 flex max-w-sm items-center justify-around gap-2">
+                      {[
+                        { id: 'crop', label: 'Rotate', Icon: Crop },
+                        { id: 'adjust', label: 'Adjust', Icon: SlidersHorizontal },
+                        { id: 'filter', label: 'Filter', Icon: Sparkle },
+                        { id: 'caption', label: 'Caption', Icon: TextT }
+                      ].map(({ id, label, Icon }) => {
+                        const active = editTool === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => {
+                              haptic?.(5);
+                              setEditTool(id);
+                            }}
+                            className="flex flex-col items-center gap-1.5 cursor-pointer"
+                          >
+                            <span
+                              className={`inline-flex h-12 w-12 items-center justify-center rounded-full border transition-colors ${
+                                active
+                                  ? 'border-[#D98A99] bg-[#2D2228] text-[#F6B2BE]'
+                                  : 'border-white/10 bg-[#1D1D20] text-white/85 hover:bg-white/12'
+                              }`}
+                            >
+                              <Icon className="h-5 w-5" weight={active ? 'fill' : 'regular'} />
+                            </span>
+                            <span className={`text-[11px] font-medium ${active ? 'text-[#F6B2BE]' : 'text-white/65'}`}>
+                              {label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Bottom Cancel / Reset / Save Bar */}
+                    <div className="mx-auto flex max-w-md items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          haptic?.(6);
+                          resetEdits(activePhoto.caption || '');
+                          setEditOpen(false);
+                        }}
+                        className="inline-flex h-11 items-center justify-center rounded-full bg-[#242428] px-6 text-[13px] font-semibold text-white hover:bg-white/16 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+
+                      {hasAnyEdits && (
+                        <button
+                          type="button"
+                          onClick={() => resetEdits(activePhoto.caption || '')}
+                          className="text-[12px] font-semibold text-white/65 hover:text-white cursor-pointer"
+                        >
+                          Reset
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={!hasAnyEdits || savingEdit}
+                        onClick={handleApplyAndSaveEdit}
+                        className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-[#D98A99] px-7 text-[13px] font-semibold text-[#180D11] disabled:opacity-45 cursor-pointer"
+                      >
+                        {savingEdit && <CircleNotch className="h-4 w-4 animate-spin" />}
+                        <span>{savingEdit ? 'Saving…' : 'Save'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </motion.div>
             )}
           </AnimatePresence>,
           document.body

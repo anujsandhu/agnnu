@@ -22,6 +22,10 @@ export function PinchZoomViewer({
   src,
   alt,
   itemKey,
+  rotationDeg = 0,
+  flipH = false,
+  cssFilter = 'none',
+  compact = false,
   onNext,
   onPrev,
   onDismiss,
@@ -158,14 +162,34 @@ export function PinchZoomViewer({
         className="relative flex max-h-full max-w-full items-center justify-center"
       >
         <AnimatePresence mode="wait">
-          <motion.img
+          <motion.div
             key={itemKey}
             {...M3_LIGHTBOX_MOTION}
-            src={src}
-            alt={alt}
-            draggable={false}
-            className="max-h-[64dvh] sm:max-h-[74dvh] max-w-full rounded-2xl object-contain shadow-2xl select-none"
-          />
+            className="flex items-center justify-center"
+          >
+            <div
+              style={{
+                transform: rotationDeg || flipH ? `rotate(${rotationDeg}deg) scaleX(${flipH ? -1 : 1})` : undefined
+              }}
+              className="flex items-center justify-center transition-transform duration-200"
+            >
+              <img
+                src={src}
+                alt={alt}
+                draggable={false}
+                style={{
+                  filter: cssFilter && cssFilter !== 'none' ? cssFilter : undefined
+                }}
+                className={`${
+                  compact
+                    ? 'max-h-[42dvh] max-w-[74vw]'
+                    : Math.abs(rotationDeg) % 180 === 90
+                      ? 'max-h-[54dvh] max-w-[66vw]'
+                      : 'max-h-[62dvh] sm:max-h-[72dvh] max-w-full'
+                } rounded-2xl object-contain shadow-2xl select-none transition-[filter] duration-200`}
+              />
+            </div>
+          </motion.div>
         </AnimatePresence>
       </motion.div>
 

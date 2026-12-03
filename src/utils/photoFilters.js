@@ -221,3 +221,149 @@ export async function renderStyledPhotoFile(
     filterLabel: preset.id === 'natural' && effectiveBeauty === 0 ? '' : preset.label
   };
 }
+
+/**
+ * Combines live beauty filter presets with manual image adjustment sliders into a CSS filter string.
+ */
+export function buildEditCssFilter({
+  filterId = 'natural',
+  beautyFactor = 0.65,
+  brightness = 100,
+  contrast = 100,
+  saturate = 100,
+  warmth = 0
+} = {}) {
+  const parts = [];
+  const beautySpec = getBeautyPreviewStyle(filterId, beautyFactor);
+  if (beautySpec.filter && beautySpec.filter !== 'none') {
+    parts.push(beautySpec.filter);
+  }
+  const b = Math.max(50, Math.min(160, Number(brightness) || 100));
+  const c = Math.max(60, Math.min(160, Number(contrast) || 100));
+  const s = Math.max(0, Math.min(180, Number(saturate) || 100));
+  const w = Math.max(0, Math.min(60, Number(warmth) || 0));
+  if (b !== 100) parts.push(`brightness(${(b / 100).toFixed(3)})`);
+  if (c !== 100) parts.push(`contrast(${(c / 100).toFixed(3)})`);
+  if (s !== 100) parts.push(`saturate(${(s / 100).toFixed(3)})`);
+  if (w > 0) parts.push(`sepia(${(w / 100).toFixed(3)})`);
+  return parts.length ? parts.join(' ') : 'none';
+}
+
+async function loadImageSourceForCanvas(imageUrl) {
+  if (!imageUrl) throw new Error('Image URL missing');
+  const isSameOrigin =
+    imageUrl.startsWith('data:') ||
+    imageUrl.startsWith('blob:') ||
+    imageUrl.startsWith('/') ||
+    (typeof location !== 'undefined' && imageUrl.startsWith(location.origin));
+  if (isSameOrigin) {
+    return await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Unable to decode local image'));
+      img.src = imageUrl;
+    });
+  }
+  const res = await fetch(imageUrl, { mode: 'cors' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const blob = await res.blob();
+  const objUrl = URL.createObjectURL(blob);
+  try {
+    return await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Unable to decode remote image'));
+      img.src = objUrl;
+    });
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
+}
+
+/**
+ * Renders an edited image (rotation, flip, brightness/contrast/saturation/warmth, and beauty filter)
+ * onto a high-resolution offscreen canvas and returns a JPEG File ready for upload or download.
+ */
+export async function renderEditedImageFile(
+  imageUrl,
+  {
+    rotationDeg = 0,
+    flipH = false,
+    brightness = 100,
+    contrast = 100,
+    saturate = 100,
+    warmth = 0,
+    filterId = 'natural',
+    beautyFactor = 0.65,
+    maxDim = 2560,
+    quality = 0.96,
+    fileName = `agnnu-edit-${Date.now()}.jpg`
+  } = {}
+) {
+  const img = await loadImageSourceForCanvas(imageUrl);
+  const srcW = img.naturalWidth || img.width || 1920;
+  const srcH = img.naturalHeight || img.height || 1440;
+  const normRot = ((Math.round(Number(rotationDeg) || 0) % 360) + 360) % 360;
+  const rotatedSwap = normRot === 90 || normRot === 270;
+
+  const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+  const drawW = Math.max(1, Math.round(srcW * scale));
+  const drawH = Math.max(1, Math.round(srcH * scale));
+  const outW = rotatedSwap ? drawH : drawW;
+  const outH = rotatedSwap ? drawW : drawH;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D unavailable');
+
+  const cssFilter = buildEditCssFilter({
+    filterId,
+    beautyFactor,
+    brightness,
+    contrast,
+    saturate,
+    warmth
+  });
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.translate(outW / 2, outH / 2);
+  if (normRot) ctx.rotate((normRot * Math.PI) / 180);
+  if (flipH) ctx.scale(-1, 1);
+  if (cssFilter !== 'none' && 'filter' in ctx) {
+    ctx.filter = cssFilter;
+  }
+  ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+  ctx.restore();
+
+  const preset = getBeautyFilterById(filterId);
+  if (preset.warmTint) {
+    ctx.save();
+    ctx.fillStyle = preset.warmTint;
+    ctx.fillRect(0, 0, outW, outH);
+    ctx.restore();
+  }
+
+  let blob = await new Promise((resolve) => {
+    if (canvas.toBlob) canvas.toBlob((b) => resolve(b), 'image/jpeg', quality);
+    else resolve(null);
+  });
+  if (!blob) {
+    const dataUrl = canvas.toDataURL('image/jpeg', quality);
+    const r = await fetch(dataUrl);
+    blob = await r.blob();
+  }
+
+  const cleanName = fileName.replace(/\.[^.]+$/, '') + '.jpg';
+  const file = new File([blob], cleanName, { type: 'image/jpeg' });
+  return {
+    file,
+    width: outW,
+    height: outH,
+    bytes: blob.size,
+    filterLabel: preset.id === 'natural' ? '' : preset.label
+  };
+}
