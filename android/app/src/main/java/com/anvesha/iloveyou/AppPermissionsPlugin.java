@@ -731,8 +731,13 @@ public class AppPermissionsPlugin extends Plugin {
             boolean partnerOnline = Boolean.TRUE.equals(call.getBoolean("partnerOnline", false));
             long partnerLastSeenAt = call.getData().optLong("partnerLastSeenAt", 0L);
             int batteryPct = call.getInt("batteryPct", -1);
+            boolean charging = Boolean.TRUE.equals(call.getBoolean("charging", false));
+            String ringerMode = call.getString("ringerMode", "");
+            boolean dndActive = Boolean.TRUE.equals(call.getBoolean("dndActive", false));
             String mood = call.getString("mood", "");
             String distanceLabel = call.getString("distanceLabel", "");
+            String dailyStatusLine = call.getString("dailyStatusLine", "");
+            String nextEventLabel = call.getString("nextEventLabel", "");
             String whisperText = call.getString("whisperText", "");
             String whisperSender = call.getString("whisperSender", "");
             long whisperAt = call.getData().optLong("whisperAt", 0L);
@@ -746,8 +751,13 @@ public class AppPermissionsPlugin extends Plugin {
                 partnerOnline,
                 partnerLastSeenAt,
                 batteryPct,
+                charging,
+                ringerMode,
+                dndActive,
                 mood,
                 distanceLabel,
+                dailyStatusLine,
+                nextEventLabel,
                 whisperText,
                 whisperSender,
                 whisperAt,
@@ -878,5 +888,14 @@ public class AppPermissionsPlugin extends Plugin {
         } catch (Throwable t) {
             call.resolve(new JSObject().put("opened", false));
         }
+    }
+
+    @PluginMethod
+    public void consumePendingWidgetTarget(PluginCall call) {
+        String target = MainActivity.pendingWidgetTarget;
+        MainActivity.pendingWidgetTarget = null;
+        JSObject ret = new JSObject();
+        ret.put("target", target != null ? target : "");
+        call.resolve(ret);
     }
 }

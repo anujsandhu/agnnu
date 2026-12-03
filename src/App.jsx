@@ -1729,21 +1729,74 @@ export default function App() {
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     const latestPhoto = customPortraits[0] || (Array.isArray(portraits) ? portraits[0] : null);
 
+    const todayCheckinDoc = checkins.find((c) => c?.dateKey === getIstDateKey());
+    const mDone = Boolean(todayCheckinDoc?.morning?.[me]?.imageUrl && todayCheckinDoc?.morning?.[partnerKey]?.imageUrl);
+    const eDone = Boolean(todayCheckinDoc?.evening?.[me]?.imageUrl && todayCheckinDoc?.evening?.[partnerKey]?.imageUrl);
+    const dailyStatusLine = `☀️ Morning ${mDone ? '✓' : '⏳'} · 🌙 Evening ${eDone ? '✓' : '⏳'}`;
+
+    const upcomingList = getUpcomingOccasions(specialDates);
+    const nextOcc = upcomingList[0] || null;
+    const nextEventLabel = nextOcc
+      ? `${nextOcc.emoji || '💝'} ${nextOcc.isToday ? 'Today' : nextOcc.countdown}`
+      : '';
+
     updateNativeWidget({
       partnerName: pName,
       dayLabel: `Day ${formatOrdinal(istStatus?.days || 0)}`,
       partnerOnline: pOnline,
       partnerLastSeenAt: partnerPresence?.lastSeenAt || pDev?.updatedAt || 0,
       batteryPct: typeof pDev?.batteryPct === 'number' ? pDev.batteryPct : -1,
+      charging: Boolean(pDev?.charging),
+      ringerMode: pDev?.ringerMode || '',
+      dndActive: Boolean(pDev?.dndActive),
       mood: partnerMood || 'Happy 😊',
       distanceLabel: liveDistanceText ? liveDistanceText.replace(' apart', '') : '',
+      dailyStatusLine,
+      nextEventLabel,
       whisperText: validWhisper?.text || '',
       whisperSender: wSender,
       whisperAt: validWhisper ? validWhisper.at || validWhisper.createdAt || 0 : 0,
       albumImageUrl: latestPhoto?.src || '',
       albumLabel: latestPhoto?.label || 'Our Album'
     });
-  }, [coupleState, partnerKey, partnerMood, partnerPresence, liveDistanceText, istStatus?.days, portraits]);
+  }, [coupleState, partnerKey, me, partnerMood, partnerPresence, liveDistanceText, istStatus?.days, portraits, checkins, specialDates]);
+
+  useEffect(() => {
+    if (lockState.locked) return undefined;
+    const handleTarget = (target) => {
+      if (!target) return;
+      try {
+        delete window.__agnnuPendingWidgetTarget;
+      } catch {
+        // Ignore
+      }
+      if (target === 'portrait') {
+        setActiveTab('portrait');
+        setHomeMode('album');
+      } else if (target === 'checkin') {
+        setActiveTab('checkin');
+      } else if (target === 'chat') {
+        setActiveTab('couple');
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('agnnu:open-whisper-chat'));
+        }, 80);
+      } else if (target === 'couple') {
+        setActiveTab('couple');
+      }
+    };
+    if (typeof window !== 'undefined' && window.__agnnuPendingWidgetTarget) {
+      handleTarget(window.__agnnuPendingWidgetTarget);
+    } else if (isNativeAppPlatform()) {
+      window.Capacitor?.Plugins?.AppPermissions?.consumePendingWidgetTarget?.()
+        .then((res) => {
+          if (res?.target) handleTarget(res.target);
+        })
+        .catch(() => {});
+    }
+    const onWidgetEvent = (e) => handleTarget(e?.detail);
+    window.addEventListener('agnnu:widget-action', onWidgetEvent);
+    return () => window.removeEventListener('agnnu:widget-action', onWidgetEvent);
+  }, [lockState.locked]);
 
   const handleRequestLocationPermission = useCallback(async () => {
     haptic(8);

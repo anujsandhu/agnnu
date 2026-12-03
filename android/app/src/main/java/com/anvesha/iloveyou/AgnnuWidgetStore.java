@@ -42,31 +42,49 @@ public final class AgnnuWidgetStore {
     public static final class Snapshot {
         public final String partnerName;
         public final String dayLabel;
+        public final String nextEventLabel;
         public final String statusLine;
         public final String moodLine;
         public final String metaLine;
+        public final String dailyStatusLine;
         public final String whisperText;
         public final String whisperMeta;
         public final String albumLabel;
+        public final int batteryPct;
+        public final boolean charging;
+        public final boolean dndActive;
+        public final String ringerMode;
 
         Snapshot(
             String partnerName,
             String dayLabel,
+            String nextEventLabel,
             String statusLine,
             String moodLine,
             String metaLine,
+            String dailyStatusLine,
             String whisperText,
             String whisperMeta,
-            String albumLabel
+            String albumLabel,
+            int batteryPct,
+            boolean charging,
+            boolean dndActive,
+            String ringerMode
         ) {
             this.partnerName = partnerName;
             this.dayLabel = dayLabel;
+            this.nextEventLabel = nextEventLabel;
             this.statusLine = statusLine;
             this.moodLine = moodLine;
             this.metaLine = metaLine;
+            this.dailyStatusLine = dailyStatusLine;
             this.whisperText = whisperText;
             this.whisperMeta = whisperMeta;
             this.albumLabel = albumLabel;
+            this.batteryPct = batteryPct;
+            this.charging = charging;
+            this.dndActive = dndActive;
+            this.ringerMode = ringerMode;
         }
     }
 
@@ -77,8 +95,13 @@ public final class AgnnuWidgetStore {
         boolean partnerOnline,
         long partnerLastSeenAt,
         int batteryPct,
+        boolean charging,
+        String ringerMode,
+        boolean dndActive,
         String mood,
         String distanceLabel,
+        String dailyStatusLine,
+        String nextEventLabel,
         String whisperText,
         String whisperSender,
         long whisperAt,
@@ -94,8 +117,13 @@ public final class AgnnuWidgetStore {
         ed.putBoolean("partnerOnline", partnerOnline);
         if (partnerLastSeenAt > 0) ed.putLong("partnerLastSeenAt", partnerLastSeenAt);
         if (batteryPct >= 0) ed.putInt("batteryPct", batteryPct);
+        ed.putBoolean("charging", charging);
+        ed.putBoolean("dndActive", dndActive);
+        if (ringerMode != null && !ringerMode.isEmpty()) ed.putString("ringerMode", ringerMode);
         if (mood != null && !mood.isEmpty()) ed.putString("mood", mood);
         if (distanceLabel != null) ed.putString("distanceLabel", distanceLabel);
+        if (dailyStatusLine != null && !dailyStatusLine.isEmpty()) ed.putString("dailyStatusLine", dailyStatusLine);
+        if (nextEventLabel != null) ed.putString("nextEventLabel", nextEventLabel);
         if (whisperText != null && !whisperText.isEmpty()) {
             ed.putString("whisperText", whisperText);
             if (whisperSender != null) ed.putString("whisperSender", whisperSender);
@@ -157,6 +185,10 @@ public final class AgnnuWidgetStore {
         if (dev != null) {
             int pct = (int) optLong(dev, "batteryPct");
             if (pct > 0) ed.putInt("batteryPct", pct);
+            ed.putBoolean("charging", optBool(dev, "charging"));
+            ed.putBoolean("dndActive", optBool(dev, "dndActive"));
+            String ringer = optString(dev, "ringerMode");
+            if (!ringer.isEmpty()) ed.putString("ringerMode", ringer);
         }
 
         JSONObject locs = getMapFields(fields, "locations");
@@ -262,12 +294,12 @@ public final class AgnnuWidgetStore {
         }
         if (raw == null) {
             try (InputStream is = appCtx.getAssets().open(DEFAULT_ASSET_PHOTO)) {
-                raw = decodeSampledBytes(readAllBytes(is), 240, 300);
+                raw = decodeSampledBytes(readAllBytes(is), 260, 320);
             } catch (Throwable ignored) {
             }
         }
         if (raw == null) return null;
-        return toRoundedWidgetBitmap(raw, 220, 280, 26f);
+        return toRoundedWidgetBitmap(raw, 240, 260, 28f);
     }
 
     private static boolean cacheAlbumPhotoSync(Context ctx, String source) {
@@ -297,7 +329,7 @@ public final class AgnnuWidgetStore {
             }
 
             if (rawBytes == null || rawBytes.length == 0) return false;
-            Bitmap decoded = decodeSampledBytes(rawBytes, 260, 340);
+            Bitmap decoded = decodeSampledBytes(rawBytes, 280, 340);
             if (decoded == null) return false;
 
             File outFile = new File(ctx.getFilesDir(), WIDGET_PHOTO_FILE);
@@ -371,6 +403,7 @@ public final class AgnnuWidgetStore {
         if (dayLabel == null || dayLabel.isEmpty()) {
             dayLabel = computeIstDayBadge();
         }
+        String nextEventLabel = sp.getString("nextEventLabel", "");
 
         long now = System.currentTimeMillis();
         boolean online = sp.getBoolean("partnerOnline", false);
@@ -391,26 +424,56 @@ public final class AgnnuWidgetStore {
         String moodLine = partnerName + " · " + mood;
 
         int battery = sp.getInt("batteryPct", -1);
+        boolean charging = sp.getBoolean("charging", false);
+        boolean dndActive = sp.getBoolean("dndActive", false);
+        String ringerMode = sp.getString("ringerMode", "");
         String dist = sp.getString("distanceLabel", "");
         StringBuilder meta = new StringBuilder();
         if (!dist.isEmpty()) meta.append(dist);
         if (battery > 0) {
             if (meta.length() > 0) meta.append(" · ");
-            meta.append(battery).append("% 🔋");
+            meta.append(battery).append(charging ? "% ⚡" : "% 🔋");
         }
+        if (dndActive) {
+            if (meta.length() > 0) meta.append(" · ");
+            meta.append("DND");
+        } else if ("silent".equals(ringerMode)) {
+            if (meta.length() > 0) meta.append(" · ");
+            meta.append("🔕 Silent");
+        } else if ("vibrate".equals(ringerMode)) {
+            if (meta.length() > 0) meta.append(" · ");
+            meta.append("📳 Vibrate");
+        }
+
+        String dailyStatusLine = sp.getString("dailyStatusLine", "☀️ Daily photo check-in");
 
         String whisperText = sp.getString("whisperText", "Open Agnnu to send a whisper 💌");
         String whisperSender = sp.getString("whisperSender", "");
         long whisperAt = sp.getLong("whisperAt", 0);
         String whisperMeta;
         if (!whisperSender.isEmpty() && whisperAt > 0) {
-            whisperMeta = whisperSender + " · " + formatRelative(whisperAt);
+            whisperMeta = whisperSender + " · " + formatRelative(whisperAt) + " · Tap to reply";
         } else {
-            whisperMeta = "Tap to open Agnnu";
+            whisperMeta = "Tap to open Whisper chat";
         }
 
         String albumLabel = sp.getString("albumLabel", "Our Album");
-        return new Snapshot(partnerName, dayLabel, statusLine, moodLine, meta.toString(), whisperText, whisperMeta, albumLabel);
+        return new Snapshot(
+            partnerName,
+            dayLabel,
+            nextEventLabel,
+            statusLine,
+            moodLine,
+            meta.toString(),
+            dailyStatusLine,
+            whisperText,
+            whisperMeta,
+            albumLabel,
+            battery,
+            charging,
+            dndActive,
+            ringerMode
+        );
     }
 
     private static String computeIstDayBadge() {

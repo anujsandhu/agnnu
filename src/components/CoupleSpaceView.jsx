@@ -579,12 +579,15 @@ export default function CoupleSpaceView({
     refreshLocalMessages();
     const unsubLocalMsgs = LocalDatabase.subscribe('messages', refreshLocalMessages);
     const unsubRemoteMsgs = MessagingEngine.subscribeRemoteConversation('main', me, refreshLocalMessages);
+    const onOpenChat = () => setWhisperFullOpen(true);
+    window.addEventListener('agnnu:open-whisper-chat', onOpenChat);
 
     return () => {
       unsubBucket?.();
       unsubNotes?.();
       unsubLocalMsgs?.();
       unsubRemoteMsgs?.();
+      window.removeEventListener('agnnu:open-whisper-chat', onOpenChat);
     };
   }, [me]);
 

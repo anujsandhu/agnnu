@@ -21,6 +21,7 @@ import com.google.android.play.core.install.model.UpdateAvailability;
 public class MainActivity extends BridgeActivity {
 
     public static volatile boolean appInForeground = false;
+    public static volatile String pendingWidgetTarget = null;
     public static final int REQ_PLAY_UPDATE = 1947;
 
     private AppUpdateManager appUpdateManager;
@@ -125,6 +126,29 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        dispatchWidgetTargetIntent(intent);
+    }
+
+    private void dispatchWidgetTargetIntent(Intent intent) {
+        if (intent == null) return;
+        String target = intent.getStringExtra("agnnu_widget_target");
+        if (target == null || target.isEmpty()) return;
+        intent.removeExtra("agnnu_widget_target");
+        if (!"couple".equals(target) && !"checkin".equals(target) && !"portrait".equals(target) && !"chat".equals(target)) {
+            return;
+        }
+        pendingWidgetTarget = target;
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView == null) return;
+        String js = "(function(){window.__agnnuPendingWidgetTarget='" + target
+            + "';window.dispatchEvent(new CustomEvent('agnnu:widget-action',{detail:'" + target + "'}));})();";
+        webView.post(() -> webView.evaluateJavascript(js, null));
+    }
+
+    @Override
     public void onResume() {
         appInForeground = true;
         super.onResume();
@@ -133,6 +157,7 @@ public class MainActivity extends BridgeActivity {
         } catch (Throwable ignored) {
         }
         checkPlayStoreInAppUpdate(true);
+        dispatchWidgetTargetIntent(getIntent());
     }
 
     @Override
