@@ -57,6 +57,9 @@ import {
   computeStudyStats,
   getBackgroundMeta,
   getRecommendedQuizzesForPerson,
+  hasSeenStudyFeatureTour,
+  loadStudyData,
+  markStudyFeatureTourSeen,
   sanitizeSubjectList
 } from '../src/utils/studyStorage.js';
 import {
@@ -461,4 +464,17 @@ test('Study tab helpers compute stats, parse YouTube audio URLs, sync progress &
   assert.ok(challenge && challenge.subject === 'Accountancy');
   const attempt = await submitStudyChallengeResult(challenge.id, 'anvesha', { score: 1, total: 1, pct: 100, dateKey: todayKey });
   assert.equal(attempt.pct, 100);
+
+  // User-isolated starter subjects & once-per-version walkthrough tracking
+  const anujDefaults = loadStudyData('anuj');
+  const anveshaDefaults = loadStudyData('anvesha');
+  assert.ok(anujDefaults.subjects.includes('DSA'));
+  assert.ok(!anujDefaults.subjects.includes('Accountancy'));
+  assert.ok(anveshaDefaults.subjects.includes('Accountancy'));
+  assert.ok(!anveshaDefaults.subjects.includes('DSA'));
+
+  assert.equal(hasSeenStudyFeatureTour('anuj'), false);
+  markStudyFeatureTourSeen('anuj');
+  assert.equal(hasSeenStudyFeatureTour('anuj'), true);
+  assert.equal(hasSeenStudyFeatureTour('anvesha'), false);
 });

@@ -19,7 +19,7 @@ if (existsSync(gradlePath)) {
 const repo = (process.env.VITE_GITHUB_REPO || 'anujsandhu/anvesha').trim();
 const version = pkg.version || '2.1.0';
 const notes =
-  'Added B.Tech & Commerce study recommendations, shared partner quiz builder & live scoreboards, and full 3D Study icons.';
+  'Clean segmented Study workspace with strictly personal subjects per user, 3D icons throughout, and a one-time step-by-step guided tour.';
 const apkUrl =
   (process.env.VITE_ANDROID_APK_URL || '').trim() ||
   `https://github.com/${repo}/releases/latest`;

@@ -2,6 +2,8 @@ import { getIstDateKey } from './istTime.js';
 
 const STUDY_STORAGE_PREFIX = 'agnnu_study_data_v1_';
 const STUDY_TIMER_KEY = 'agnnu_study_timer_v1';
+export const STUDY_TOUR_VERSION = '2.6.3';
+const STUDY_TOUR_KEY_PREFIX = 'agnnu_study_tour_seen_v1_';
 const IST_OFFSET_MS = 5.5 * 3600 * 1000;
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -134,9 +136,12 @@ export function sanitizeSubjectList(list = []) {
   return out;
 }
 
-export function createDefaultStudyData() {
+export function createDefaultStudyData(me = 'anuj') {
+  const starterSubjects = me === 'anvesha'
+    ? ['Accountancy', 'Business Studies', 'Economics']
+    : ['DSA', 'DBMS', 'Operating Systems'];
   return {
-    subjects: [],
+    subjects: starterSubjects,
     tasks: [],
     reminders: [],
     learningLogs: [],
@@ -146,12 +151,16 @@ export function createDefaultStudyData() {
 }
 
 export function loadStudyData(me = 'anuj') {
-  const key = `${STUDY_STORAGE_PREFIX}${me === 'anvesha' ? 'anvesha' : 'anuj'}`;
+  const role = me === 'anvesha' ? 'anvesha' : 'anuj';
+  const key = `${STUDY_STORAGE_PREFIX}${role}`;
   try {
     const parsed = JSON.parse(localStorage.getItem(key) || 'null');
-    if (!parsed || typeof parsed !== 'object') return createDefaultStudyData();
+    if (!parsed || typeof parsed !== 'object') return createDefaultStudyData(role);
+    const sanitizedSubjs = sanitizeSubjectList(parsed.subjects);
     return {
-      subjects: sanitizeSubjectList(parsed.subjects),
+      subjects: Array.isArray(parsed.subjects)
+        ? sanitizedSubjs
+        : createDefaultStudyData(role).subjects,
       tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
       reminders: Array.isArray(parsed.reminders) ? parsed.reminders : [],
       learningLogs: Array.isArray(parsed.learningLogs) ? parsed.learningLogs : [],
@@ -161,7 +170,25 @@ export function loadStudyData(me = 'anuj') {
         : DEFAULT_STUDY_TRACKS.slice()
     };
   } catch {
-    return createDefaultStudyData();
+    return createDefaultStudyData(role);
+  }
+}
+
+export function hasSeenStudyFeatureTour(me = 'anuj', version = STUDY_TOUR_VERSION) {
+  const role = me === 'anvesha' ? 'anvesha' : 'anuj';
+  try {
+    return localStorage.getItem(`${STUDY_TOUR_KEY_PREFIX}${role}`) === String(version);
+  } catch {
+    return false;
+  }
+}
+
+export function markStudyFeatureTourSeen(me = 'anuj', version = STUDY_TOUR_VERSION) {
+  const role = me === 'anvesha' ? 'anvesha' : 'anuj';
+  try {
+    localStorage.setItem(`${STUDY_TOUR_KEY_PREFIX}${role}`, String(version));
+  } catch {
+    // Ignore storage quota
   }
 }
 

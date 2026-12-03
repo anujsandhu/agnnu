@@ -1,9 +1,9 @@
 {
-  "version": "2.6.2",
-  "build": 36,
+  "version": "2.6.3",
+  "build": 37,
   "minCompatibleVersion": "1.0.0",
-  "releasedAt": "2026-12-03T09:27:14.156Z",
-  "notes": "Added B.Tech & Commerce study recommendations, shared partner quiz builder & live scoreboards, and full 3D Study icons.",
+  "releasedAt": "2026-12-03T09:35:02.558Z",
+  "notes": "Clean segmented Study workspace with strictly personal subjects per user, 3D icons throughout, and a one-time step-by-step guided tour.",
   "apkUrl": "https://github.com/anujsandhu/anvesha/releases/latest",
   "githubRepo": "anujsandhu/anvesha"
 }

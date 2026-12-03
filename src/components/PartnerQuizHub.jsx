@@ -18,7 +18,7 @@ import {
 } from '../services/firestore.js';
 import { launchConfetti } from '../utils/confetti.js';
 import { getIstDateKey } from '../utils/istTime.js';
-import { getBackgroundMeta, sanitizeSubjectList } from '../utils/studyStorage.js';
+import { getBackgroundMeta } from '../utils/studyStorage.js';
 
 /**
  * Shows live couple scoreboard (B.Tech vs Commerce), recent quiz scores for both partners,
@@ -32,7 +32,6 @@ export default function PartnerQuizHub({
   partnerAvatar,
   myStats,
   myQuizzes = [],
-  mySubjects = [],
   partnerStudy = null,
   challenges = [],
   onCompleteChallengeLocal,
@@ -42,16 +41,13 @@ export default function PartnerQuizHub({
   const partnerKey = me === 'anuj' ? 'anvesha' : 'anuj';
   const myBg = useMemo(() => getBackgroundMeta(me), [me]);
   const partnerBg = useMemo(() => getBackgroundMeta(partnerKey), [partnerKey]);
-  const partnerSubjects = useMemo(
-    () => sanitizeSubjectList(partnerStudy?.subjects?.length ? partnerStudy.subjects : partnerBg.suggestions),
-    [partnerStudy?.subjects, partnerBg.suggestions]
-  );
+  const partnerStreamTopics = partnerBg.suggestions;
 
   const [activeMode, setActiveMode] = useState('scores'); // 'scores' | 'tests' | 'create'
   const [scoreOwner, setScoreOwner] = useState('partner'); // 'partner' | 'me'
 
   // Custom / Shared Test Builder State
-  const [testSubject, setTestSubject] = useState(() => partnerSubjects[0] || partnerBg.suggestions[0]);
+  const [testSubject, setTestSubject] = useState(() => partnerBg.suggestions[0]);
   const [testTitle, setTestTitle] = useState('');
   const [testDifficulty, setTestDifficulty] = useState('medium');
   const [draftQuestions, setDraftQuestions] = useState([]);
@@ -117,7 +113,7 @@ export default function PartnerQuizHub({
     haptic?.(10);
     setAiDrafting(true);
     try {
-      const subj = testSubject || partnerSubjects[0] || 'General';
+      const subj = testSubject || partnerStreamTopics[0] || 'General';
       const generated = await generateStudyQuickQuiz({
         subject: subj,
         topic: testTitle.trim() || subj,
@@ -138,7 +134,7 @@ export default function PartnerQuizHub({
     haptic?.(12);
     setSendingTest(true);
     try {
-      const subj = testSubject || partnerSubjects[0] || 'General';
+      const subj = testSubject || partnerStreamTopics[0] || 'General';
       const cleanTitle = testTitle.trim() || `${subj} · ${testDifficulty.toUpperCase()} Challenge`;
       const created = await createStudyChallenge({
         from: me,
@@ -497,9 +493,9 @@ export default function PartnerQuizHub({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <InAppSelect
               value={testSubject}
-              options={partnerSubjects.map((s) => ({ id: s, label: `${s} (${partnerBg.label})` }))}
+              options={partnerStreamTopics.map((s) => ({ id: s, label: `${s} (${partnerBg.label})` }))}
               onChange={setTestSubject}
-              title={`Choose ${partnerName}'s subject`}
+              title={`Choose topic for ${partnerName}`}
               onHaptic={haptic}
               className="h-9.5 px-3 text-[12px]"
             />
