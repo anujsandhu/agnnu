@@ -40,7 +40,7 @@ export function ConfirmDialog({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
           onClick={() => !busy && onCancel?.()}
-          className="fixed inset-0 z-[120] flex items-center justify-center p-5 bg-black/55 backdrop-blur-sm"
+          className="fixed inset-0 z-[120] flex items-center justify-center p-5 bg-black/65"
           role="dialog"
           aria-modal="true"
           aria-label={title}

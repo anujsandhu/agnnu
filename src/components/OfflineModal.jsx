@@ -40,7 +40,7 @@ export default function OfflineModal({
               onDismiss();
             }
           }}
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0D0B0D]/80 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[140] flex items-center justify-center bg-black/75 p-4"
         >
           <motion.section
             initial={{ scale: 0.94, opacity: 0, y: 8 }}

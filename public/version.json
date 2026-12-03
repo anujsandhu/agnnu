@@ -1,9 +1,9 @@
 {
-  "version": "2.6.3",
-  "build": 37,
+  "version": "2.6.4",
+  "build": 38,
   "minCompatibleVersion": "1.0.0",
-  "releasedAt": "2026-12-03T09:35:02.558Z",
-  "notes": "Clean segmented Study workspace with strictly personal subjects per user, 3D icons throughout, and a one-time step-by-step guided tour.",
+  "releasedAt": "2026-12-03T09:39:38.151Z",
+  "notes": "Fixed walkthrough modal layering above the bottom dock and replaced overlay backdrop blur with clean dimming.",
   "apkUrl": "https://github.com/anujsandhu/anvesha/releases/latest",
   "githubRepo": "anujsandhu/anvesha"
 }

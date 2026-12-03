@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Check, X } from '@phosphor-icons/react';
 import {
@@ -69,7 +70,7 @@ export default function StudyWalkthroughModal({
     }
   }, [open]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
   const current = steps[stepIndex] || steps[0];
   const StepIcon = current.Icon;
@@ -82,20 +83,24 @@ export default function StudyWalkthroughModal({
     if (targetSection) onNavigateSection?.(targetSection);
   };
 
-  return (
+  return createPortal(
     <AnimatePresence>
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-3.5 backdrop-blur-xs sm:items-center"
+        transition={{ duration: 0.16 }}
+        className="fixed inset-0 z-[150] flex items-center justify-center bg-black/65 p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-label={current.title}
       >
         <motion.div
-          initial={{ opacity: 0, y: 20, scale: 0.96 }}
+          initial={{ opacity: 0, y: 14, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 16, scale: 0.96 }}
-          transition={{ duration: 0.22 }}
-          className="app-card-strong w-full max-w-md border border-[var(--border-strong)] p-5 shadow-2xl"
+          exit={{ opacity: 0, y: 12, scale: 0.96 }}
+          transition={{ duration: 0.2 }}
+          className="app-card-strong max-h-[85dvh] w-full max-w-md overflow-y-auto border border-[var(--border-strong)] p-5 shadow-2xl"
         >
           <div className="mb-3 flex items-center justify-between gap-2">
             <span className="rounded-full bg-[var(--accent-tint)] px-3 py-1 text-[11px] font-semibold text-[var(--accent)]">
@@ -191,6 +196,7 @@ export default function StudyWalkthroughModal({
           </div>
         </motion.div>
       </motion.div>
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

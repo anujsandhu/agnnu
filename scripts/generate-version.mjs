@@ -19,7 +19,7 @@ if (existsSync(gradlePath)) {
 const repo = (process.env.VITE_GITHUB_REPO || 'anujsandhu/anvesha').trim();
 const version = pkg.version || '2.1.0';
 const notes =
-  'Clean segmented Study workspace with strictly personal subjects per user, 3D icons throughout, and a one-time step-by-step guided tour.';
+  'Fixed walkthrough modal layering above the bottom dock and replaced overlay backdrop blur with clean dimming.';
 const apkUrl =
   (process.env.VITE_ANDROID_APK_URL || '').trim() ||
   `https://github.com/${repo}/releases/latest`;
