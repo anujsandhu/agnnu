@@ -219,6 +219,7 @@ const WhisperChatModal = memo(function WhisperChatModal({
   const [localAttachPreviews, setLocalAttachPreviews] = useState({});
   const [photoBusy, setPhotoBusy] = useState(false);
   const [modalSwipeX, setModalSwipeX] = useState(0);
+  const [visibleLimit, setVisibleLimit] = useState(80);
   const modalEdgeSwipeRef = useRef({ active: false, startX: 0, startY: 0, locked: false });
 
   const retentionOpt = getRetentionOption(retentionDays);
@@ -265,10 +266,22 @@ const WhisperChatModal = memo(function WhisperChatModal({
     return messages.filter((m) => (m.text || '').toLowerCase().includes(q));
   }, [messages, searchQuery]);
 
+  const hiddenOlderCount = useMemo(() => {
+    if (searchQuery.trim()) return 0;
+    return Math.max(0, filteredMessages.length - visibleLimit);
+  }, [filteredMessages.length, searchQuery, visibleLimit]);
+
+  const windowedMessages = useMemo(() => {
+    if (searchQuery.trim() || filteredMessages.length <= visibleLimit) {
+      return filteredMessages;
+    }
+    return filteredMessages.slice(-visibleLimit);
+  }, [filteredMessages, searchQuery, visibleLimit]);
+
   const groupedTimeline = useMemo(() => {
     const items = [];
     let prevDateKey = '';
-    for (const msg of filteredMessages) {
+    for (const msg of windowedMessages) {
       const ts = msg.at || msg.createdAt || 0;
       const dateKey = getChatDateGroupKey(ts);
       if (dateKey !== prevDateKey) {
@@ -278,7 +291,7 @@ const WhisperChatModal = memo(function WhisperChatModal({
       items.push({ kind: 'msg', key: msg.id, msg });
     }
     return items;
-  }, [filteredMessages]);
+  }, [windowedMessages]);
 
   useEffect(() => {
     if (!open) {
@@ -286,6 +299,7 @@ const WhisperChatModal = memo(function WhisperChatModal({
       setProfileOpen(false);
       setSearchOpen(false);
       setSearchQuery('');
+      setVisibleLimit(80);
       return undefined;
     }
     onMarkRead?.();
@@ -607,6 +621,19 @@ const WhisperChatModal = memo(function WhisperChatModal({
             </button>
 
             <div className="mt-auto flex flex-col gap-2">
+              {hiddenOlderCount > 0 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    haptic?.(6);
+                    setVisibleLimit((n) => n + 80);
+                  }}
+                  className="mx-auto my-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 py-1 text-[11px] font-medium text-[var(--accent)] shadow-xs cursor-pointer"
+                >
+                  Load {Math.min(80, hiddenOlderCount)} older whispers ({hiddenOlderCount} remaining)
+                </button>
+              )}
               {groupedTimeline.length > 0 ? (
                 groupedTimeline.map((entry) => {
                   if (entry.kind === 'date') {
