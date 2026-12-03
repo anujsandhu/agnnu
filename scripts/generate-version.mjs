@@ -19,7 +19,7 @@ if (existsSync(gradlePath)) {
 const repo = (process.env.VITE_GITHUB_REPO || 'anujsandhu/anvesha').trim();
 const version = pkg.version || '2.1.0';
 const notes =
-  'Fixed walkthrough modal layering above the bottom dock and replaced overlay backdrop blur with clean dimming.';
+  'Security hardening, performance & battery optimizations, fixed chat replies, real-time charging, and separate live GPS Maps pins.';
 const apkUrl =
   (process.env.VITE_ANDROID_APK_URL || '').trim() ||
   `https://github.com/${repo}/releases/latest`;

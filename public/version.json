@@ -1,9 +1,9 @@
 {
-  "version": "2.6.4",
-  "build": 38,
+  "version": "2.6.5",
+  "build": 39,
   "minCompatibleVersion": "1.0.0",
-  "releasedAt": "2026-12-03T09:39:38.151Z",
-  "notes": "Fixed walkthrough modal layering above the bottom dock and replaced overlay backdrop blur with clean dimming.",
+  "releasedAt": "2026-12-03T14:17:28.389Z",
+  "notes": "Security hardening, performance & battery optimizations, fixed chat replies, real-time charging, and separate live GPS Maps pins.",
   "apkUrl": "https://github.com/anujsandhu/anvesha/releases/latest",
   "githubRepo": "anujsandhu/anvesha"
 }
