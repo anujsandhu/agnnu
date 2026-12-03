@@ -28,6 +28,8 @@ export function setMonitoringEnabled(next) {
       // Ignore
     }
     longTaskObserver = null;
+  } else if (monitoringEnabled && initialized) {
+    startLongTaskObserver();
   }
 }
 
@@ -54,6 +56,11 @@ function scrubSensitiveEvent(event) {
     delete event.extra.pinHash;
     delete event.extra.lat;
     delete event.extra.lng;
+    delete event.extra.email;
+    delete event.extra.phone;
+    delete event.extra.token;
+    delete event.extra.idToken;
+    delete event.extra.pairingCode;
   }
   if (Array.isArray(event.breadcrumbs)) {
     event.breadcrumbs = event.breadcrumbs.map((b) => ({
@@ -124,7 +131,7 @@ export function initMonitoring() {
   initialized = true;
   startLongTaskObserver();
 
-  if (getConfiguredDsn()) {
+  if (getConfiguredDsn() && monitoringEnabled) {
     const schedule = typeof requestIdleCallback === 'function'
       ? (fn) => requestIdleCallback(fn, { timeout: 2500 })
       : (fn) => setTimeout(fn, 1500);

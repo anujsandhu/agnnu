@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Check,
@@ -71,7 +71,7 @@ const MIN_OPTIONS = [0, 15, 30, 45].map((m) => ({
   label: `:${String(m).padStart(2, '0')}`
 }));
 
-export default function StudyTabView({
+const StudyTabView = memo(function StudyTabView({
   me,
   coupleState,
   onOpenSettings,
@@ -1398,4 +1398,6 @@ export default function StudyTabView({
       />
     </section>
   );
-}
+});
+
+export default StudyTabView;

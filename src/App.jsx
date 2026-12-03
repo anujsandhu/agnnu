@@ -612,6 +612,7 @@ export default function App() {
         : (id) => window.clearTimeout(id);
 
     const idleId = scheduleIdle(() => {
+      import('./components/StudyTabView.jsx').catch(() => {});
       import('./components/AlbumView.jsx').catch(() => {});
       import('./components/DailyCheckinView.jsx').catch(() => {});
       import('./components/PortraitCanvas.jsx').catch(() => {});

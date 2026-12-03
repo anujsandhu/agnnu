@@ -76,8 +76,16 @@ const SwipeableBubble = memo(function SwipeableBubble({
   const replyScale = useTransform(dragX, [0, 42], [0.6, 1.05]);
   const triggeredReplyRef = useRef(false);
   const tapTimerRef = useRef(null);
+  const burstTimerRef = useRef(null);
   const lastTapAtRef = useRef(0);
   const [heartBurst, setHeartBurst] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+      if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
+    };
+  }, []);
 
   const handleTap = (e) => {
     e.stopPropagation();
@@ -90,7 +98,11 @@ const SwipeableBubble = memo(function SwipeableBubble({
       lastTapAtRef.current = 0;
       haptic?.(12);
       setHeartBurst(true);
-      setTimeout(() => setHeartBurst(false), 650);
+      if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
+      burstTimerRef.current = setTimeout(() => {
+        burstTimerRef.current = null;
+        setHeartBurst(false);
+      }, 650);
       onDoubleTapHeart?.(msg);
       return;
     }

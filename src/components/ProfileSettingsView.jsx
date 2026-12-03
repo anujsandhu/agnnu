@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useDragControls } from 'framer-motion';
 import {
   ArrowsClockwise,
@@ -42,9 +42,10 @@ import { useAppStore } from '../store/useAppStore.js';
 import { compressImageForCache } from '../utils/imageCache.js';
 import { getNativeBackgroundSyncStatus } from '../utils/notifications.js';
 import AvatarChip from './AvatarChip.jsx';
-import CameraCaptureModal from './CameraCaptureModal.jsx';
 import { LockHeart3D, Palette3D, ShieldLock3D, SparkStar3D } from './Icons3D.jsx';
 import { CardArtwork } from './ui/CardArtwork.jsx';
+
+const CameraCaptureModal = lazy(() => import('./CameraCaptureModal.jsx'));
 
 async function prepareAvatarUploadUrl(file) {
   const { src: localDataUrl } = await compressImageForCache(file, { maxDim: 720, quality: 0.9 });
@@ -987,13 +988,17 @@ export default function ProfileSettingsView({
               </div>
             </div>
 
-            <CameraCaptureModal
-              open={camOpen}
-              title="Click profile photo"
-              onClose={() => setCamOpen(false)}
-              onCapture={uploadAvatarFile}
-              haptic={haptic}
-            />
+            {camOpen && (
+              <Suspense fallback={null}>
+                <CameraCaptureModal
+                  open={camOpen}
+                  title="Click profile photo"
+                  onClose={() => setCamOpen(false)}
+                  onCapture={uploadAvatarFile}
+                  haptic={haptic}
+                />
+              </Suspense>
+            )}
           </motion.section>
         </motion.div>
       )}
