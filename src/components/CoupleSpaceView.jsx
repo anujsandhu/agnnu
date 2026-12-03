@@ -11,6 +11,7 @@ import {
   BatteryMedium,
   BellRinging,
   BellSlash,
+  CalendarPlus,
   Camera,
   CaretDown,
   CaretUp,
@@ -63,7 +64,9 @@ import { CardArtwork } from './ui/CardArtwork.jsx';
 import { ConfirmDialog } from './ui/Dialog.jsx';
 import { EmptyState } from './ui/EmptyState.jsx';
 import { InAppSelect } from './ui/InAppSelect.jsx';
+import { InAppDatePicker } from './ui/InAppDatePicker.jsx';
 import { StatusBadge } from './ui/StatusBadge.jsx';
+import { addToPhoneCalendar, openGoogleCalendar } from '../utils/calendarIntegration.js';
 import {
   addBucketItem,
   addLoveNote,
@@ -433,6 +436,8 @@ export default function CoupleSpaceView({
   const [dailyDraft, setDailyDraft] = useState('');
   const [occTitle, setOccTitle] = useState('');
   const [occDate, setOccDate] = useState('');
+  const [addToGoogleAfterSave, setAddToGoogleAfterSave] = useState(true);
+  const [expandedOccCalId, setExpandedOccCalId] = useState(null);
   const [whisperDraft, setWhisperDraft] = useState('');
   const [optimisticWhispers, setOptimisticWhispers] = useState([]);
   const [whisperSending, setWhisperSending] = useState(false);
@@ -1290,13 +1295,28 @@ export default function CoupleSpaceView({
   const handleAddOccasion = async (e) => {
     e.preventDefault();
     if (!occTitle.trim() || !occDate) return;
-    if (!ensureOnline('save a new special date')) return;
     const [, m, d] = occDate.split('-').map(Number);
     if (!m || !d) return;
+    const title = occTitle.trim();
     haptic?.(8);
-    await addSpecialDate({ title: occTitle, month: m, day: d, emoji: '💝' });
     setOccTitle('');
     setOccDate('');
+
+    const payload = { id: `occ-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, title, month: m, day: d, emoji: '💝', createdAt: Date.now() };
+    if (isOnline) {
+      await addSpecialDate({ title, month: m, day: d, emoji: '💝' });
+    } else {
+      await SyncEngine.executeLocalFirst({
+        type: OPS.SPECIAL_DATE_CREATE,
+        entityType: 'specialDate',
+        entityId: payload.id,
+        payload
+      });
+    }
+    flashSent('Special date + reminder saved 💝');
+    if (addToGoogleAfterSave) {
+      openGoogleCalendar(payload);
+    }
   };
 
   const confirmDeleteAction = async () => {
@@ -2380,87 +2400,175 @@ export default function CoupleSpaceView({
 
             if (tileId === 'specialDays') return wrapTile(
               <UsCard tileId="specialDays">
-                <CardHeader Icon={Calendar3D} eyebrow="Upcoming dates" title="Special days" />
+                <CardHeader
+                  Icon={Calendar3D}
+                  eyebrow="Upcoming dates"
+                  title="Special days"
+                  right={
+                    <button
+                      type="button"
+                      onClick={() => {
+                        haptic?.(6);
+                        onOpenDaily?.();
+                      }}
+                      className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--accent)] cursor-pointer active:scale-95"
+                    >
+                      Photo calendar
+                    </button>
+                  }
+                />
 
                 <div className="space-y-2">
-                  {upcomingOccasions.map((occ) => (
+                  {upcomingOccasions.map((occ) => {
+                    const calOpen = expandedOccCalId === occ.id;
+                    return (
                     <div
                       key={occ.id}
-                      className={`flex items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2.5 ${
+                      className={`rounded-2xl border px-3.5 py-2.5 ${
                         occ.isToday
                           ? 'border-[var(--accent)] bg-[var(--accent-tint)]'
                           : 'border-[var(--border-subtle)] bg-[var(--surface-well)]'
                       }`}
                     >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-card)] text-[15px] leading-none">
-                          {occ.emoji}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
-                            {occ.title}
+                      <div className="flex items-center justify-between gap-2.5">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-card)] text-[15px] leading-none">
+                            {occ.emoji}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                              {occ.title}
+                            </div>
+                            <div className="text-[11px] text-[var(--text-muted)]">
+                              {String(occ.day).padStart(2, '0')}/{String(occ.month).padStart(2, '0')} · 9 AM reminder
+                            </div>
                           </div>
-                          <div className="text-[11px] text-[var(--text-muted)]">
-                            {String(occ.day).padStart(2, '0')}/{String(occ.month).padStart(2, '0')}
-                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <span
+                            className={`font-mono-num rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                              occ.isToday
+                                ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                                : 'bg-[var(--surface-card)] text-[var(--accent)]'
+                            }`}
+                          >
+                            {occ.countdown}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              haptic?.(6);
+                              setExpandedOccCalId((cur) => (cur === occ.id ? null : occ.id));
+                            }}
+                            title="Add to Google / Phone / Photo Calendar"
+                            aria-label="Calendar reminder options"
+                            className={`inline-flex h-7 w-7 items-center justify-center rounded-full border text-[var(--accent)] cursor-pointer ${
+                              calOpen
+                                ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--surface-card)]'
+                            }`}
+                          >
+                            <CalendarPlus className="h-3.5 w-3.5" weight="bold" />
+                          </button>
+                          {occ.isCustom && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPendingDelete({
+                                  kind: 'occasion',
+                                  id: occ.id,
+                                  label: occ.title
+                                })
+                              }
+                              aria-label="Delete special date"
+                              className="p-1.5 text-[var(--text-muted)] hover:text-[var(--status-danger)] cursor-pointer"
+                            >
+                              <Trash className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span
-                          className={`font-mono-num rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                            occ.isToday
-                              ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                              : 'bg-[var(--surface-card)] text-[var(--accent)]'
-                          }`}
-                        >
-                          {occ.countdown}
-                        </span>
-                        {occ.isCustom && (
+                      {calOpen && (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--border-subtle)] pt-2">
                           <button
                             type="button"
-                            onClick={() =>
-                              setPendingDelete({
-                                kind: 'occasion',
-                                id: occ.id,
-                                label: occ.title
-                              })
-                            }
-                            aria-label="Delete special date"
-                            className="p-1.5 text-[var(--text-muted)] hover:text-[var(--status-danger)] cursor-pointer"
+                            onClick={() => {
+                              haptic?.(8);
+                              openGoogleCalendar(occ);
+                              flashSent('Opening Google Calendar…');
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] active:scale-95 cursor-pointer"
                           >
-                            <Trash className="h-3.5 w-3.5" />
+                            <CalendarPlus className="h-3 w-3 text-[var(--accent)]" weight="bold" />
+                            <span>Google Calendar</span>
                           </button>
-                        )}
-                      </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              haptic?.(8);
+                              await addToPhoneCalendar(occ);
+                              flashSent('Added to Phone Calendar 📅');
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] active:scale-95 cursor-pointer"
+                          >
+                            <span>Phone Calendar</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              haptic?.(6);
+                              onOpenDaily?.();
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] active:scale-95 cursor-pointer"
+                          >
+                            <span>📷 Photo Calendar</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
-                <form onSubmit={handleAddOccasion} className="mt-3 grid grid-cols-[1fr_auto_auto] gap-2">
-                  <input
-                    type="text"
-                    value={occTitle}
-                    onChange={(e) => setOccTitle(e.target.value)}
-                    placeholder="Add milestone…"
-                    className="app-input h-10 min-w-0 px-3 text-[12.5px] focus:outline-none select-text"
-                  />
-                  <input
-                    type="date"
-                    value={occDate}
-                    onChange={(e) => setOccDate(e.target.value)}
-                    aria-label="Special occasion date"
-                    className="app-input h-10 px-2.5 text-[12px] focus:outline-none"
-                  />
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={!occTitle.trim() || !occDate}
-                    aria-label="Add special occasion"
-                    className="h-10 w-10 px-0"
-                  >
-                    <Plus className="h-4.5 w-4.5" weight="bold" />
-                  </Button>
+                <form onSubmit={handleAddOccasion} className="mt-3 space-y-2">
+                  <div className="grid grid-cols-[1fr_auto_auto] gap-2">
+                    <input
+                      type="text"
+                      value={occTitle}
+                      onChange={(e) => setOccTitle(e.target.value)}
+                      placeholder="Add milestone…"
+                      className="app-input h-10 min-w-0 px-3 text-[12.5px] focus:outline-none select-text"
+                    />
+                    <InAppDatePicker
+                      value={occDate}
+                      onChange={setOccDate}
+                      title="Pick upcoming special date"
+                      placeholder="Pick date"
+                      onHaptic={haptic}
+                      className="h-10 px-2.5 text-[12px]"
+                    />
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={!occTitle.trim() || !occDate}
+                      aria-label="Add special occasion"
+                      className="h-10 w-10 px-0"
+                    >
+                      <Plus className="h-4.5 w-4.5" weight="bold" />
+                    </Button>
+                  </div>
+
+                  <label className="flex items-center gap-2 px-1 text-[11px] text-[var(--text-muted)] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={addToGoogleAfterSave}
+                      onChange={(e) => setAddToGoogleAfterSave(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-[var(--accent)] rounded"
+                    />
+                    <span>Also open Google Calendar to add yearly reminder</span>
+                  </label>
                 </form>
               </UsCard>
             );

@@ -38,6 +38,11 @@ import {
   pickDeviceTriggerContext,
   setCachedHeroLine
 } from '../src/services/groq.js';
+import {
+  buildGoogleCalendarUrl,
+  buildIcsContent,
+  getNextOccurrenceDate
+} from '../src/utils/calendarIntegration.js';
 
 function installMockBrowserStorage() {
   const store = new Map();
@@ -323,4 +328,22 @@ test('device-aware AI Hinglish/English flirt notification adapts to battery, sil
   const merged = mergeCoupleState({}, { lastAiPush: pushed });
   assert.equal(merged.lastAiPush.body, generated.body);
   assert.equal(merged.lastAiPush.from, 'anuj');
+});
+
+test('calendarIntegration formats Google Calendar & ICS yearly reminders cleanly', () => {
+  const next = getNextOccurrenceDate(11, 18, Date.UTC(2026, 11, 3)); // Dec 3 2026 -> next Nov 18 is 2027
+  assert.equal(next.year, 2027);
+  assert.equal(next.yyyymmdd, '20271118');
+  assert.equal(next.nextDayYyyymmdd, '20271119');
+
+  const occ = { id: 'occ-1', title: 'Anniversary', month: 11, day: 18, emoji: '💝' };
+  const gcalUrl = buildGoogleCalendarUrl(occ);
+  assert.ok(gcalUrl.startsWith('https://calendar.google.com/calendar/render?'));
+  assert.ok(gcalUrl.includes('RRULE%3AFREQ%3DYEARLY'));
+  assert.ok(gcalUrl.includes('Anniversary'));
+
+  const ics = buildIcsContent(occ);
+  assert.ok(ics.includes('BEGIN:VEVENT'));
+  assert.ok(ics.includes('RRULE:FREQ=YEARLY'));
+  assert.ok(ics.includes('BEGIN:VALARM'));
 });

@@ -2713,6 +2713,7 @@ export default function App() {
                   onOpenSettings={() => setProfileSettingsOpen(true)}
                   onSwitchMe={openIdentityPicker}
                   checkins={checkins}
+                  specialDates={specialDates}
                   loading={checkinsLoading}
                   isOnline={isOnline}
                   onRequireInternet={requireInternetFor}

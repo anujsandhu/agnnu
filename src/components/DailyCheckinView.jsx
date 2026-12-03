@@ -2,7 +2,11 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   BellRinging,
+  CalendarBlank,
+  CalendarPlus,
   Camera,
+  CaretLeft,
+  CaretRight,
   CheckCircle,
   CircleNotch,
   X
@@ -20,7 +24,8 @@ import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudina
 import { sendCouplePing, submitDailyCheckin } from '../services/firestore.js';
 import { CheckinsRepo, LocalDatabase } from '../services/offline/index.js';
 import { compressImageForCache } from '../utils/imageCache.js';
-import { getCurrentCheckinSlot, getIstDateKey } from '../utils/istTime.js';
+import { getCurrentCheckinSlot, getIstDateKey, getUpcomingOccasions } from '../utils/istTime.js';
+import { addToPhoneCalendar, openGoogleCalendar } from '../utils/calendarIntegration.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
 import { useTypingReporter } from '../utils/typingIndicator.js';
 
@@ -55,6 +60,7 @@ export default function DailyCheckinView({
   onOpenSettings,
   onSwitchMe,
   checkins,
+  specialDates = [],
   loading = false,
   isOnline = true,
   onRequireInternet,
@@ -71,6 +77,9 @@ export default function DailyCheckinView({
   const { notifyTyping, stopTyping } = useTypingReporter(me, 'daily');
 
   const todayKey = getIstDateKey();
+  const [calYear, setCalYear] = useState(() => Number(todayKey.slice(0, 4)) || new Date().getFullYear());
+  const [calMonth, setCalMonth] = useState(() => (Number(todayKey.slice(5, 7)) || 1) - 1);
+  const [selectedCalDay, setSelectedCalDay] = useState(todayKey);
   const activeSlot = getCurrentCheckinSlot();
   const partnerKey = me === 'anuj' ? 'anvesha' : 'anuj';
   const myProfile = profiles?.[me] || {};
@@ -108,6 +117,60 @@ export default function DailyCheckinView({
     () => checkins.filter((c) => c.dateKey !== todayKey).slice(0, 14),
     [checkins, todayKey]
   );
+
+  const checkinsByDateKey = useMemo(() => {
+    const map = new Map();
+    for (const day of checkins) {
+      if (day?.dateKey) map.set(day.dateKey, day);
+    }
+    if (todayRecord?.dateKey) map.set(todayRecord.dateKey, todayRecord);
+    return map;
+  }, [checkins, todayRecord]);
+
+  const occasionsByMonthDay = useMemo(() => {
+    const list = getUpcomingOccasions(specialDates);
+    const map = new Map();
+    for (const occ of list) {
+      const key = `${occ.month}-${occ.day}`;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(occ);
+    }
+    return map;
+  }, [specialDates]);
+
+  const photoCalendarCells = useMemo(() => {
+    const firstWeekday = new Date(calYear, calMonth, 1).getDay();
+    const totalDays = new Date(calYear, calMonth + 1, 0).getDate();
+    const cells = [];
+    for (let i = 0; i < firstWeekday; i++) cells.push(null);
+    for (let d = 1; d <= totalDays; d++) {
+      const dateKey = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const record = checkinsByDateKey.get(dateKey) || null;
+      const thumb = sanitizeImageUrl(
+        record?.evening?.[partnerKey]?.imageUrl ||
+        record?.morning?.[partnerKey]?.imageUrl ||
+        record?.evening?.[me]?.imageUrl ||
+        record?.morning?.[me]?.imageUrl ||
+        ''
+      );
+      const occasions = occasionsByMonthDay.get(`${calMonth + 1}-${d}`) || [];
+      cells.push({ day: d, dateKey, record, thumb, occasions });
+    }
+    return cells;
+  }, [calYear, calMonth, checkinsByDateKey, occasionsByMonthDay, partnerKey, me]);
+
+  const selectedCalInfo = useMemo(() => {
+    const found = photoCalendarCells.find((c) => c && c.dateKey === selectedCalDay);
+    if (found) return found;
+    const [, m, d] = String(selectedCalDay || todayKey).split('-').map(Number);
+    return {
+      day: d || 1,
+      dateKey: selectedCalDay || todayKey,
+      record: checkinsByDateKey.get(selectedCalDay) || null,
+      thumb: '',
+      occasions: occasionsByMonthDay.get(`${m}-${d}`) || []
+    };
+  }, [photoCalendarCells, selectedCalDay, todayKey, checkinsByDateKey, occasionsByMonthDay]);
 
   // Consecutive days where at least both morning OR both evening completed together
   const streakCount = useMemo(() => {
@@ -485,9 +548,193 @@ export default function DailyCheckinView({
             })}
           </div>
 
+          {/* Interactive Photo Calendar (check-in memories + special days & reminders) */}
+          <motion.div {...m3CardProps(3)} className="app-card relative overflow-hidden p-4.5">
+            <CardArtwork src="/us-cards/specialdays.webp" opacity={0.18} />
+            <div className="relative z-10">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <CalendarBlank className="h-5 w-5 text-[var(--accent)]" weight="duotone" />
+                  <div>
+                    <h3 className="m-0 text-[15px] font-semibold text-[var(--text-primary)]">
+                      Photo calendar
+                    </h3>
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      Daily photos &amp; special day reminders
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2 py-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptic?.(5);
+                      const dt = new Date(calYear, calMonth - 1, 1);
+                      setCalYear(dt.getFullYear());
+                      setCalMonth(dt.getMonth());
+                    }}
+                    aria-label="Previous month"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <CaretLeft className="h-3.5 w-3.5" weight="bold" />
+                  </button>
+                  <span className="px-1 text-[11.5px] font-semibold">
+                    {new Date(calYear, calMonth, 1).toLocaleDateString([], { month: 'short', year: 'numeric' })}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptic?.(5);
+                      const dt = new Date(calYear, calMonth + 1, 1);
+                      setCalYear(dt.getFullYear());
+                      setCalMonth(dt.getMonth());
+                    }}
+                    aria-label="Next month"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <CaretRight className="h-3.5 w-3.5" weight="bold" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="mb-1 grid grid-cols-7 text-center text-[10px] font-semibold text-[var(--text-muted)]">
+                {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((w, i) => (
+                  <div key={i}>{w}</div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-7 gap-1.5">
+                {photoCalendarCells.map((cell, idx) => {
+                  if (!cell) return <div key={`c-empty-${idx}`} className="aspect-square" />;
+                  const isSelected = selectedCalDay === cell.dateKey;
+                  const isToday = todayKey === cell.dateKey;
+                  const hasSpecial = cell.occasions.length > 0;
+                  return (
+                    <button
+                      key={cell.dateKey}
+                      type="button"
+                      onClick={() => {
+                        haptic?.(6);
+                        setSelectedCalDay(cell.dateKey);
+                      }}
+                      className={`relative aspect-square overflow-hidden rounded-xl border text-[11px] font-semibold transition active:scale-95 cursor-pointer ${
+                        isSelected
+                          ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/50'
+                          : hasSpecial
+                            ? 'border-[var(--accent)]/60 bg-[var(--accent-tint)]'
+                            : isToday
+                              ? 'border-[var(--border-strong)] bg-[var(--surface-well)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--surface-well)]/70'
+                      }`}
+                    >
+                      {cell.thumb ? (
+                        <>
+                          <img src={cell.thumb} alt={cell.dateKey} className="h-full w-full object-cover" />
+                          <span className="font-mono-num absolute top-0.5 left-1 rounded bg-black/55 px-1 text-[9px] text-white">
+                            {cell.day}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="font-mono-num flex h-full w-full items-center justify-center text-[var(--text-primary)]">
+                          {cell.day}
+                        </span>
+                      )}
+                      {hasSpecial && (
+                        <span className="absolute right-0.5 bottom-0.5 text-[10px] leading-none" title={cell.occasions[0].title}>
+                          {cell.occasions[0].emoji || '💝'}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Selected Photo Calendar Day Details */}
+              <div className="app-well mt-3 space-y-2 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-semibold text-[var(--text-primary)]">
+                    {formatDayShort(selectedCalInfo.dateKey)}
+                  </span>
+                  <span className="text-[11px] text-[var(--text-muted)]">
+                    {selectedCalInfo.occasions.length > 0
+                      ? `${selectedCalInfo.occasions.length} special occasion`
+                      : selectedCalInfo.record
+                        ? 'Photos saved'
+                        : 'No photo yet'}
+                  </span>
+                </div>
+
+                {selectedCalInfo.occasions.map((occ) => (
+                  <div
+                    key={occ.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent-tint)] px-3 py-2"
+                  >
+                    <div className="text-[12px] font-semibold text-[var(--text-primary)]">
+                      {occ.emoji || '💝'} {occ.title}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          haptic?.(8);
+                          openGoogleCalendar(occ);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-card-strong)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--text-primary)] cursor-pointer"
+                      >
+                        <CalendarPlus className="h-3 w-3 text-[var(--accent)]" weight="bold" />
+                        <span>Google Cal</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          haptic?.(8);
+                          await addToPhoneCalendar(occ);
+                          showToast('Added to Phone Calendar 📅');
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-card-strong)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--accent)] cursor-pointer"
+                      >
+                        <span>Phone Cal</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
+                {selectedCalInfo.record && (
+                  <div className="flex items-center gap-1.5">
+                    {[
+                      { entry: selectedCalInfo.record.morning?.anuj, label: 'Anuj Morning' },
+                      { entry: selectedCalInfo.record.morning?.anvesha, label: 'Anvesha Morning' },
+                      { entry: selectedCalInfo.record.evening?.anuj, label: 'Anuj Evening' },
+                      { entry: selectedCalInfo.record.evening?.anvesha, label: 'Anvesha Evening' }
+                    ].map((cell, idx) => {
+                      const safe = sanitizeImageUrl(cell.entry?.imageUrl);
+                      return safe ? (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() =>
+                            setLightboxPhoto({
+                              src: safe,
+                              title: `${formatDayShort(selectedCalInfo.dateKey)} · ${cell.label}`,
+                              note: cell.entry?.note,
+                              at: cell.entry?.at
+                            })
+                          }
+                          className="h-11 w-11 overflow-hidden rounded-xl border border-[var(--border-subtle)] cursor-pointer"
+                        >
+                          <img src={safe} alt={cell.label} className="h-full w-full object-cover" />
+                        </button>
+                      ) : null;
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </motion.div>
+
           {/* Past Days Check-In Log */}
           {historyDays.length > 0 && (
-            <motion.div {...m3CardProps(3)} className="app-card relative overflow-hidden p-4.5">
+            <motion.div {...m3CardProps(4)} className="app-card relative overflow-hidden p-4.5">
               <CardArtwork src="/us-cards/specialdays.webp" opacity={0.2} />
               <div className="relative z-10">
               <h3 className="m-0 mb-3 text-[15px] font-semibold text-[var(--text-primary)]">

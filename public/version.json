@@ -1,8 +1,8 @@
 {
-  "version": "2.5.1",
-  "build": 30,
+  "version": "2.5.2",
+  "build": 31,
   "minCompatibleVersion": "1.0.0",
-  "releasedAt": "2026-12-03T07:11:50.879Z",
+  "releasedAt": "2026-12-03T07:27:37.276Z",
   "notes": "Faster real-time sync, upgraded Whisper chat with custom chat storage days, reactions & replies, Play Store in-app updates, and update notifications.",
   "apkUrl": "https://github.com/anujsandhu/anvesha/releases/latest",
   "githubRepo": "anujsandhu/anvesha"

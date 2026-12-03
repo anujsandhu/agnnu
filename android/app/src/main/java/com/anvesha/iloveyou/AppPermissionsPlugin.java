@@ -26,6 +26,7 @@ import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.CalendarContract;
 import android.provider.Settings;
 import androidx.annotation.RequiresApi;
 import com.google.android.play.core.appupdate.AppUpdateManager;
@@ -847,6 +848,35 @@ public class AppPermissionsPlugin extends Plugin {
             } catch (Exception e) {
                 call.resolve(new JSObject().put("opened", false));
             }
+        }
+    }
+
+    @PluginMethod
+    public void addCalendarEvent(PluginCall call) {
+        try {
+            String title = call.getString("title", "Special Day · Agnnu");
+            String description = call.getString("description", "Agnnu couple reminder");
+            long beginTime = call.getData().optLong("beginTime", System.currentTimeMillis());
+            long endTime = call.getData().optLong("endTime", beginTime + 3600_000L);
+            boolean allDay = Boolean.TRUE.equals(call.getBoolean("allDay", true));
+            String rrule = call.getString("rrule", "FREQ=YEARLY");
+
+            Intent intent = new Intent(Intent.ACTION_INSERT)
+                .setData(CalendarContract.Events.CONTENT_URI)
+                .putExtra(CalendarContract.Events.TITLE, title)
+                .putExtra(CalendarContract.Events.DESCRIPTION, description)
+                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, beginTime)
+                .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endTime)
+                .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, allDay)
+                .putExtra(CalendarContract.Events.HAS_ALARM, 1);
+            if (rrule != null && !rrule.isEmpty()) {
+                intent.putExtra(CalendarContract.Events.RRULE, rrule);
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve(new JSObject().put("opened", true));
+        } catch (Throwable t) {
+            call.resolve(new JSObject().put("opened", false));
         }
     }
 }

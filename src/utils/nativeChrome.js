@@ -40,7 +40,21 @@ export function useNativeChrome(resolvedTheme = 'dark') {
       if (el.tagName === 'TEXTAREA') return !el.readOnly && !el.disabled;
       if (el.tagName === 'INPUT') {
         const type = (el.getAttribute('type') || 'text').toLowerCase();
-        return !['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'file', 'color'].includes(type);
+        return ![
+          'checkbox',
+          'radio',
+          'range',
+          'button',
+          'submit',
+          'reset',
+          'file',
+          'color',
+          'date',
+          'time',
+          'datetime-local',
+          'month',
+          'week'
+        ].includes(type);
       }
       return false;
     };
@@ -103,11 +117,17 @@ export function useNativeChrome(resolvedTheme = 'dark') {
       const open = nativeKeyboardVisible || openByViewport || isEditableTarget(document.activeElement);
       syncKeyboardFlag(open);
     };
+    const onWindowFocus = () => {
+      nativeKeyboardVisible = false;
+      onResize();
+    };
     window.visualViewport?.addEventListener('resize', onResize);
     window.addEventListener('resize', onResize);
+    window.addEventListener('focus', onWindowFocus);
     cleanups.push(() => {
       window.visualViewport?.removeEventListener('resize', onResize);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('focus', onWindowFocus);
     });
 
     return () => {
