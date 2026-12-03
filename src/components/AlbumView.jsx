@@ -16,6 +16,7 @@ import {
   X
 } from '@phosphor-icons/react';
 import { Camera3D, SparkStar3D } from './Icons3D.jsx';
+import { getCloudinaryThumbUrl } from '../services/cloudinary.js';
 import { cacheRemoteMedia, getCachedMediaUrl } from '../utils/imageCache.js';
 import {
   M3_EMPHASIZED_EASE,
@@ -70,26 +71,27 @@ function formatPhotoMetaTime(photo) {
 }
 
 function AlbumPhotoTile({ photo, safeSrc, index = 0, onClick }) {
-  const [resolvedSrc, setResolvedSrc] = useState(safeSrc);
+  const thumbSrc = useMemo(() => getCloudinaryThumbUrl(safeSrc, 440), [safeSrc]);
+  const [resolvedSrc, setResolvedSrc] = useState(thumbSrc);
   const [loaded, setLoaded] = useState(() => Boolean(photo.img?.complete));
 
   useEffect(() => {
     let alive = true;
-    setResolvedSrc(safeSrc);
-    if (!safeSrc) return undefined;
-    getCachedMediaUrl(safeSrc).then((cached) => {
+    setResolvedSrc(thumbSrc);
+    if (!thumbSrc) return undefined;
+    getCachedMediaUrl(thumbSrc).then((cached) => {
       if (!alive) return;
       if (cached) {
         setResolvedSrc(cached);
         setLoaded(true);
-      } else if (/^https?:\/\//i.test(safeSrc)) {
-        cacheRemoteMedia(safeSrc).catch(() => {});
+      } else if (/^https?:\/\//i.test(thumbSrc)) {
+        cacheRemoteMedia(thumbSrc).catch(() => {});
       }
     });
     return () => {
       alive = false;
     };
-  }, [safeSrc]);
+  }, [thumbSrc]);
 
   return (
     <motion.button
@@ -386,7 +388,7 @@ export default function AlbumView({
               </Suspense>
 
               <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/80 via-black/30 to-transparent p-3.5">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#161316]/85 px-3 py-1 text-[11px] font-semibold text-[#F6F1EE] backdrop-blur-md">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#161316]/90 px-3 py-1 text-[11px] font-semibold text-[#F6F1EE]">
                   <SparkStar3D className="h-4 w-4" />
                   <span>Picture of the day</span>
                 </span>
@@ -398,7 +400,7 @@ export default function AlbumView({
                     onPlayPortrait?.(featuredPortrait.id);
                   }}
                   aria-label="Open full-screen living portrait"
-                  className="pointer-events-auto inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border border-white/20 bg-[#161316]/85 text-[#F6F1EE] backdrop-blur-md active:scale-95 cursor-pointer"
+                  className="pointer-events-auto inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border border-white/20 bg-[#161316]/90 text-[#F6F1EE] active:scale-95 cursor-pointer"
                 >
                   <ArrowsOutSimple className="h-4 w-4" />
                 </button>
@@ -410,7 +412,7 @@ export default function AlbumView({
                 </span>
 
                 <div
-                  className="pointer-events-auto inline-flex rounded-full border border-white/20 bg-[#161316]/90 p-0.5 backdrop-blur-md"
+                  className="pointer-events-auto inline-flex rounded-full border border-white/20 bg-[#161316]/95 p-0.5"
                   role="group"
                   aria-label="Picture of the day style"
                 >

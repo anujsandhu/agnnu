@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion as Motion, AnimatePresence } from 'framer-motion';
-import { AlertTriangle } from 'lucide-react';
+import { Warning } from '@phosphor-icons/react';
 import { Button } from './Button';
 
 /**
@@ -79,7 +79,7 @@ export function ConfirmDialog({
                       : 'var(--accent)'
                 }}
               >
-                <AlertTriangle className="w-4 h-4" />
+                <Warning className="w-4 h-4" weight="bold" />
               </div>
               <div>
                 <h3 className="font-editorial text-[19px] font-semibold text-[var(--text-primary)] leading-snug">

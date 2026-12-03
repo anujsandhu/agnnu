@@ -1,6 +1,5 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Camera,
   CircleNotch,
@@ -275,7 +274,7 @@ class TabErrorBoundary extends Component {
     if (this.state.error) {
       return (
         <section className="relative z-10 flex h-full w-full items-center justify-center p-6 text-center text-[var(--text-primary)]">
-          <div className="w-full max-w-sm rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-5 backdrop-blur-xl">
+          <div className="w-full max-w-sm rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-5 shadow-[var(--shadow-elevated)]">
             <h2 className="font-editorial m-0 text-[20px] font-medium italic">Something slipped</h2>
             <p className="m-0 mt-1.5 text-[12px] text-[var(--text-muted)]">
               {this.state.error?.message || 'Unable to render this view right now.'}
@@ -1319,63 +1318,45 @@ export default function App() {
     return true;
   }, []);
 
-  const queryClient = useQueryClient();
-
-  const { data: queriedReleaseCandidate } = useQuery({
-    queryKey: ['app-release-manifest'],
-    queryFn: async () => {
-      const [manifest, releaseDoc, playInfo] = await Promise.all([
-        fetchRemoteVersionManifest(),
-        fetchAppReleaseDoc(),
-        checkNativePlayStoreUpdate()
-      ]);
-      const playCandidate = playInfo?.available
-        ? {
-            version: '',
-            build: playInfo.availableVersionCode || undefined,
-            notes: 'A new update is ready on Google Play.',
-            playUrl: PLAY_STORE_URL,
-            source: 'play-store'
-          }
-        : null;
-      return pickNewestCandidate([manifest, releaseDoc, playCandidate]);
-    },
-    enabled: isNativeAppPlatform() && isOnline,
-    staleTime: 5 * 60_000
-  });
+  const fetchLatestUpdateCandidate = useCallback(async () => {
+    const [manifest, releaseDoc, playInfo] = await Promise.all([
+      fetchRemoteVersionManifest(),
+      fetchAppReleaseDoc(),
+      checkNativePlayStoreUpdate()
+    ]);
+    const playCandidate = playInfo?.available
+      ? {
+          version: '',
+          build: playInfo.availableVersionCode || undefined,
+          notes: 'A new update is ready on Google Play.',
+          playUrl: PLAY_STORE_URL,
+          source: 'play-store'
+        }
+      : null;
+    return pickNewestCandidate([manifest, releaseDoc, playCandidate]);
+  }, []);
 
   useEffect(() => {
-    if (queriedReleaseCandidate) {
-      surfaceAvailableUpdate(queriedReleaseCandidate);
-    }
-  }, [queriedReleaseCandidate, surfaceAvailableUpdate]);
+    if (!isNativeAppPlatform() || !isOnline) return undefined;
+    let cancelled = false;
+    fetchLatestUpdateCandidate()
+      .then((candidate) => {
+        if (!cancelled && candidate) {
+          surfaceAvailableUpdate(candidate);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchLatestUpdateCandidate, isOnline, surfaceAvailableUpdate]);
 
   const checkForUpdates = useCallback(
     async ({ manual = false } = {}) => {
       if (!isNativeAppPlatform()) {
         return { available: false, info: null };
       }
-      const candidate = await queryClient.fetchQuery({
-        queryKey: ['app-release-manifest'],
-        queryFn: async () => {
-          const [manifest, releaseDoc, playInfo] = await Promise.all([
-            fetchRemoteVersionManifest(),
-            fetchAppReleaseDoc(),
-            checkNativePlayStoreUpdate()
-          ]);
-          const playCandidate = playInfo?.available
-            ? {
-                version: '',
-                build: playInfo.availableVersionCode || undefined,
-                notes: 'A new update is ready on Google Play.',
-                playUrl: PLAY_STORE_URL,
-                source: 'play-store'
-              }
-            : null;
-          return pickNewestCandidate([manifest, releaseDoc, playCandidate]);
-        },
-        staleTime: 0
-      });
+      const candidate = await fetchLatestUpdateCandidate();
       if (manual) {
         const started = await startNativePlayStoreUpdate();
         if (started?.started) {
@@ -1391,7 +1372,7 @@ export default function App() {
       }
       return { available: false, info: candidate };
     },
-    [availableUpdate, queryClient, surfaceAvailableUpdate]
+    [availableUpdate, fetchLatestUpdateCandidate, surfaceAvailableUpdate]
   );
 
   // Check Play Store updates ONLY inside the native Android app; on web, keep SW fresh silently.
@@ -2436,13 +2417,13 @@ export default function App() {
                     }}
                     title="Back to Album"
                     aria-label="Open shared album"
-                    className="inline-flex h-8.5 items-center gap-1.5 rounded-full border border-white/15 bg-[#161316]/80 px-3 text-[11.5px] font-medium text-[#F6F1EE] backdrop-blur-xl cursor-pointer"
+                    className="inline-flex h-8.5 items-center gap-1.5 rounded-full border border-white/15 bg-[#161316]/94 px-3 text-[11.5px] font-medium text-[#F6F1EE] cursor-pointer"
                   >
                     <Images className="h-3.5 w-3.5 text-[#D98A99]" weight="duotone" />
                     <span>Album</span>
                   </motion.button>
                   {!isOnline && (
-                    <span className="inline-flex h-8.5 items-center gap-1 rounded-full border border-amber-300/25 bg-[#161316]/80 px-2.5 text-[10.5px] font-medium text-amber-200 backdrop-blur-xl">
+                    <span className="inline-flex h-8.5 items-center gap-1 rounded-full border border-amber-300/25 bg-[#161316]/94 px-2.5 text-[10.5px] font-medium text-amber-200">
                       <WifiSlash className="h-3 w-3" />
                       <span>Offline</span>
                     </span>
@@ -2465,10 +2446,10 @@ export default function App() {
                     }}
                     aria-expanded={popoverOpen}
                     aria-haspopup="dialog"
-                    className={`font-mono-num rounded-full border px-3 py-1 text-[10.5px] font-medium tracking-wide transition-colors backdrop-blur-xl cursor-pointer ${
+                    className={`font-mono-num rounded-full border px-3 py-1 text-[10.5px] font-medium tracking-wide transition-colors cursor-pointer ${
                       milestone || popoverOpen
                         ? 'border-[#D98A99]/60 bg-[#D98A99] font-semibold text-[#180D11]'
-                        : 'border-white/15 bg-[#161316]/80 text-[#F6F1EE]'
+                        : 'border-white/15 bg-[#161316]/94 text-[#F6F1EE]'
                     }`}
                   >
                     {istStatus.dayLabel}
@@ -2483,7 +2464,7 @@ export default function App() {
                         transition={{ type: 'spring', stiffness: 420, damping: 28 }}
                         role="dialog"
                         aria-label="Propose Day Details"
-                        className="absolute top-[calc(100%+9px)] left-1/2 z-30 w-[244px] -translate-x-1/2 rounded-2xl border border-white/15 bg-[#1A181B]/95 px-4 py-3.5 text-center text-[#F6F1EE] shadow-[0_18px_42px_rgba(0,0,0,0.72)] backdrop-blur-xl"
+                        className="absolute top-[calc(100%+9px)] left-1/2 z-30 w-[244px] -translate-x-1/2 rounded-2xl border border-white/15 bg-[#1A181B]/97 px-4 py-3.5 text-center text-[#F6F1EE] shadow-[0_18px_42px_rgba(0,0,0,0.72)]"
                       >
                         <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#D98A99]">
                           Propose Day
@@ -2517,10 +2498,10 @@ export default function App() {
                     }}
                     title="Cycle portrait zoom"
                     aria-label="Cycle portrait zoom"
-                    className={`inline-flex h-8.5 items-center justify-center gap-1 rounded-full border px-2 text-[10.5px] font-mono-num font-semibold transition-colors backdrop-blur-xl cursor-pointer ${
+                    className={`inline-flex h-8.5 items-center justify-center gap-1 rounded-full border px-2 text-[10.5px] font-mono-num font-semibold transition-colors cursor-pointer ${
                       portraitZoom > 1
                         ? 'border-[#D98A99]/60 bg-[#D98A99] text-[#180D11]'
-                        : 'border-white/15 bg-[#161316]/80 text-[#F6F1EE]'
+                        : 'border-white/15 bg-[#161316]/94 text-[#F6F1EE]'
                     }`}
                   >
                     <MagnifyingGlassPlus className="h-3.5 w-3.5" />
@@ -2536,10 +2517,10 @@ export default function App() {
                     }}
                     title={autoMorph ? 'Pause cycle' : 'Play cycle'}
                     aria-label="Toggle auto-cycle"
-                    className={`inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border transition-colors backdrop-blur-xl cursor-pointer ${
+                    className={`inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border transition-colors cursor-pointer ${
                       autoMorph
                         ? 'border-[#D98A99]/60 bg-[#D98A99] text-[#180D11]'
-                        : 'border-white/15 bg-[#161316]/80 text-[#F6F1EE]'
+                        : 'border-white/15 bg-[#161316]/94 text-[#F6F1EE]'
                     }`}
                   >
                     {autoMorph ? <Pause className="h-3.5 w-3.5" weight="fill" /> : <Play className="h-3.5 w-3.5 pl-0.5" weight="fill" />}
@@ -2552,7 +2533,7 @@ export default function App() {
                       onClick={handleRemoveCustom}
                       title="Remove photo"
                       aria-label="Remove saved photo"
-                      className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border border-white/15 bg-[#161316]/80 text-[#F6F1EE] backdrop-blur-xl cursor-pointer"
+                      className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border border-white/15 bg-[#161316]/94 text-[#F6F1EE] cursor-pointer"
                     >
                       <Trash className="h-3.5 w-3.5" />
                     </motion.button>
@@ -2564,7 +2545,7 @@ export default function App() {
                     onClick={handleSave}
                     title="Save snapshot"
                     aria-label="Save snapshot"
-                    className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border border-white/15 bg-[#161316]/80 text-[#F6F1EE] backdrop-blur-xl cursor-pointer"
+                    className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border border-white/15 bg-[#161316]/94 text-[#F6F1EE] cursor-pointer"
                   >
                     <DownloadSimple className="h-3.5 w-3.5" />
                   </motion.button>
@@ -2590,7 +2571,7 @@ export default function App() {
                     initial={{ opacity: 0, y: -6, scale: 0.96 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                    className="pointer-events-auto flex w-[min(312px,86vw)] items-start justify-between gap-2.5 rounded-2xl border border-white/15 bg-[#1A181B]/95 px-3.5 py-2.5 text-left text-[#F6F1EE] shadow-[0_14px_34px_rgba(0,0,0,0.65)] backdrop-blur-xl"
+                    className="pointer-events-auto flex w-[min(312px,86vw)] items-start justify-between gap-2.5 rounded-2xl border border-white/15 bg-[#1A181B]/97 px-3.5 py-2.5 text-left text-[#F6F1EE] shadow-[0_14px_34px_rgba(0,0,0,0.65)]"
                   >
                     <div className="min-w-0">
                       <div className="mb-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#D98A99]">
@@ -2636,7 +2617,7 @@ export default function App() {
                   setCurrentIndex((prev) => (prev + (dx < 0 ? 1 : -1) + portraits.length) % portraits.length);
                 }
               }}
-              className="pointer-events-auto flex w-full max-w-[440px] md:max-w-[540px] flex-col gap-2.5 rounded-2xl border border-white/14 bg-[#161316]/90 p-2.5 text-[#F6F1EE] shadow-[0_18px_42px_rgba(0,0,0,0.68)] backdrop-blur-lg"
+              className="pointer-events-auto flex w-full max-w-[440px] md:max-w-[540px] flex-col gap-2.5 rounded-2xl border border-white/14 bg-[#161316]/94 p-2.5 text-[#F6F1EE] shadow-[0_18px_42px_rgba(0,0,0,0.68)]"
             >
               <div className="flex w-full flex-wrap items-center justify-center gap-2 px-0.5 py-0.5" role="tablist" aria-label="Portraits">
                 {portraits.map((p, idx) => {

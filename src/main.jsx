@@ -1,6 +1,5 @@
 import { Component, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App.jsx';
 import './index.css';
 import { initMonitoring, captureSafeError } from './utils/monitoring.js';
@@ -45,16 +44,6 @@ class RootErrorBoundary extends Component {
   }
 }
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 60_000,
-      retry: 1,
-      refetchOnWindowFocus: false
-    }
-  }
-});
-
 const isNativeCapacitor = Boolean(window.Capacitor?.isNativePlatform?.());
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -72,9 +61,7 @@ if ('serviceWorker' in navigator) {
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <RootErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <App />
-      </QueryClientProvider>
+      <App />
     </RootErrorBoundary>
   </StrictMode>
 );

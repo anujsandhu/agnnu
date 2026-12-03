@@ -3,10 +3,63 @@ const DB_VERSION = 2;
 const STORE_NAME = 'portraits';
 const MEDIA_STORE_NAME = 'mediaBlobs';
 const MAX_CACHED_MEDIA = 60;
+const MAX_MEMORY_BLOB_URLS = 48;
 const LS_FALLBACK_KEY = 'living_portrait_cache_fallback_v1';
 
 const blobUrlCache = new Map();
 const inflightMediaCache = new Map();
+
+function setCachedBlobUrl(url, objectUrl) {
+  if (!url || !objectUrl) return;
+  const prev = blobUrlCache.get(url);
+  if (prev && prev !== objectUrl) {
+    try {
+      URL.revokeObjectURL?.(prev);
+    } catch {
+      // Ignore revoke error
+    }
+    blobUrlCache.delete(url);
+  }
+  while (blobUrlCache.size >= MAX_MEMORY_BLOB_URLS) {
+    const oldestKey = blobUrlCache.keys().next().value;
+    const oldestVal = blobUrlCache.get(oldestKey);
+    blobUrlCache.delete(oldestKey);
+    if (oldestVal) {
+      try {
+        URL.revokeObjectURL?.(oldestVal);
+      } catch {
+        // Ignore
+      }
+    }
+  }
+  blobUrlCache.set(url, objectUrl);
+}
+
+export function revokeCachedMediaUrl(url) {
+  const existing = blobUrlCache.get(url);
+  if (!existing) return;
+  blobUrlCache.delete(url);
+  try {
+    URL.revokeObjectURL?.(existing);
+  } catch {
+    // Ignore
+  }
+}
+
+export function clearBlobUrlCache() {
+  for (const val of blobUrlCache.values()) {
+    try {
+      URL.revokeObjectURL?.(val);
+    } catch {
+      // Ignore
+    }
+  }
+  blobUrlCache.clear();
+}
+
+export function getBlobUrlCacheSize() {
+  return blobUrlCache.size;
+}
 
 function isRemoteHttpUrl(url) {
   return typeof url === 'string' && /^https?:\/\//i.test(url);
@@ -47,7 +100,7 @@ export async function getCachedMediaUrl(url) {
     });
     if (record?.blob) {
       const objectUrl = URL.createObjectURL(record.blob);
-      blobUrlCache.set(url, objectUrl);
+      setCachedBlobUrl(url, objectUrl);
       return objectUrl;
     }
   } catch {
@@ -98,7 +151,7 @@ export async function cacheRemoteMedia(url) {
       }).catch(() => {});
 
       const objectUrl = URL.createObjectURL(blob);
-      blobUrlCache.set(url, objectUrl);
+      setCachedBlobUrl(url, objectUrl);
       return objectUrl;
     } catch {
       return null;
@@ -159,6 +212,30 @@ function readFileAsDataUrl(file) {
 }
 
 export async function compressImageForCache(file, { maxDim = 1600, quality = 0.9 } = {}) {
+  // Prefer zero-copy createImageBitmap + OffscreenCanvas where supported
+  if (typeof createImageBitmap === 'function' && typeof OffscreenCanvas !== 'undefined') {
+    try {
+      const bitmap = await createImageBitmap(file);
+      const iw = bitmap.width;
+      const ih = bitmap.height;
+      const scale = Math.min(1, maxDim / Math.max(iw, ih));
+      const cw = Math.max(1, Math.round(iw * scale));
+      const ch = Math.max(1, Math.round(ih * scale));
+      const off = new OffscreenCanvas(cw, ch);
+      const octx = off.getContext('2d');
+      octx.imageSmoothingEnabled = true;
+      octx.imageSmoothingQuality = 'high';
+      octx.drawImage(bitmap, 0, 0, cw, ch);
+      bitmap.close?.();
+      const outBlob = await off.convertToBlob({ type: 'image/jpeg', quality });
+      const compressedUrl = await readFileAsDataUrl(outBlob);
+      const compressedImg = await loadImage(compressedUrl);
+      return { src: compressedUrl, img: compressedImg };
+    } catch {
+      // Fallback to DOM canvas below
+    }
+  }
+
   const rawUrl = await readFileAsDataUrl(file);
   const img = await loadImage(rawUrl);
   const iw = img.naturalWidth || img.width;

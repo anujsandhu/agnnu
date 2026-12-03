@@ -1,12 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  ArrowClockwise,
   Check,
   CheckCircle,
   Clock,
-  Pause,
-  Play,
   Plus,
   Question,
   Sparkle,
@@ -20,8 +17,7 @@ import {
   StudyCap3D,
   StudyChecklist3D,
   StudyFlame3D,
-  StudyQuizBrain3D,
-  StudyTimer3D
+  StudyQuizBrain3D
 } from './Icons3D.jsx';
 import { PullToRefresh } from './gestures/PullToRefresh.jsx';
 import { CardArtwork } from './ui/CardArtwork.jsx';
@@ -31,10 +27,10 @@ import PartnerQuizHub from './PartnerQuizHub.jsx';
 import StudyHeatmap from './StudyHeatmap.jsx';
 import StudyMusicPlayer from './StudyMusicPlayer.jsx';
 import StudyWalkthroughModal from './StudyWalkthroughModal.jsx';
+import { FocusTimerCard } from './study/FocusTimerCard.jsx';
 import { m3CardProps, M3_TOAST_MOTION } from '../utils/androidMotion.js';
-import { launchConfetti } from '../utils/confetti.js';
 import { getIstDateKey } from '../utils/istTime.js';
-import { scheduleStudyReminders, showInstantNotification } from '../utils/notifications.js';
+import { scheduleStudyReminders } from '../utils/notifications.js';
 import { generateStudyQuickQuiz } from '../services/groq.js';
 import {
   savePartnerStudyProgress,
@@ -45,32 +41,11 @@ import {
   getBackgroundMeta,
   getRecommendedQuizzesForPerson,
   hasSeenStudyFeatureTour,
-  loadActiveStudyTimer,
   loadStudyData,
   markStudyFeatureTourSeen,
   sanitizeSubjectList,
-  saveActiveStudyTimer,
   saveStudyData
 } from '../utils/studyStorage.js';
-
-const PRESET_DURATIONS = [
-  { id: '15', mins: 15, label: '15m Sprint' },
-  { id: '25', mins: 25, label: '25m Pomodoro' },
-  { id: '50', mins: 50, label: '50m Deep' },
-  { id: '0', mins: 0, label: 'Stopwatch' }
-];
-
-const CUSTOM_MINUTE_OPTIONS = [
-  { id: '10', label: '10 mins' },
-  { id: '15', label: '15 mins' },
-  { id: '20', label: '20 mins' },
-  { id: '25', label: '25 mins' },
-  { id: '30', label: '30 mins' },
-  { id: '45', label: '45 mins' },
-  { id: '60', label: '60 mins' },
-  { id: '90', label: '90 mins' },
-  { id: '120', label: '120 mins' }
-];
 
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, h) => ({
   id: String(h),
@@ -81,15 +56,6 @@ const MIN_OPTIONS = [0, 15, 30, 45].map((m) => ({
   id: String(m),
   label: `:${String(m).padStart(2, '0')}`
 }));
-
-function formatTimerClock(totalSec) {
-  const s = Math.max(0, Math.floor(totalSec));
-  const hrs = Math.floor(s / 3600);
-  const mins = Math.floor((s % 3600) / 60);
-  const secs = s % 60;
-  if (hrs > 0) return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
 
 export default function StudyTabView({
   me,
@@ -104,20 +70,8 @@ export default function StudyTabView({
   const [tourOpen, setTourOpen] = useState(() => !hasSeenStudyFeatureTour(me));
   const [managingSubjects, setManagingSubjects] = useState(false);
 
-  // Focus Study Timer State (persisted so tab switching never resets!)
-  const [timerState, setTimerState] = useState(() => {
-    const saved = loadActiveStudyTimer();
-    if (saved && typeof saved === 'object') return saved;
-    return {
-      mode: 'countdown', // 'countdown' | 'stopwatch'
-      targetMins: 25,
-      remainingSec: 25 * 60,
-      elapsedSec: 0,
-      running: false,
-      lastTickAt: 0,
-      subject: 'DSA'
-    };
-  });
+  // Synced Focus Timer summary (actual tick interval isolated inside FocusTimerCard)
+  const [focusStatus, setFocusStatus] = useState({ running: false, subject: 'DSA' });
 
   // Task State
   const [taskTitle, setTaskTitle] = useState('');
@@ -190,9 +144,6 @@ export default function StudyTabView({
     if (!quizSubject || !quizSubjectPool.includes(quizSubject)) {
       setQuizSubject(quizSubjectPool[0] || first);
     }
-    if (!timerState.subject || !selectSubjectOptions.some((o) => o.id === timerState.subject)) {
-      setTimerState((p) => ({ ...p, subject: first }));
-    }
     if (!taskSubject || !selectSubjectOptions.some((o) => o.id === taskSubject)) {
       setTaskSubject(first);
     }
@@ -204,21 +155,21 @@ export default function StudyTabView({
     }
   }, [mySubjects, quizSubjectPool, myBgMeta.suggestions]);
 
-  const showToast = (msg) => {
+  const showToast = useCallback((msg) => {
     setToast(msg);
     setTimeout(() => setToast(''), 2600);
-  };
+  }, []);
 
   const todayKey = getIstDateKey();
   const stats = useMemo(() => computeStudyStats(studyData, todayKey), [studyData, todayKey]);
 
-  const updateStudyData = (updater) => {
+  const updateStudyData = useCallback((updater) => {
     setStudyData((prev) => {
       const next = typeof updater === 'function' ? updater(prev) : updater;
       saveStudyData(me, next);
       return next;
     });
-  };
+  }, [me]);
 
   // Sync summarized study progress, subjects, scores & daily heatmap activity to Firestore cleanly
   useEffect(() => {
@@ -233,8 +184,8 @@ export default function StudyTabView({
       quizzesTaken: stats.quizzesTaken,
       avgQuizPct: stats.avgQuizPct,
       recentQuizzes: studyData.quizResults || [],
-      activeSubject: timerState.subject,
-      studyingNow: Boolean(timerState.running),
+      activeSubject: focusStatus.subject,
+      studyingNow: Boolean(focusStatus.running),
       subjects: mySubjects,
       dailyActivity: stats.dailyActivity
     }).catch(() => {});
@@ -251,8 +202,8 @@ export default function StudyTabView({
     stats.dailyActivity,
     studyData.quizResults,
     mySubjects,
-    timerState.running,
-    timerState.subject
+    focusStatus.running,
+    focusStatus.subject
   ]);
 
   const myRecommendations = useMemo(
@@ -277,46 +228,7 @@ export default function StudyTabView({
     updateStudyData((prev) => ({ ...prev, subjects: nextMine }));
   };
 
-  // Persist + tick Focus Timer accurately based on wall-clock delta
-  useEffect(() => {
-    saveActiveStudyTimer(timerState);
-    if (!timerState.running) return undefined;
-
-    const id = setInterval(() => {
-      setTimerState((prev) => {
-        if (!prev.running) return prev;
-        const now = Date.now();
-        const delta = Math.max(1, Math.round((now - (prev.lastTickAt || now)) / 1000));
-        if (prev.mode === 'stopwatch') {
-          return { ...prev, elapsedSec: prev.elapsedSec + delta, lastTickAt: now };
-        }
-        const nextRem = Math.max(0, prev.remainingSec - delta);
-        const nextElapsed = prev.elapsedSec + delta;
-        if (nextRem === 0) {
-          // Session finished automatically!
-          const minsLogged = Math.max(1, Math.round(nextElapsed / 60) || prev.targetMins);
-          const finishedSubject = prev.subject || 'Focus Session';
-          queueMicrotask(() => {
-            logLearningEntry(finishedSubject, minsLogged, `Completed ${minsLogged}m focus timer`);
-            launchConfetti({ particleCount: 36, spread: 60, origin: { y: 0.45 } });
-            showInstantNotification('Study session complete! 🎉', `Logged ${minsLogged}m of ${finishedSubject}`);
-            showToast(`+${minsLogged}m logged in Learning Tracker 🎉`);
-          });
-          return {
-            ...prev,
-            running: false,
-            remainingSec: prev.targetMins * 60,
-            elapsedSec: 0,
-            lastTickAt: 0
-          };
-        }
-        return { ...prev, remainingSec: nextRem, elapsedSec: nextElapsed, lastTickAt: now };
-      });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [timerState.running]);
-
-  const logLearningEntry = (subject, minutes, note = '', kind = 'focus') => {
+  const logLearningEntry = useCallback((subject, minutes, note = '', kind = 'focus') => {
     const cleanMins = Math.max(1, Number(minutes) || 1);
     const entry = {
       id: `learn-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
@@ -331,46 +243,7 @@ export default function StudyTabView({
       ...prev,
       learningLogs: [entry, ...(prev.learningLogs || [])].slice(0, 180)
     }));
-  };
-
-  const handleSelectTimerPreset = (mins) => {
-    haptic?.(8);
-    if (mins === 0) {
-      setTimerState((prev) => ({
-        ...prev,
-        mode: 'stopwatch',
-        targetMins: 0,
-        remainingSec: 0,
-        elapsedSec: 0,
-        running: false,
-        lastTickAt: 0
-      }));
-      return;
-    }
-    setTimerState((prev) => ({
-      ...prev,
-      mode: 'countdown',
-      targetMins: mins,
-      remainingSec: mins * 60,
-      elapsedSec: 0,
-      running: false,
-      lastTickAt: 0
-    }));
-  };
-
-  const handleCompleteTimerEarly = () => {
-    haptic?.(10);
-    const minsLogged = Math.max(1, Math.round(timerState.elapsedSec / 60));
-    logLearningEntry(timerState.subject, minsLogged, `Focused ${minsLogged}m on ${timerState.subject}`);
-    showToast(`Saved ${minsLogged}m to Learning Tracker ✓`);
-    setTimerState((prev) => ({
-      ...prev,
-      running: false,
-      remainingSec: prev.mode === 'countdown' ? prev.targetMins * 60 : 0,
-      elapsedSec: 0,
-      lastTickAt: 0
-    }));
-  };
+  }, [updateStudyData]);
 
   const handleAddTask = (e) => {
     e.preventDefault();
@@ -830,123 +703,18 @@ export default function StudyTabView({
             </motion.div>
           )}
 
-          {/* 2. Study Time (Focus Timer + Stopwatch) */}
+          {/* 2. Study Time (Focus Timer + Stopwatch) — isolated for 60 FPS ticks */}
           {showSection('focus') && (
-            <motion.div {...m3CardProps(1)} className="app-card-strong relative overflow-hidden p-4.5 md:col-span-2">
-              <CardArtwork src="/us-cards/hero.webp" opacity={0.18} />
-              <div className="relative z-10">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-tint)]">
-                      <StudyTimer3D className="h-7 w-7" active={timerState.running} />
-                    </span>
-                    <div>
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                        Study time
-                      </div>
-                      <h2 className="m-0 text-[15px] font-semibold">Focus Timer</h2>
-                    </div>
-                  </div>
-                  {partnerStudy && (
-                    <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-muted)]">
-                      {partnerName}: {partnerStudy.studyingNow ? `Studying ${partnerStudy.activeSubject || ''} 📚` : `${partnerStudy.todayMinutes || 0}m today`}
-                    </span>
-                  )}
-                </div>
-
-                {/* Preset Pills */}
-                <div className="mb-3 flex flex-wrap items-center gap-1.5">
-                  {PRESET_DURATIONS.map((p) => {
-                    const active = p.mins === 0 ? timerState.mode === 'stopwatch' : (timerState.mode === 'countdown' && timerState.targetMins === p.mins);
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => handleSelectTimerPreset(p.mins)}
-                        className={`rounded-full px-3 py-1 text-[11px] font-semibold cursor-pointer ${
-                          active
-                            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                            : 'border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-muted)]'
-                        }`}
-                      >
-                        {p.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Big Timer Readout */}
-                <div className="app-well flex flex-col items-center py-5 text-center">
-                  <div className="font-mono-num text-[42px] font-semibold tracking-tight text-[var(--text-primary)]">
-                    {timerState.mode === 'stopwatch'
-                      ? formatTimerClock(timerState.elapsedSec)
-                      : formatTimerClock(timerState.remainingSec)}
-                  </div>
-                  <div className="mt-1 text-[11.5px] text-[var(--text-muted)]">
-                    Topic: <span className="font-semibold text-[var(--accent)]">{timerState.subject}</span>
-                    {timerState.running ? ' · Focusing now…' : ''}
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        haptic?.(10);
-                        setTimerState((prev) => ({
-                          ...prev,
-                          running: !prev.running,
-                          lastTickAt: !prev.running ? Date.now() : 0
-                        }));
-                      }}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--accent)] px-5 text-[13px] font-semibold text-[var(--accent-ink)] shadow-sm active:scale-95 cursor-pointer"
-                    >
-                      {timerState.running ? <Pause className="h-4 w-4" weight="fill" /> : <Play className="h-4 w-4" weight="fill" />}
-                      <span>{timerState.running ? 'Pause' : 'Start Focus'}</span>
-                    </button>
-
-                    {timerState.elapsedSec >= 30 && (
-                      <button
-                        type="button"
-                        onClick={handleCompleteTimerEarly}
-                        className="inline-flex h-10 items-center gap-1 rounded-full border border-[var(--accent)]/40 bg-[var(--surface-card)] px-3.5 text-[12px] font-semibold text-[var(--accent)] cursor-pointer active:scale-95"
-                      >
-                        <CheckCircle className="h-4 w-4" weight="fill" />
-                        <span>Finish &amp; Save</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => handleSelectTimerPreset(timerState.mode === 'stopwatch' ? 0 : timerState.targetMins)}
-                      aria-label="Reset timer"
-                      className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[var(--text-muted)] cursor-pointer"
-                    >
-                      <ArrowClockwise className="h-4 w-4" weight="bold" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Subject & Custom Duration */}
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <InAppSelect
-                    value={timerState.subject}
-                    options={selectSubjectOptions}
-                    onChange={(nextSubj) => setTimerState((p) => ({ ...p, subject: nextSubj }))}
-                    title="Select focus topic"
-                    onHaptic={haptic}
-                    className="h-9.5 px-3 text-[12px]"
-                  />
-                  <InAppSelect
-                    value={String(timerState.targetMins || 25)}
-                    options={CUSTOM_MINUTE_OPTIONS}
-                    onChange={(val) => handleSelectTimerPreset(Number(val))}
-                    title="Custom focus duration"
-                    onHaptic={haptic}
-                    className="h-9.5 px-3 text-[12px]"
-                  />
-                </div>
-              </div>
-            </motion.div>
+            <FocusTimerCard
+              defaultSubject={mySubjects[0] || myBgMeta.suggestions[0] || 'DSA'}
+              selectSubjectOptions={selectSubjectOptions}
+              partnerName={partnerName}
+              partnerStudy={partnerStudy}
+              haptic={haptic}
+              onLogLearningEntry={logLearningEntry}
+              onShowToast={showToast}
+              onFocusStatusChange={setFocusStatus}
+            />
           )}
 
           {/* 3. Quick Quiz (Strictly active user's background & subjects) */}

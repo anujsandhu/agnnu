@@ -92,6 +92,7 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
       return baseHeartCanvas;
     };
 
+    const MAX_HEART_SPRITES = 220;
     const getTintedHeartSprite = (r, g, b, lum) => {
       const gain = 0.42 + Math.pow(lum, 0.9) * 0.78;
       const qr = clamp(Math.round((r * gain) / 16) * 16, 0, 255);
@@ -100,7 +101,17 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
       const key = (qr << 16) | (qg << 8) | qb;
 
       const existing = tintedHeartSprites.get(key);
-      if (existing) return existing;
+      if (existing) {
+        // Refresh LRU order
+        tintedHeartSprites.delete(key);
+        tintedHeartSprites.set(key, existing);
+        return existing;
+      }
+
+      if (tintedHeartSprites.size >= MAX_HEART_SPRITES) {
+        const oldestKey = tintedHeartSprites.keys().next().value;
+        tintedHeartSprites.delete(oldestKey);
+      }
 
       const size = 32;
       const base = getBaseHeartCanvas();
@@ -602,8 +613,30 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
 
     let rafId = 0;
     let lastFrameAt = performance.now();
+    const reducedMotionQuery = typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
+
     const renderFrame = (now) => {
       rafId = requestAnimationFrame(renderFrame);
+      if (typeof document !== 'undefined' && document.hidden) {
+        lastFrameAt = now;
+        return;
+      }
+      const hasInteractiveInput =
+        eng.morphActive ||
+        eng.pointer.active ||
+        eng.pulses.length > 0;
+      const isContained = Boolean(propsRef.current.contained);
+      const minIntervalMs = reducedMotionQuery?.matches
+        ? 100
+        : !hasInteractiveInput && isContained
+          ? 34
+          : 0;
+      if (minIntervalMs > 0 && now - lastFrameAt < minIntervalMs) {
+        return;
+      }
+
       const dt = clamp((now - lastFrameAt) * 0.001, 0.001, 0.05);
       const dt60 = dt * 60;
       lastFrameAt = now;
@@ -646,7 +679,6 @@ const PortraitCanvas = forwardRef(function PortraitCanvas(
       ctx.setTransform(eng.dpr, 0, 0, eng.dpr, 0, 0);
       ctx.clearRect(0, 0, eng.width, eng.height);
 
-      const isContained = Boolean(propsRef.current.contained);
       const centerX = eng.width * 0.5;
       const centerY = isContained ? eng.height * 0.5 : eng.height * 0.36;
 
