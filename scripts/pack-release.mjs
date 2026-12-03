@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,6 +31,43 @@ const artifacts = [
   }
 ];
 
+const MAX_KEPT_VERSIONS = 5;
+
+function parseSemverParts(ver) {
+  return ver.split('.').map((n) => Number.parseInt(n, 10) || 0);
+}
+
+function compareSemverDesc(a, b) {
+  const pa = parseSemverParts(a);
+  const pb = parseSemverParts(b);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const diff = (pb[i] || 0) - (pa[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+function pruneOldReleaseVersions(dir, keepCount = MAX_KEPT_VERSIONS) {
+  const versionPattern = /^agnnu-v(\d+\.\d+\.\d+)-/;
+  const entries = readdirSync(dir);
+  const versions = new Set();
+  for (const name of entries) {
+    const m = name.match(versionPattern);
+    if (m) versions.add(m[1]);
+  }
+  const keepSet = new Set(Array.from(versions).sort(compareSemverDesc).slice(0, keepCount));
+  const removed = [];
+  for (const name of entries) {
+    const m = name.match(versionPattern);
+    if (m && !keepSet.has(m[1])) {
+      unlinkSync(resolve(dir, name));
+      removed.push(name);
+    }
+  }
+  return removed;
+}
+
 const copied = [];
 for (const item of artifacts) {
   if (existsSync(item.src)) {
@@ -41,4 +78,8 @@ for (const item of artifacts) {
   }
 }
 
+const pruned = pruneOldReleaseVersions(releaseDir, MAX_KEPT_VERSIONS);
 console.log('Packaged release files:\n - ' + copied.join('\n - '));
+if (pruned.length > 0) {
+  console.log(`Pruned ${pruned.length} older release files (keeping last ${MAX_KEPT_VERSIONS} versions).`);
+}
