@@ -2,31 +2,31 @@ export const BUILT_IN_PORTRAITS = [
   {
     id: 'golden-hour',
     label: 'Golden Hour',
-    file: '/6BC0A6C9-0A2F-4EED-B668-CC75C9598CC9_1_105_c.jpeg',
+    file: new URL('../assets/portraits/6BC0A6C9-0A2F-4EED-B668-CC75C9598CC9_1_105_c.jpeg', import.meta.url).href,
     focal: { x: 0.47, y: 0.48, zoom: 1.0, portraitAspect: 0.88, vignette: 0.88 }
   },
   {
     id: 'starlight',
     label: 'Starlight',
-    file: '/F6CD9F51-7338-4FD8-9527-DC07C913098D_1_105_c.jpeg',
+    file: new URL('../assets/portraits/F6CD9F51-7338-4FD8-9527-DC07C913098D_1_105_c.jpeg', import.meta.url).href,
     focal: { x: 0.48, y: 0.47, zoom: 1.0, portraitAspect: 0.84, vignette: 0.88 }
   },
   {
     id: 'braids',
     label: 'Braids',
-    file: '/4316140A-7135-4D72-A9FE-65826D973A9C_1_105_c.jpeg',
+    file: new URL('../assets/portraits/4316140A-7135-4D72-A9FE-65826D973A9C_1_105_c.jpeg', import.meta.url).href,
     focal: { x: 0.53, y: 0.49, zoom: 1.04, portraitAspect: 0.82, vignette: 0.72 }
   },
   {
     id: 'warm-glow',
     label: 'Warm Glow',
-    file: '/E3C859BE-38D0-4CAA-8F1E-9C3F960698A3_1_105_c.jpeg',
+    file: new URL('../assets/portraits/E3C859BE-38D0-4CAA-8F1E-9C3F960698A3_1_105_c.jpeg', import.meta.url).href,
     focal: { x: 0.50, y: 0.48, zoom: 1.04, portraitAspect: 0.82, vignette: 0.72 }
   },
   {
     id: 'daydream',
     label: 'Daydream',
-    file: '/9FA1FFF1-75A8-406F-BD5C-2A57695A122A_1_105_c.jpeg',
+    file: new URL('../assets/portraits/9FA1FFF1-75A8-406F-BD5C-2A57695A122A_1_105_c.jpeg', import.meta.url).href,
     thumbPos: '66% 42%',
     focal: { x: 0.575, y: 0.49, zoom: 1.0, portraitAspect: 0.86, vignette: 0.78 }
   }

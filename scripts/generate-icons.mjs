@@ -143,12 +143,4 @@ if (fs.existsSync(androidRes)) {
   }
 }
 
-// Ensure portrait JPEGs are available in public/ for Vite
-for (const file of fs.readdirSync(root)) {
-  if (file.toLowerCase().endsWith('.jpeg') || file.toLowerCase().endsWith('.jpg')) {
-    const dest = path.join(publicDir, file);
-    if (!fs.existsSync(dest)) {
-      fs.copyFileSync(path.join(root, file), dest);
-    }
-  }
-}
+// Keep personal portraits in src/assets/portraits (never public/) so Vite bundles hashed modules behind AppLock.

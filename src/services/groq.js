@@ -1,5 +1,6 @@
-const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
-const DEFAULT_GROQ_MODEL = (import.meta.env?.VITE_GROQ_MODEL || 'qwen/qwen3.8-27b').trim();
+import { getFirebaseIdToken } from './auth.js';
+
+const DEFAULT_GROQ_MODEL = (import.meta.env?.VITE_GROQ_MODEL || 'llama-3.3-70b-versatile').trim();
 const FALLBACK_MODELS = [DEFAULT_GROQ_MODEL, 'openai/gpt-oss-20b'].filter(
   (v, i, arr) => Boolean(v) && arr.indexOf(v) === i
 );
@@ -52,14 +53,18 @@ export function setCachedDailyQuestion(dayKey, question) {
 }
 
 function getGroqConfig() {
-  const apiKey = (import.meta.env?.VITE_GROQ_API_KEY || '').trim();
-  const proxyUrl = (import.meta.env?.VITE_GROQ_PROXY_URL || '').trim();
-  return { apiKey, proxyUrl };
+  const configured = (import.meta.env?.VITE_GROQ_PROXY_URL || '').trim();
+  if (configured) return { proxyUrl: configured };
+  const isHttpWeb =
+    typeof window !== 'undefined' &&
+    Boolean(window.location?.protocol?.startsWith('http')) &&
+    !window.Capacitor?.isNativePlatform?.();
+  return { proxyUrl: isHttpWeb ? '/api/groq' : '' };
 }
 
 export function isGroqConfigured() {
-  const { apiKey, proxyUrl } = getGroqConfig();
-  return Boolean(apiKey || proxyUrl);
+  const { proxyUrl } = getGroqConfig();
+  return Boolean(proxyUrl);
 }
 
 function rememberUnique(list, text, max = 12) {
@@ -91,14 +96,16 @@ async function callGroqChat({
     return null;
   }
 
-  const { apiKey, proxyUrl } = getGroqConfig();
-  if (!apiKey && !proxyUrl) return null;
+  const { proxyUrl } = getGroqConfig();
+  if (!proxyUrl) return null;
 
-  const targetUrl = proxyUrl || GROQ_ENDPOINT;
-  const headers = { 'Content-Type': 'application/json' };
-  if (!proxyUrl && apiKey) {
-    headers.Authorization = `Bearer ${apiKey}`;
-  }
+  const token = await getFirebaseIdToken().catch(() => null);
+  if (!token) return null;
+
+  const headers = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${token}`
+  };
 
   const candidateModels = (Array.isArray(models) && models.length > 0 ? models : FALLBACK_MODELS).filter(
     (v, i, arr) => Boolean(v) && arr.indexOf(v) === i
@@ -108,7 +115,7 @@ async function callGroqChat({
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
-      const res = await fetch(targetUrl, {
+      const res = await fetch(proxyUrl, {
         method: 'POST',
         headers,
         signal: controller?.signal,

@@ -1,5 +1,5 @@
 import { initializeApp, getApps } from 'firebase/app';
-import { ensureFirebaseAuth, getCachedAuthUid } from './auth.js';
+import { ensureFirebaseAuth, getCachedAuthUid, getFirebaseIdToken } from './auth.js';
 import {
   collection,
   deleteDoc,
@@ -92,25 +92,30 @@ export function getFirestoreDb() {
   return getDb();
 }
 
+function resolvePairApiUrl() {
+  const explicit = (import.meta.env?.VITE_PAIR_API_URL || '').trim();
+  if (explicit) return explicit;
+  const isHttpWeb =
+    typeof window !== 'undefined' &&
+    Boolean(window.location?.protocol?.startsWith('http')) &&
+    !window.Capacitor?.isNativePlatform?.();
+  return isHttpWeb ? '/api/pair' : '';
+}
+
 export async function registerCoupleMember({ role = 'anuj', deviceId = '' } = {}) {
   const authRes = await ensureFirebaseAuth();
   const uid = authRes?.uid || getCachedAuthUid();
   const db = getDb();
   if (!uid || !db) return { ok: false, uid: uid || null };
+  // Membership is strictly server-controlled via /api/pair (firestore.rules blocks client writes).
   try {
-    await setDoc(
-      doc(db, 'coupleMembers', uid),
-      {
-        uid,
-        role: role === 'anvesha' ? 'anvesha' : 'anuj',
-        deviceId: deviceId || `dev-${uid.slice(0, 8)}`,
-        updatedAt: Date.now()
-      },
-      { merge: true }
-    );
-    return { ok: true, uid };
+    const existing = await getDoc(doc(db, 'coupleMembers', uid));
+    if (existing.exists()) {
+      return { ok: true, uid, role: existing.data()?.role || role, deviceId: existing.data()?.deviceId || deviceId };
+    }
+    return { ok: false, uid, reason: 'pairing_required' };
   } catch (err) {
-    return { ok: false, uid, error: err?.message || 'Member registration failed' };
+    return { ok: false, uid, error: err?.message || 'Membership lookup failed' };
   }
 }
 
@@ -1635,8 +1640,34 @@ export function generateSecretCode(length = 6) {
 const PAIRING_CODE_TTL_MS = 15 * 60 * 1000;
 let pairingAttemptState = { count: 0, lockedUntil: 0 };
 
-export async function createSecretPairingCode({ hostId = 'anuj', deviceId = '' } = {}) {
+export async function createSecretPairingCode({ hostId = 'anuj', deviceId = '', bootstrapSecret = '' } = {}) {
   const now = Date.now();
+  const db = getDb();
+  const pairUrl = resolvePairApiUrl();
+
+  if (db) {
+    if (!pairUrl) {
+      throw new Error('Server pairing endpoint (VITE_PAIR_API_URL) not configured');
+    }
+    const token = await getFirebaseIdToken();
+    if (!token) {
+      throw new Error('Firebase authentication required to create a pairing code');
+    }
+    const res = await fetch(pairUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ action: 'create-code', hostId, deviceId, bootstrapSecret })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json?.pairing) {
+      throw new Error(json?.error || `Pairing service error (${res.status})`);
+    }
+    return json.pairing;
+  }
+
   const pairing = {
     code: generateSecretCode(6),
     hostId,
@@ -1648,40 +1679,15 @@ export async function createSecretPairingCode({ hostId = 'anuj', deviceId = '' }
     partnerDeviceId: null,
     used: false
   };
-
-  const db = getDb();
-  if (!db) {
-    const cur = mergeCoupleState(readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE));
-    writeLocal(LOCAL_KEYS.couple, { ...cur, pairing });
-    return pairing;
-  }
-
-  const patch = { pairing };
-  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
-  mirrorSignalToLegacy(db, patch);
+  const cur = mergeCoupleState(readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE));
+  writeLocal(LOCAL_KEYS.couple, { ...cur, pairing });
   return pairing;
 }
 
 export async function joinBySecretCode({ code, deviceId = '', preferredId = null } = {}) {
   const cleanCode = normalizeSecretCode(code);
   if (!cleanCode || cleanCode.length < 4) {
-    return { ok: false, error: 'Enter the 6-character secret code shared by your partner.' };
-  }
-
-  const db = getDb();
-  let state = null;
-  if (!db) {
-    state = mergeCoupleState(readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE));
-  } else {
-    const readDocFresh = (ref) => getDocFromServer(ref).catch(() => getDoc(ref));
-    const [sigSnap, liveSnap] = await Promise.all([
-      readDocFresh(doc(db, ...COUPLE_SIGNAL_DOC_PATH)),
-      readDocFresh(doc(db, ...COUPLE_DOC_PATH))
-    ]);
-    state = mergeCoupleState(
-      liveSnap.exists() ? liveSnap.data() : {},
-      sigSnap.exists() ? sigSnap.data() : {}
-    );
+    return { ok: false, error: 'Enter the secret code shared by your partner.' };
   }
 
   if (pairingAttemptState.lockedUntil > Date.now()) {
@@ -1689,38 +1695,58 @@ export async function joinBySecretCode({ code, deviceId = '', preferredId = null
     return { ok: false, error: `Too many pairing attempts. Try again in ${secs}s.` };
   }
 
+  const db = getDb();
+  if (db) {
+    const pairUrl = resolvePairApiUrl();
+    if (!pairUrl) {
+      return { ok: false, error: 'Server pairing endpoint (VITE_PAIR_API_URL) unavailable.' };
+    }
+    const token = await getFirebaseIdToken();
+    if (!token) {
+      return { ok: false, error: 'Firebase session unavailable — reconnect and try again.' };
+    }
+    const res = await fetch(pairUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ action: 'redeem-code', code: cleanCode, deviceId, preferredId })
+    }).catch(() => null);
+    const json = await res?.json?.().catch(() => ({}));
+    if (!res || !res.ok || !json?.ok) {
+      pairingAttemptState.count += 1;
+      if (pairingAttemptState.count >= 5) {
+        pairingAttemptState = { count: 0, lockedUntil: Date.now() + 60_000 };
+      }
+      return { ok: false, error: json?.error || 'Could not verify pairing code with server.' };
+    }
+    pairingAttemptState = { count: 0, lockedUntil: 0 };
+    return {
+      ok: true,
+      assignedId: json.assignedId,
+      pairing: { code: cleanCode, pairedAt: json.pairedAt || Date.now(), used: true }
+    };
+  }
+
+  const state = mergeCoupleState(readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE));
   const activePairing = state?.pairing;
   const activeCode = normalizeSecretCode(activePairing?.code || '');
   if (!activeCode) {
-    return {
-      ok: false,
-      error: 'No active secret code found yet. Ask your partner to tap Create Secret Code first.'
-    };
+    return { ok: false, error: 'No active secret code found yet. Ask your partner to create one first.' };
   }
-
   if (activePairing?.expiresAt && Date.now() > activePairing.expiresAt) {
-    return {
-      ok: false,
-      error: 'Secret code expired (15m limit). Ask your partner to generate a fresh code.'
-    };
+    return { ok: false, error: 'Secret code expired (15m limit). Ask your partner to generate a fresh code.' };
   }
-
   if (activePairing?.used && activePairing?.partnerDeviceId && activePairing.partnerDeviceId !== deviceId) {
-    return {
-      ok: false,
-      error: 'This one-time secret code has already been redeemed.'
-    };
+    return { ok: false, error: 'This one-time secret code has already been redeemed.' };
   }
-
   if (cleanCode !== activeCode) {
     pairingAttemptState.count += 1;
     if (pairingAttemptState.count >= 5) {
       pairingAttemptState = { count: 0, lockedUntil: Date.now() + 60_000 };
     }
-    return {
-      ok: false,
-      error: 'Secret code does not match. Double-check with your partner.'
-    };
+    return { ok: false, error: 'Secret code does not match. Double-check with your partner.' };
   }
 
   pairingAttemptState = { count: 0, lockedUntil: 0 };
@@ -1733,15 +1759,7 @@ export async function joinBySecretCode({ code, deviceId = '', preferredId = null
     partnerDeviceId: deviceId || null,
     used: true
   };
-
-  if (!db) {
-    writeLocal(LOCAL_KEYS.couple, { ...state, pairing: nextPairing });
-  } else {
-    const patch = { pairing: nextPairing };
-    await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
-    mirrorSignalToLegacy(db, patch);
-  }
-
+  writeLocal(LOCAL_KEYS.couple, { ...state, pairing: nextPairing });
   return { ok: true, assignedId, pairing: nextPairing };
 }
 

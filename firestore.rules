@@ -15,23 +15,19 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/coupleMembers/$(request.auth.uid)).data.role;
     }
 
-    function validTimestamp(val) {
-      return val is int || val is timestamp;
-    }
-
-    // Authenticated couple member registry (max 2 partner slots bound by device pairing / secret code)
+    // Server-controlled couple member registry (/api/pair with Admin credentials only).
+    // Clients can never self-register or escalate/modify roles!
     match /coupleMembers/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isCoupleMember());
-      allow create, update: if isSignedIn()
-        && request.auth.uid == uid
-        && request.resource.data.uid == uid
-        && request.resource.data.role in ['anuj', 'anvesha']
-        && request.resource.data.deviceId is string
-        && request.resource.data.deviceId.size() > 4;
-      allow delete: if false;
+      allow create, update, delete: if false;
     }
 
-    // WhatsApp-style private conversations & messages
+    // Server-only couple role slots preventing >2 members
+    match /coupleSlots/{role} {
+      allow read, write: if false;
+    }
+
+    // WhatsApp-style private conversations & messages with immutable identity/timestamp fields
     match /conversations/{conversationId} {
       allow read: if isCoupleMember();
       allow create, update: if isCoupleMember()
@@ -49,8 +45,12 @@ service cloud.firestore {
           && request.resource.data.deliveryStatus in ['LOCAL_PENDING', 'SENDING', 'SERVER_ACCEPTED', 'DELIVERED', 'READ', 'FAILED']
           && (!('text' in request.resource.data) || (request.resource.data.text is string && request.resource.data.text.size() <= 4000));
         allow update: if isCoupleMember()
+          && request.resource.data.messageId == resource.data.messageId
+          && request.resource.data.senderId == resource.data.senderId
+          && request.resource.data.senderUid == resource.data.senderUid
+          && request.resource.data.clientCreatedAt == resource.data.clientCreatedAt
           && (
-            (request.resource.data.senderId == resource.data.senderId)
+            (resource.data.senderUid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt', 'deletedAt', 'reactions', 'deliveryStatus', 'updatedAt']))
             || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deliveryStatus', 'deliveredAt', 'readAt', 'reactions', 'updatedAt'])
           );
         allow delete: if false;
@@ -93,6 +93,13 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /dailyAnswers/{dateKey} {
+      allow read: if isCoupleMember();
+      allow create, update: if isCoupleMember()
+        && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+      allow delete: if false;
+    }
+
     match /bucketList/{docId} {
       allow read: if isCoupleMember();
       allow create, update: if isCoupleMember()
@@ -120,10 +127,10 @@ service cloud.firestore {
       allow delete: if isCoupleMember();
     }
 
+    // Pairing secret (appSettings/pairingSecret) is server-only and excluded here
     match /appSettings/{docId} {
-      allow read: if isCoupleMember();
-      allow write: if isCoupleMember()
-        && docId in ['coupleLive', 'coupleSignals', 'lock', 'appRelease'];
+      allow read: if isCoupleMember() && docId in ['coupleLive', 'coupleSignals', 'lock', 'appRelease'];
+      allow write: if isCoupleMember() && docId in ['coupleLive', 'coupleSignals', 'lock', 'appRelease'];
     }
   }
 }

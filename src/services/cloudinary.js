@@ -1,16 +1,26 @@
 import { getFirebaseIdToken } from './auth.js';
 
 const CLOUD_NAME = (import.meta.env?.VITE_CLOUDINARY_CLOUD_NAME || '').trim();
-const UPLOAD_PRESET = (import.meta.env?.VITE_CLOUDINARY_UPLOAD_PRESET || '').trim();
 const FOLDER = (import.meta.env?.VITE_CLOUDINARY_FOLDER || 'anvesha-portraits').trim();
-const SIGN_ENDPOINT = (import.meta.env?.VITE_MEDIA_SIGN_URL || '/api/media/sign').trim();
-const DESTROY_ENDPOINT = (import.meta.env?.VITE_MEDIA_DESTROY_URL || '/api/media/destroy').trim();
+
+function resolveApiUrl(envVarValue, defaultPath) {
+  const explicit = String(envVarValue || '').trim();
+  if (explicit) return explicit;
+  const isHttpWeb =
+    typeof window !== 'undefined' &&
+    Boolean(window.location?.protocol?.startsWith('http')) &&
+    !window.Capacitor?.isNativePlatform?.();
+  return isHttpWeb ? defaultPath : '';
+}
+
+const SIGN_ENDPOINT = resolveApiUrl(import.meta.env?.VITE_MEDIA_SIGN_URL, '/api/media/sign');
+const DESTROY_ENDPOINT = resolveApiUrl(import.meta.env?.VITE_MEDIA_DESTROY_URL, '/api/media/destroy');
 
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_MEDIA_BYTES = 12 * 1024 * 1024;
 
 export function isCloudinaryConfigured() {
-  return Boolean(CLOUD_NAME && (UPLOAD_PRESET || SIGN_ENDPOINT));
+  return Boolean(CLOUD_NAME && SIGN_ENDPOINT);
 }
 
 export function getCloudinaryInfo() {
@@ -21,16 +31,29 @@ export function getCloudinaryInfo() {
   };
 }
 
+/**
+ * Generates an optimized Cloudinary grid thumbnail URL while keeping original URLs untouched for fullscreen.
+ */
+export function getCloudinaryThumbUrl(url, width = 420) {
+  const raw = String(url || '').trim();
+  if (!raw || !raw.includes('res.cloudinary.com') || !raw.includes('/image/upload/')) {
+    return raw;
+  }
+  const [prefix, suffix] = raw.split('/image/upload/');
+  if (!suffix || suffix.startsWith('w_')) return raw;
+  return `${prefix}/image/upload/w_${Math.max(120, Math.min(900, Number(width) || 420))},c_fill,q_auto,f_auto/${suffix}`;
+}
+
 export function inferMediaMeta(fileOrDataUrl) {
   if (typeof fileOrDataUrl === 'string') {
     const match = fileOrDataUrl.match(/^data:([^;]+);base64,/i);
-    const mimeType = (match?.[1] || 'image/jpeg').toLowerCase();
+    const mimeType = (match?.[1] || '').toLowerCase();
     const base64Len = Math.max(0, fileOrDataUrl.length - (match?.[0]?.length || 0));
     const bytes = Math.floor((base64Len * 3) / 4);
     return { mimeType, bytes };
   }
   return {
-    mimeType: String(fileOrDataUrl?.type || 'image/jpeg').toLowerCase(),
+    mimeType: String(fileOrDataUrl?.type || '').toLowerCase(),
     bytes: Number(fileOrDataUrl?.size || 0)
   };
 }
@@ -39,19 +62,17 @@ export function validateMediaPayload(fileOrDataUrl) {
   if (!fileOrDataUrl) throw new Error('No media selected');
   const { mimeType, bytes } = inferMediaMeta(fileOrDataUrl);
   if (!ALLOWED_MIME_TYPES.has(mimeType)) {
-    throw new Error(`Unsupported media format: ${mimeType}`);
+    throw new Error(`Unsupported media format: ${mimeType || 'unknown'}`);
   }
-  if (bytes > MAX_MEDIA_BYTES) {
-    throw new Error('Media exceeds 12 MB upload limit');
+  if (!Number.isFinite(bytes) || bytes <= 0 || bytes > MAX_MEDIA_BYTES) {
+    throw new Error('Media exceeds 12 MB upload limit or is empty');
   }
   return { mimeType, bytes };
 }
 
 async function fetchUploadSignature({ mimeType, bytes, publicId }) {
-  if (typeof window === 'undefined' || !window.location?.protocol?.startsWith('http')) {
-    return null;
-  }
-  const token = await getFirebaseIdToken();
+  if (!SIGN_ENDPOINT) return null;
+  const token = await getFirebaseIdToken().catch(() => null);
   if (!token) return null;
 
   try {
@@ -73,34 +94,30 @@ async function fetchUploadSignature({ mimeType, bytes, publicId }) {
 }
 
 /**
- * Validates and uploads an image to Cloudinary using authenticated server-signed
- * parameters when available (falling back cleanly to configured preset only on static web/native builds).
+ * Validates and uploads an image to Cloudinary strictly via server-signed SHA-256 credentials.
+ * Unsigned uploads are permanently disabled.
  */
 export async function uploadToCloudinary(fileOrDataUrl, { publicId = '', onProgress = null } = {}) {
   if (!isCloudinaryConfigured()) {
-    throw new Error('Cloudinary is not configured in .env');
+    throw new Error('Signed Cloudinary upload endpoint is not configured');
   }
 
   const { mimeType, bytes } = validateMediaPayload(fileOrDataUrl);
   onProgress?.(0.12);
 
   const signed = await fetchUploadSignature({ mimeType, bytes, publicId });
-  const targetCloud = signed?.cloudName || CLOUD_NAME;
+  if (!signed?.signature) {
+    throw new Error('Authenticated server upload signature required');
+  }
+
+  const targetCloud = signed.cloudName || CLOUD_NAME;
   const formData = new FormData();
   formData.append('file', fileOrDataUrl);
-
-  if (signed?.signature) {
-    formData.append('api_key', signed.apiKey);
-    formData.append('timestamp', String(signed.timestamp));
-    formData.append('signature', signed.signature);
-    formData.append('folder', signed.folder || FOLDER);
-    if (publicId) formData.append('public_id', publicId);
-  } else if (UPLOAD_PRESET) {
-    formData.append('upload_preset', UPLOAD_PRESET);
-    if (FOLDER) formData.append('folder', FOLDER);
-  } else {
-    throw new Error('Authenticated media signature unavailable');
-  }
+  formData.append('api_key', signed.apiKey);
+  formData.append('timestamp', String(signed.timestamp));
+  formData.append('signature', signed.signature);
+  formData.append('folder', signed.folder || FOLDER);
+  if (publicId) formData.append('public_id', publicId);
 
   onProgress?.(0.35);
   const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(targetCloud)}/image/upload`;
@@ -122,7 +139,7 @@ export async function uploadToCloudinary(fileOrDataUrl, { publicId = '', onProgr
     width: data.width,
     height: data.height,
     bytes: data.bytes || bytes,
-    signed: Boolean(signed?.signature)
+    signed: true
   };
 }
 
@@ -131,10 +148,10 @@ export async function uploadToCloudinary(fileOrDataUrl, { publicId = '', onProgr
  */
 export async function destroyCloudinaryMedia(publicId) {
   if (!publicId) return { ok: true, skipped: true };
-  if (typeof window === 'undefined' || !window.location?.protocol?.startsWith('http')) {
-    return { ok: false, skipped: true };
+  if (!DESTROY_ENDPOINT) {
+    return { ok: false, reason: 'unconfigured' };
   }
-  const token = await getFirebaseIdToken();
+  const token = await getFirebaseIdToken().catch(() => null);
   if (!token) return { ok: false, reason: 'unauthenticated' };
 
   try {

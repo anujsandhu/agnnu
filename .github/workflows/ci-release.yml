@@ -43,8 +43,12 @@ jobs:
           VITE_FIREBASE_MESSAGING_SENDER_ID=${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIREBASE_APP_ID=${{ secrets.VITE_FIREBASE_APP_ID }}
           VITE_CLOUDINARY_CLOUD_NAME=${{ secrets.VITE_CLOUDINARY_CLOUD_NAME }}
-          VITE_CLOUDINARY_UPLOAD_PRESET=${{ secrets.VITE_CLOUDINARY_UPLOAD_PRESET }}
           VITE_CLOUDINARY_FOLDER=${{ secrets.VITE_CLOUDINARY_FOLDER || 'anvesha-portraits' }}
+          VITE_MEDIA_SIGN_URL=${{ secrets.VITE_MEDIA_SIGN_URL || 'https://agunnu.vercel.app/api/media/sign' }}
+          VITE_MEDIA_DESTROY_URL=${{ secrets.VITE_MEDIA_DESTROY_URL || 'https://agunnu.vercel.app/api/media/destroy' }}
+          VITE_GROQ_PROXY_URL=${{ secrets.VITE_GROQ_PROXY_URL || 'https://agunnu.vercel.app/api/groq' }}
+          VITE_PAIR_API_URL=${{ secrets.VITE_PAIR_API_URL || 'https://agunnu.vercel.app/api/pair' }}
+          VITE_SENTRY_DSN=${{ secrets.VITE_SENTRY_DSN }}
           VITE_GITHUB_REPO=${{ github.repository }}
           VITE_ANDROID_APK_URL=${{ secrets.VITE_ANDROID_APK_URL }}
           EOF
@@ -115,8 +119,12 @@ jobs:
           VITE_FIREBASE_MESSAGING_SENDER_ID=${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIREBASE_APP_ID=${{ secrets.VITE_FIREBASE_APP_ID }}
           VITE_CLOUDINARY_CLOUD_NAME=${{ secrets.VITE_CLOUDINARY_CLOUD_NAME }}
-          VITE_CLOUDINARY_UPLOAD_PRESET=${{ secrets.VITE_CLOUDINARY_UPLOAD_PRESET }}
           VITE_CLOUDINARY_FOLDER=${{ secrets.VITE_CLOUDINARY_FOLDER || 'anvesha-portraits' }}
+          VITE_MEDIA_SIGN_URL=${{ secrets.VITE_MEDIA_SIGN_URL || 'https://agunnu.vercel.app/api/media/sign' }}
+          VITE_MEDIA_DESTROY_URL=${{ secrets.VITE_MEDIA_DESTROY_URL || 'https://agunnu.vercel.app/api/media/destroy' }}
+          VITE_GROQ_PROXY_URL=${{ secrets.VITE_GROQ_PROXY_URL || 'https://agunnu.vercel.app/api/groq' }}
+          VITE_PAIR_API_URL=${{ secrets.VITE_PAIR_API_URL || 'https://agunnu.vercel.app/api/pair' }}
+          VITE_SENTRY_DSN=${{ secrets.VITE_SENTRY_DSN }}
           VITE_GITHUB_REPO=${{ github.repository }}
           VITE_ANDROID_APK_URL=${{ secrets.VITE_ANDROID_APK_URL }}
           EOF

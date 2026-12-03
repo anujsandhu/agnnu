@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "node scripts/generate-icons.mjs && node scripts/generate-version.mjs && vite --host",
     "build": "node scripts/generate-icons.mjs && node scripts/generate-version.mjs && vite build",
-    "test": "node --test project-intelligence/scripts/project-intelligence.test.mjs scripts/agnnu-v4.test.mjs scripts/agnnu-v5.test.mjs",
+    "test": "node --test project-intelligence/scripts/project-intelligence.test.mjs scripts/agnnu-v4.test.mjs scripts/agnnu-v5.test.mjs scripts/agnnu-security.test.mjs",
     "preview": "vite preview --host --port 4173",
     "start": "vite preview --host --port 4173",
     "cap:sync": "npm run build && npx cap sync android",
@@ -54,5 +54,9 @@
     "rollup-plugin-visualizer": "7.3.0",
     "tailwindcss": "^4.2.2",
     "vite": "^8.0.3"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.7",
+    "tar": "^8.1.0"
   }
 }
