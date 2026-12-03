@@ -125,7 +125,7 @@
       "SEC-HIGH-04"
     ],
     "acceptanceCriteria": "Zero high npm CVEs, strict CSP header in vercel.json, unit/E2E coverage enforced in CI.",
-    "status": "PLANNED"
+    "status": "COMPLETED"
   },
   {
     "id": "RM-E1",

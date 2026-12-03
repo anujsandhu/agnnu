@@ -37,6 +37,7 @@
     "openAppSettings",
     "startBackgroundSync",
     "stopBackgroundSync",
+    "syncAuthTokens",
     "getBackgroundSyncStatus",
     "checkBiometricAvailable",
     "authenticateBiometric",

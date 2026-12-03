@@ -1,31 +1,31 @@
-# Engineering & Release Changelog
+# Project Intelligence Changelog
 
-> **Verified Audit Baseline:** `2026-12-03T130513Z` · `main@0c0d227` (`v2.6.4`, build `38`)
+> **Latest Audit:** 2026-12-03T13:59:55.685Z | **Current Revision:** `main@ed0610d`
 
----
+## Recent Historical Audits
 
-## Audit Snapshot Delta History
+- **`2026-12-03T135955Z`** (`ed0610d`): Score **69.5%** · Files `105` · LOC `35585` · Open Findings `0`
+- **`2026-12-03T130513Z`** (`0c0d227`): Score **50.5%** · Files `102` · LOC `34702` · Open Findings `2`
+- **`2026-12-02T161004Z`** (`5588eea`): Score **50.5%** · Files `87` · LOC `24923` · Open Findings `2`
+- **`2026-12-02T160806Z`** (`5588eea`): Score **26.5%** · Files `87` · LOC `24923` · Open Findings `3`
+- **`2026-12-02T124452Z`** (`54922a7`): Score **16.5%** · Files `62` · LOC `18824` · Open Findings `9`
+- **`2026-12-02T114713Z`** (`e2895c0`): Score **16.5%** · Files `49` · LOC `15874` · Open Findings `9`
+- **`2026-12-02T073630Z`** (`a39289b`): Score **16.5%** · Files `48` · LOC `15537` · Open Findings `9`
+- **`2026-12-02T073548Z`** (`a39289b`): Score **8.5%** · Files `48` · LOC `15537` · Open Findings `9`
+- **`2026-12-02T073537Z`** (`a39289b`): Score **16.5%** · Files `48` · LOC `15537` · Open Findings `9`
+- **`2026-12-02T072237Z`** (`2217b48`): Score **16.5%** · Files `43` · LOC `14528` · Open Findings `9`
+- **`2026-12-02T072216Z`** (`2217b48`): Score **16.5%** · Files `43` · LOC `14528` · Open Findings `9`
+- **`2026-12-02T072214Z`** (`2217b48`): Score **16.5%** · Files `43` · LOC `14528` · Open Findings `9`
 
-| Snapshot ID | Git Revision | App Version | Verified Readiness / Score | Source Modules & LOC | Verified `npm test` |
-| :--- | :--- | :---: | :--- | :--- | :--- |
-| **`2026-12-03T130513Z` (Manual + Scanner)** | `main@0c0d227` | `v2.6.4` (`38`) | **Personal Ready / Closed & Public Blocked** *(Scanner raw heuristic froze at 50.5%)* | `src` 87 (`29,859 LOC`) + Java 8 (`3,382 LOC`); Scanner: 102 (`34,702 LOC`) | **`35/35` passing** (`agnnu-v4` + `agnnu-v5` + `intel`) |
-| `2026-12-02T161004Z` | `main@5588eea` | `v2.3.11` (report labeled `v2.4.0` build 22) | `50.5%` Conditional Beta | 87 modules (`24,923 LOC`) | `6/6` intel-only (`0` app JS tests recorded) |
-| `2026-12-02T124452Z` | `main@54922a7` | `v2.2.x` | `16.5%` | 62 modules (`18,824 LOC`) | Intel-only |
+## Recent Git Commits
 
----
-
-## Verified Releases Since Previous Audit (`5588eea` → `0c0d227`)
-
-- **`0c0d227` (`v2.6.4`, build `38`) — 2026-12-03:** Portaled `StudyWalkthroughModal` to `document.body` (`z-[150]`) above the bottom nav dock and removed backdrop blur across `StudyWalkthroughModal`, `Dialog`, and `OfflineModal`.
-- **`779456a` (`v2.6.3`, build `37`) — 2026-12-03:** Isolated `B.Tech` (`Anuj`) and `Commerce` (`Anvesha`) subjects per user, restructured Study Tab into a clean 5-tab segmented workspace, and added once-per-release `StudyWalkthroughModal`.
-- **`10dc470` (`v2.6.2`, build `36`) — 2026-12-03:** Added stream recommendations, `PartnerQuizHub` scoreboards + custom/Groq shared tests, and `8` new clay 3D Study icons (`Icons3D.jsx`).
-- **`b3a4e54` (`v2.6.1`, build `35`) — 2026-12-03:** Added custom couple subjects, Groq Easy/Medium/Hard MCQ calibration (`llama-3.3-70b-versatile` fallback), and LeetCode-style green streak chart (`StudyHeatmap.jsx`).
-- **`ea1392a` (`v2.6.0`, build `34`) — 2026-12-03:** Launched Study Tab (`StudyTabView`, `StudyMusicPlayer` audio-only YouTube player, Focus Timer/Stopwatch, Tasks, Reminders, AI Quick Quiz, Learning Tracker, Partner Progress Sync).
-- **`86006b3` (`v2.5.4`, build `33`) — 2026-12-03:** Fixed minimized whisper card scrollability and upgraded full-chat gestures/spring animations.
-- **`e1bc76e` (`v2.5.3`, build `32`) — 2026-12-03:** Enlarged Android widget (`4x3`) with album preview & 5 deep-linked quick actions.
-- **`34e2812` (`v2.5.2`, build `31`) — 2026-12-03:** Replaced buggy date selection with portaled `InAppDatePicker` and added Google Calendar + `.ics` export (`calendarIntegration.js`).
-- **`9d4e52a` (`v2.5.1`, build `30`) — 2026-12-03:** Added device-aware Hinglish/English flirty AI notifications (`groq.js` + `PartnerSyncService`).
-- **`7b24343` (`v2.5.0`, build `29`) — 2026-12-03:** Added Whisper chat custom retention days, reactions, replies, Play Core In-App Updates, and background release notifications (`AgnnuSyncWorker`).
-- **`1350385` / `98c219a` / `5a5edc8` (`v2.4.4–v2.4.6`) — 2026-12-03:** Moved offline queue sync silently to backend, fixed `AlbumView` `DownloadSimple` import, shipped album widget refresh & signed `.aab`-only packaging.
-- **`141a7ca` / `70f6abe` / `b5f15ba` (`v2.4.1–v2.4.3`) — 2026-12-03:** Added `AgnnuCoupleWidgetProvider`, simplified background partner alerts, and hardened R8/EncryptedPrefs/WorkManager startup.
-- **`f83013d` (`v2.4.0` V5 Engine) — 2026-12-02:** Implemented V5 Offline-First `LocalDatabase` (`SQLite` + `Dexie`), `SyncEngine`, `MessagingEngine`, `AttachmentQueue`, `ConflictResolver`, `firestore.rules`, `api/media/*`, PBKDF2 `AppLock`, `@sentry/react` scrubbing, and `scripts/agnnu-v5.test.mjs`.
+- `ed0610d` (2026-12-03T19:23:14+05:30): feat(P1-android-qa): add native Firebase bearer/refresh auth, offload SQLite to ExecutorService, slow polling with backoff, fix lint & test bugs
+- `6183b4f` (2026-12-03T19:15:17+05:30): feat(P1-db): bound Firestore listeners with cursor pagination, fix >30d check-in streak, shard dailyAnswers & unify Study into V5 LocalDatabase
+- `208d7cb` (2026-12-03T19:11:56+05:30): perf(P1): remove react-query & lucide, bound image/canvas caches, isolate Study timer, reduce WebView blur
+- `a3b0f74` (2026-12-03T19:04:12+05:30): security(p0): enforce server-verified pairing, lock firestore.rules, strip client keys, move portraits out of public & patch CVEs
+- `efddbd4` (2026-12-03T18:56:22+05:30): docs: update 17 engineering audit reports & v2.6.4 verified baseline
+- `0c0d227` (2026-12-03T15:12:54+05:30): fix(v2.6.4): portal StudyWalkthroughModal above bottom nav & replace overlay blur with clean dimming
+- `779456a` (2026-12-03T15:08:08+05:30): feat(v2.6.3): isolate user-only subjects, simplify Study workspace & add once-per-release guided walkthrough
+- `10dc470` (2026-12-03T15:00:43+05:30): feat(v2.6.2): add B.Tech/Commerce study recommendations, partner scoreboards, shared quiz builder & 3D Study icons
+- `b3a4e54` (2026-12-03T14:52:03+05:30): feat(v2.6.1): add couple custom subjects sync, difficulty-based Groq MCQ quiz & LeetCode-style green study streak chart
+- `ea1392a` (2026-12-03T14:34:30+05:30): feat(v2.6.0): add Study tab with focus timer, tasks, reminders, AI quick quiz, learning tracker & audio-only YouTube music

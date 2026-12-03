@@ -11,7 +11,7 @@
       "name": "dailyCheckins",
       "type": "Collection",
       "indexedOn": "dateKey",
-      "queryBound": "limit(30)"
+      "queryBound": "limit(60)"
     },
     {
       "name": "bucketList",
@@ -62,6 +62,10 @@
       "rule": "allow read: if isSignedIn() && (request.auth.uid == uid || isCoupleMember())"
     },
     {
+      "collection": "coupleSlots",
+      "rule": "allow read, write: if false"
+    },
+    {
       "collection": "conversations",
       "rule": "allow read: if isCoupleMember()"
     },
@@ -86,6 +90,10 @@
       "rule": "allow read: if isCoupleMember()"
     },
     {
+      "collection": "dailyAnswers",
+      "rule": "allow read: if isCoupleMember()"
+    },
+    {
       "collection": "bucketList",
       "rule": "allow read: if isCoupleMember()"
     },
@@ -99,11 +107,10 @@
     },
     {
       "collection": "appSettings",
-      "rule": "allow read: if isCoupleMember()"
+      "rule": "allow read: if isCoupleMember() && docId in ['coupleLive', 'coupleSignals', 'lock', 'appRelease']"
     }
   ],
   "dataConsistencyRisks": [
-    "coupleLive.dailyAnswers grows monotonically inside one 1 MiB document",
     "Dual-write mirrorSignalToLegacy doubles write volume"
   ]
 }

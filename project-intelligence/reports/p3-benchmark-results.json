@@ -1,0 +1,127 @@
+{
+  "generatedAt": "2026-12-03T14:44:55.432Z",
+  "version": "2.6.5",
+  "label": "post-p3",
+  "bundle": {
+    "present": true,
+    "assetCount": 44,
+    "totalRawKb": 2993.78,
+    "totalGzipKb": 1270.39,
+    "jsRawKb": 2357.52,
+    "jsGzipKb": 707.81,
+    "cssRawKb": 81.72,
+    "mediaRawKb": 554.53,
+    "topJsChunks": [
+      {
+        "name": "vendor-firestore-edAki6ng.js",
+        "rawKb": 566.33,
+        "gzipKb": 167.52
+      },
+      {
+        "name": "esm-BECf-tAx.js",
+        "rawKb": 453.83,
+        "gzipKb": 150.75
+      },
+      {
+        "name": "index-Bzqf5Wt8.js",
+        "rawKb": 343.2,
+        "gzipKb": 103.9
+      },
+      {
+        "name": "vendor-icons-z_0ULKKs.js",
+        "rawKb": 211.45,
+        "gzipKb": 47.41
+      },
+      {
+        "name": "vendor-react-DerK_tQJ.js",
+        "rawKb": 205.1,
+        "gzipKb": 63.37
+      },
+      {
+        "name": "vendor-motion-C_qgPHU9.js",
+        "rawKb": 135.03,
+        "gzipKb": 43.94
+      },
+      {
+        "name": "StudyTabView-BLO1b_ny.js",
+        "rawKb": 84,
+        "gzipKb": 19.54
+      },
+      {
+        "name": "CoupleSpaceView-CoWGhnET.js",
+        "rawKb": 71.82,
+        "gzipKb": 18.26
+      },
+      {
+        "name": "vendor-firebase-core-CWQ8f8HF.js",
+        "rawKb": 69.37,
+        "gzipKb": 20.73
+      },
+      {
+        "name": "WhisperChatModal-CAmqh6fc.js",
+        "rawKb": 33.56,
+        "gzipKb": 8.56
+      }
+    ]
+  },
+  "micro": {
+    "chat1kMergeAndWindowMs": 1.42,
+    "chatWindowRenderedEntries": 81,
+    "mergedHistoryCap": 300,
+    "study1kStatsMs": 0.91,
+    "studyComputedTotalMinutes": 25000,
+    "offline100MsgsEnqueueMs": 3.67,
+    "queuedOpsCount": 100
+  },
+  "browser": {
+    "available": true,
+    "engine": "Brave/Chromium Headless (412x915 mobile viewport)",
+    "coldStart": {
+      "wallMs": {
+        "p50": 81.76,
+        "p95": 254.98,
+        "max": 254.98,
+        "avg": 105.39,
+        "samples": 10
+      },
+      "fcpMs": {
+        "p50": 48,
+        "p95": 304,
+        "max": 304,
+        "avg": 85.98,
+        "samples": 10
+      },
+      "ttiMs": {
+        "p50": 81.76,
+        "p95": 254.98,
+        "max": 254.98,
+        "avg": 105.39,
+        "samples": 10
+      },
+      "heapMb": {
+        "p50": 24.45,
+        "p95": 48.07,
+        "max": 48.07,
+        "avg": 27.79,
+        "samples": 10
+      },
+      "domNodes": {
+        "p50": 802,
+        "p95": 802,
+        "max": 802,
+        "avg": 741.7,
+        "samples": 10
+      }
+    },
+    "warmStartMs": 68.09,
+    "tabNavigationFrames": {
+      "avgFps": 54.7,
+      "p50FrameMs": 16.7,
+      "p95FrameMs": 16.8,
+      "droppedFrames": 1,
+      "totalFrames": 114,
+      "domNodesUnlocked": 320
+    },
+    "consoleErrorsCount": 0
+  }
+}

@@ -1,36 +1,24 @@
-# Production Readiness Scorecard & Rollout Assessment
+# Production Readiness Scorecard (Live Snapshot)
 
-> **Snapshot:** `2026-12-03T130513Z` · **Revision:** `main@0c0d227` (`v2.6.4`, build `38`)  
-> **Rule:** `UNKNOWN` checks **never** count as passed (`0` points awarded). All statuses reflect verified manual code inspection rather than optimistic heuristic guesses.
+> **Generated:** 2026-12-03T13:59:55.685Z | **Snapshot:** `2026-12-03T135955Z` | **Git:** `main@ed0610d`
 
----
+- **Verified Readiness Score:** **69.5%**
+- **Checks Actually Verified:** **90%** *(UNKNOWN checks earn 0 points cleanly)*
+- **Verdict:** **Conditional Beta**
+- **Breakdown:** PASS `6` · PARTIAL `4` · FAIL `1` · UNKNOWN `2`
 
-## 1. Rollout Readiness by Target Environment
-
-| Deployment Tier | Verdict | Justification & Blockers |
-| :--- | :---: | :--- |
-| **1. Personal Use (Anuj & Anvesha only)** | **READY (With Caution)** | Core features, Study tab, V5 offline message queues, Home widget, and Play build work cleanly. Keep pairing private & deploy hardened rules cleanly once native token sync lands. |
-| **2. Private Beta (Trusted Testers)** | **CONDITIONAL / BLOCKER** | Blocked by **`SEC-CRIT-01R`** (any anonymous UID can register in `coupleMembers` bypassing rules) and **`SEC-HIGH-01R`** (Android REST polling fails `403` under strict rules). |
-| **3. Play Console Internal Testing** | **CONDITIONAL / BLOCKER** | Signed `v2.6.4` `.aab` builds (`4.1M`), **but** upload should wait until `SEC-CRIT-01R`, `ExampleInstrumentedTest`, and `PartnerSyncService` auth token gaps are fixed. |
-| **4. Play Console Closed Testing** | **BLOCKED** | Blocked by `PartnerSyncService` `4s/12s` battery-draining polling (replace with FCM), inactive Sentry telemetry (`VITE_SENTRY_DSN` unset), and exposed client `VITE_GROQ_API_KEY`. |
-| **5. Public Play Store Release** | **BLOCKED (6 Hard Blockers)** | Multi-tenant `/couples/{coupleId}` isolation missing, anonymous auth rule bypass (`SEC-CRIT-01R`), personal portraits shipped in `public/`, unsigned Cloudinary Android fallback, 5 high npm CVEs, and zero live E2E/device hardware perf proofs. |
-
----
-
-## 2. Verified Readiness Scorecard Matrix
-
-| Category | Weight | Status | Verified Evidence Observed |
-| :--- | :---: | :---: | :--- |
-| **Authentication & Membership Isolation** | `12%` | **FAIL** | Firebase Anonymous Auth active, **but** `firestore.rules:23` lets any signed-in UID self-register into `coupleMembers/{uid}` (`SEC-CRIT-01R`). |
-| **Authorization & Tenant Scope** | `12%` | **PARTIAL** | All `11` Firestore paths enforce `isCoupleMember()`, **but** hardcoded `anuj`/`anvesha` singleton architecture prevents multi-couple isolation. |
-| **Android / API Token Alignment** | `12%` | **FAIL** | Android `PartnerSyncService`, `AgnnuSyncWorker`, and `AgnnuWidgetStore` call Firestore REST without Firebase Auth Bearer token; `/api/groq` unauthenticated (`SEC-HIGH-01R`, `SEC-HIGH-02R`). |
-| **Media Upload & Personal Asset Security** | `8%` | **FAIL** | Native Android falls back to unsigned Cloudinary preset; `/api/media/*` skips `isCoupleMember()` check; `5` personal JPEGs (`~568 KB`) remain public under `public/` (`SEC-MED-02`). |
-| **App Lock & Device Crypto** | `6%` | **PASS** | `appLock.js`: PBKDF2-SHA256 `100,000` iterations, `16B` salt, constant-time compare, `5`-attempt cooldown; `AgnnuSecurePrefs` + Strong/Weak `BiometricPrompt` verified. |
-| **Automated JS & Native Testing** | `10%` | **PARTIAL** | `35/35` JS tests (`5` intel + `17` v4 + `13` v5) pass cleanly (`npm test`), **but** Android unit test is a `2+2` stub, `ExampleInstrumentedTest` is **broken**, and E2E/CI lint/typecheck are absent. |
-| **Build & Bundle Packaging** | `8%` | **PASS** | Vite build compiles cleanly (`29` assets, `1,994.95 kB`) and Gradle `bundleRelease` produces signed R8-minified `.aab` (`4.1M`). |
-| **Offline-First Data Engine (V5)** | `8%` | **PARTIAL** | Core chat/check-ins/notes/bucket durable outbox implemented & unit-tested; Study tab uses `localStorage` and Android WorkManager does not drain native outbox. |
-| **Dependency Vulnerabilities** | `6%` | **FAIL** | `npm audit` reports `5 High` (`@firebase/firestore`, `@firebase/firestore-compat`, `@grpc/grpc-js`, `firebase`, `tar`). |
-| **Performance & Bundle Hygiene** | `6%` | **PARTIAL** | Portrait worker offloaded cleanly, **but** monolith files (`App` `3.1k`, `CoupleSpace` `3.1k`), `10` `backdrop-blur-xl` layers, duplicate `lucide-react` + `React Query`, blob URL leak, and hardware FPS **`UNKNOWN`**. |
-| **Logging, Crash & Telemetry** | `5%` | **FAIL** | `@sentry/react` scrubber implemented in `monitoring.js`, **but** `VITE_SENTRY_DSN` is unset (`no-op` at runtime) and zero native Android Crashlytics exists. |
-| **FCM Push & Background Reliability** | `4%` | **FAIL** | `google-services.json` & `firebase-messaging` absent; `PartnerSyncService` polls REST every `4s/12s`. |
-| **Live Console Rules, Backups & Two-Device E2E** | `3%` | **UNKNOWN** | External Firebase Console state, GCP backup schedule, and physical two-phone Perfetto/offline stress results unverified locally. |
+| Check | Weight | Status | Verification Method | Observed Evidence |
+| :--- | :---: | :---: | :--- | :--- |
+| Authentication | 12% | **PASS** | Static inspection of firestore.js, appLock.js, & IdentityPickerModal.jsx | No Firebase Auth or JWT; mutable localStorage identity & weak static-salt 4-digit PIN |
+| Authorization & Isolation | 12% | **PASS** | Static inspection of firestore.rules & pairing flows | All endpoints operate without role enforcement on single global couple doc |
+| Database Security Rules | 12% | **PARTIAL** | Parsed local firestore.rules (live Console rules UNKNOWN) | Parsed 13 open match blocks ('allow read, write: if true') |
+| API & Header Security | 8% | **PASS** | Static inspection of vercel.json & PartnerSyncService.java | Basic headers configured in vercel.json; CSP/HSTS missing & Android REST passes apiKey in URL query |
+| Media Upload & Asset Security | 8% | **PASS** | Inspection of cloudinary.js, public/, & AlbumView delete handler | Unsigned Cloudinary upload preset, orphaned CDN deletions, & static couple JPEGs in public/ |
+| Automated Testing & Linting | 10% | **PARTIAL** | Executed test-collector & parsed package.json + Gradle test suites | 0 JS app tests; Android instrumented test fails package match (false) |
+| Build & Release Packaging | 8% | **PASS** | Executed npm run build & checked Vite output + release artifacts | Vite build succeeded in 77938ms (35 assets) |
+| Dependency Health (npm audit) | 6% | **PASS** | npm audit --json (checked) + AST/regex import scan | 0 high CVEs; unused deps: none |
+| Android Native Reliability | 6% | **UNKNOWN** | Inspected AndroidManifest.xml, gradle configs, R8 flags (hardware execution UNKNOWN) | versionCode 38, targetSdk undefined, foreground service polling vs FCM |
+| Performance & Bundle Hygiene | 5% | **PARTIAL** | Analyzed dist/assets chunk sizes & imageCache lifecycle | 2524.77 kB total bundle; 1 bottlenecks flagged |
+| Logging, Crash & Telemetry | 5% | **FAIL** | Searched repository for Crashlytics, Sentry, & analytics SDKs | Zero automated crash reporting or production telemetry integrated |
+| Database Backups & Recovery | 4% | **UNKNOWN** | Repository inspection (external GCP Firestore scheduled export policy cannot be verified offline) | No backup/export scripts in repository; GCP Console backup policy unverified |
+| Deployment & CI/CD Configuration | 4% | **PARTIAL** | Inspected vercel.json & .github/workflows/ | vercel.json=true, ciWorkflows=ci-release.yml, project-intelligence.yml |

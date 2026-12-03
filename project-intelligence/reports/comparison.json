@@ -1,17 +1,53 @@
 {
   "hasPrevious": true,
-  "previousSnapshotId": "2026-12-02T161004Z",
-  "previousCommit": "5588eea",
-  "codeDeltaLines": 9779,
-  "codeDeltaFiles": 15,
-  "readinessScoreDelta": 0,
-  "buildDurationDeltaMs": 8870,
-  "bundleSizeDeltaKb": 229.95,
+  "previousSnapshotId": "2026-12-03T130513Z",
+  "previousCommit": "0c0d227",
+  "codeDeltaLines": 883,
+  "codeDeltaFiles": 3,
+  "readinessScoreDelta": 19,
+  "buildDurationDeltaMs": 20831,
+  "bundleSizeDeltaKb": 529.82,
   "newIssues": [],
-  "resolvedIssues": [],
+  "resolvedIssues": [
+    "SEC-HIGH-04",
+    "SEC-MED-02"
+  ],
   "reopenedIssues": [],
   "newFeatures": [],
   "removedFeatures": [],
-  "changedDependencies": [],
-  "featureStatusChanges": []
+  "changedDependencies": [
+    {
+      "name": "@eslint/js",
+      "change": "added",
+      "to": "^10.0.1"
+    },
+    {
+      "name": "eslint",
+      "change": "added",
+      "to": "^10.16.0"
+    },
+    {
+      "name": "globals",
+      "change": "added",
+      "to": "^17.15.0"
+    },
+    {
+      "name": "@tanstack/react-query",
+      "change": "removed",
+      "from": "5.108.4"
+    },
+    {
+      "name": "lucide-react",
+      "change": "removed",
+      "from": "^1.12.0"
+    }
+  ],
+  "featureStatusChanges": [
+    {
+      "id": "F-23",
+      "name": "Android Instrumented App Context Test",
+      "from": "Broken",
+      "to": "Implemented but unverified"
+    }
+  ]
 }

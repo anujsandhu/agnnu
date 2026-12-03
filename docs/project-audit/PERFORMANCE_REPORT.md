@@ -1,63 +1,77 @@
-# Performance & Rendering Engineering Audit
+# Agnnu Performance Report (Phase P3)
 
-> **Snapshot:** `2026-12-03T130513Z` · **Revision:** `main@0c0d227` (`v2.6.4`, build `38`)  
-> **Device Benchmark Status (`60 FPS` / Perfetto / Memory):** **`UNKNOWN`** — No physical Android Perfetto trace or Chrome DevTools WebView CPU profile has been recorded yet; benchmarks below isolate concrete code-level bottlenecks and define exact measurement steps before refactoring.
-
----
-
-## 1. Production Bundle Footprint (`dist/assets/`, Total `1,994.95 kB`)
-
-Measured directly from Vite `8.0.3` production output (`29` assets):
-
-| Chunk / Asset | Raw Size | Notes & Optimization Opportunity |
-| :--- | :---: | :--- |
-| `vendor-firestore-*.js` | `566K` | Eagerly imported on boot path via `src/services/firestore.js`; defer until post-`AppLock` or split Firestore Lite for initial read |
-| `index-*.js` | `459K` | Includes monolithic `App.jsx` (`3,102 LOC`), `CoupleSpaceView.jsx` (`3,171 LOC`), V5 offline engine, & `@tanstack/react-query` wrapper |
-| `vendor-icons-*.js` | `212K` | Includes **both** `@phosphor-icons/react` and `lucide-react` (single `AlertTriangle` import in `Dialog.jsx:4`) |
-| `vendor-react-*.js` | `205K` | React `19.3.1` + `react-dom` |
-| `vendor-motion-*.js` | `135K` | Framer Motion `12.38.0` loaded on main path |
-| `StudyTabView-*.js` | `82K` | Lazy-loaded, clean code split |
-| `index-*.css` | `80K` | Compiled Tailwind CSS 4 |
-| `vendor-firebase-core-*.js` | `69K` | Firebase App + Auth |
-| Other lazy chunks | ~`186K` | `WhisperChatModal` (`33K`), `AlbumView` (`25K`), `ProfileSettingsView` (`22K`), `DailyCheckinView` (`20K`), `PortraitCanvas` (`16K`), Worker (`1.3K`) |
-| `public/` Personal Media | `568K` | 5 portrait JPEGs + `296K` icons/cards (`872.63 kB` total in scanner) |
+**Version:** `v2.6.5` (Android `versionCode 39`, `minSdkVersion 26`, `targetSdkVersion 36`, `compileSdkVersion 37`)  
+**Baseline Revision:** `main@cc815f3`  
+**Audit Scope:** Reproducible headless Chromium CDP (`412x915` mobile viewport, Brave `158.1.100.59` on `macOS 27.2.1`), Vite production bundle analysis, Node `v25.8.1` V8 micro-benchmarks, V5 offline stress tests, and Android Gradle compilation/unit-test verification.  
+**Hardware Device Trace Status:** `UNKNOWN` (`adb not found` in environment; no physical Android device or Perfetto trace attached).
 
 ---
 
-## 2. Investigated Root Causes of Perceived Lag & Battery Drain
+## 1. Executive Summary
 
-### A. React Render & Component Monolith Bottlenecks
-1. **Oversized Components (`App.jsx` 3,102 LOC, `CoupleSpaceView.jsx` 3,171 LOC, `StudyTabView.jsx` 1,585 LOC):**
-   - `App.jsx` (`741`) holds a root `useEffect` subscribing to `subscribeCoupleState`; every typing event, location ping, presence heartbeat (`every 30s`), or study tick updates top-level `coupleState`, re-evaluating large JSX subtrees cleanly unless memoized per slice.
-   - `CoupleSpaceView.jsx` maintains **30+ independent `useState` hooks** (`lines 381-440`) alongside `Reorder.Group` + live `MessagingEngine` + bucket list + love notes + calendar state. Typing inside a quick note or whisper draft re-renders sibling dashboard tiles in the same component.
-   - `StudyTabView.jsx` updates `timerState` **every second** (`setInterval(..., 1000)` at line 317) when Focus Timer is running — triggering a full `StudyTabView` + child re-render (`StudyMusicPlayer`, `StudyTabView` cards) every `1000ms` unless timer UI is isolated into its own leaf component (`StudyFocusTimerCard`).
+Phase P3 eliminated the primary main-thread and layout bottlenecks observed on the `v2.6.5` (`cc815f3`) baseline:
 
-### B. Animation & GPU Compositing Overhead
-1. **Residual `backdrop-blur-xl` / `backdrop-blur-md` Layers (`App.jsx` header pills, quick tray/cards):**
-   - Fixed modal overlays (`StudyWalkthroughModal`, `Dialog`, `OfflineModal`) were cleaned in `v2.6.4` (`0c0d227`) to remove backdrop blur, **but** `App.jsx` lines `2439–2639` & `2999` still apply **`10` separate `backdrop-blur-xl` / `backdrop-blur-lg` / `backdrop-blur-sm` surfaces** simultaneously on the Portrait/Us shell, plus `AlbumView.jsx` (`3` pills). On Adreno/Mali budget Android WebViews, multiple stacked `backdrop-filter` passes force offscreen GPU readbacks every frame during scroll.
-2. **Continuous Motion & `AnimatePresence` Trees:** Large nested `m3CardProps` stagger animations on scroll lists increase first-paint main-thread scripting.
-
-### C. Living Portrait (`PortraitCanvas.jsx`, `1,002 LOC`)
-- **What is Good:** Already offloads Sobel edge-detection, vignette masking, and luminance boost cleanly to `src/workers/portraitWorker.js` (`1.3K` transferrable ArrayBuffer) and pre-renders `auraCanvas` vignette + tinted heart sprite cache (`getTintedHeartSprite`).
-- **Remaining Gap:** Continuous `requestAnimationFrame` rain/dust loop runs unconditionally while active; pausing or throttling to `30 FPS` when idle/low-battery (`navigator.getBattery()` / WebView paused) cuts GPU draw calls cleanly. Also `tintedHeartSprites` map has no max LRU cap (`Map` grows with color variations).
-
-### D. Firebase & Network Synchronization Overhead
-1. **Android `PartnerSyncService` Polling (`4s` / `12s`):** `PartnerSyncService.java:122` polls `appSettings/coupleSignals` every **4 seconds** when screen is interactive (`~900` reads/hour) and **12 seconds** when screen is off (`~300` reads/hour).
-2. **Unbounded Firestore Listeners (`src/services/firestore.js`):** `subscribeFirestorePortraits` (`line 240`), `subscribeBucketList` (`line 1386`), `subscribeLoveNotes` (`line 1513`), and `subscribeSpecialDates` (`line 1598`) attach listeners without `limit()`, loading entire historical collections on boot.
-3. **Dual-Write `mirrorSignalToLegacy`:** Doubles Firestore write operations and causes redundant `unsubLive` + `unsubSignals` emission cascades on every ping/location/mood change.
-
-### E. Images & Memory Lifecycle
-- **`PERF-BLOB-LEAK` (`src/utils/imageCache.js:49,100`):** `blobUrlCache` caches `URL.createObjectURL(blob)` in memory and `mediaBlobs` in IndexedDB evicts at `60` entries, **but never calls `URL.revokeObjectURL()`** on evicted/replaced URLs.
-- **Synchronous DataURL Resize Fallback:** `compressImageForCache` runs on main UI thread via `canvas.toDataURL` (`quality 0.9`, `maxDim 1600`) before upload instead of `createImageBitmap` + `OffscreenCanvas` in Web Worker.
-- **Missing Thumbnail Tier:** Album & Daily Check-in grids render full uploaded `1600px` Cloudinary URLs without Cloudinary transform params (`w_400,q_auto,f_auto`) for thumbnails.
+| Metric | Baseline (`cc815f3`) | Post-P3 | Delta | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| Entry Chunk `index-*.js` (Raw / Gzip) | `432.62 KB` / `125.84 KB` | `343.20 KB` / `103.90 KB` | `-20.7%` / `-17.4%` | `PASS` |
+| Cold Start Wall P50 / P95 (`412x915`) | `93.98 ms` / `343.29 ms` | `81.76 ms` / `254.98 ms` | `-13.0%` / `-25.7%` | `PASS` |
+| Cold Start FCP P50 / Avg | `72.00 ms` / `133.92 ms` | `48.00 ms` / `85.98 ms` | `-33.3%` / `-35.8%` | `PASS` |
+| Warm Start Wall Time | `340.13 ms` | `68.09 ms` | `-80.0%` | `PASS` |
+| Tab Navigation Average FPS | `21.9 FPS` | `54.7 FPS` | `+149.8%` | `PASS` |
+| Tab Navigation P95 Frame Duration | `216.6 ms` | `16.8 ms` | `-92.2%` | `PASS` |
+| Tab Navigation Dropped Frames | `17 / 114` (`14.9%`) | `1 / 114` (`0.88%`) | `-94.1%` | `PASS` |
+| 1,000-Msg Merge + Windowing (V8) | `4.52 ms` | `1.42 ms` | `-68.6%` | `PASS` |
+| 1,000-Session Study Stats (V8) | `0.92 ms` | `0.91 ms` | `-1.1%` | `PASS` |
+| 100 Offline Msg Enqueue (V8) | `3.70 ms` | `3.67 ms` | `-0.8%` | `PASS` |
+| Console Errors (Headless Navigation) | `0` | `0` | `0` | `PASS` |
+| Physical Android Perfetto / GPU Trace | N/A | N/A | N/A | `UNKNOWN` |
 
 ---
 
-## 3. Target Baseline Benchmarking Protocol (Before Phase B Changes)
+## 2. Root-Cause Diagnosis of Baseline Bottlenecks
 
-Do **not** claim FPS or boot improvements without capturing real measurements first using:
-1. **Perfetto + Android Studio Profiler (Pixel / mid-range Snapdragon/Dimensity APK):**
-   - Measure cold start to first interactive frame (`AppLock` -> `Us` tab), 95th percentile frame duration (`< 16.6ms` for 60 FPS / `< 8.3ms` for 120 Hz), and WebView GPU compositing time while scrolling `CoupleSpaceView` and `AlbumView`.
-2. **Chrome DevTools Performance Trace (USB Debugging WebView):**
-   - Record React commit counts during: (a) incoming whisper message, (b) Focus Timer 1s ticks, (c) drag reordering Us tiles.
-3. **Lighthouse / Bundle Telemetry:** Compare `recordStartupReady()` (`bootMs` in `useAppStore`) across 10 cold launches.
+1. **Tab-Switch Main-Thread Stall (`216.6 ms` P95 frame):**
+   - `src/App.jsx` wrapped tab transitions in Framer Motion `AnimatePresence mode="popLayout"`, forcing synchronous DOM measurement (`getBoundingClientRect`) and simultaneous dual-subtree layout calculation across active and exiting tabs.
+   - `CoupleSpaceView` was eagerly bundled into the entry chunk (`index-*.js`), keeping initial parse/compile larger than necessary.
+   - `<nav>` used `backdrop-blur-sm` alongside `transition-all` layers over ambient visuals, expanding composited blur/paint regions on every animation tick.
+2. **Eager Sentry Parse Overhead:**
+   - `src/utils/monitoring.js` imported `@sentry/react` statically at startup, forcing immediate bundle inclusion even when `VITE_SENTRY_DSN` was unset.
+3. **Unnecessary Firestore Dual-Writes:**
+   - High-frequency real-time emitters in `src/services/firestore.js` (`updatePartnerLocation`, `updatePartnerPresence`, `updatePartnerDeviceStatus`, `updatePartnerTyping`) invoked `mirrorSignalToLegacy`, doubling Firestore write traffic under active typing/presence bursts.
+4. **Media & Native Lifecycle Polish Gaps:**
+   - `AlbumPhotoTile` lacked responsive Cloudinary `srcSet`/`sizes` selection, async image decoding hints (`decoding="async"`), `content-visibility: auto` offscreen skipping (`offscreen-card`), and `AbortController` cleanup during prefetch.
+   - `src/App.jsx`'s `loadedImgsRef` decoded image tracking had no LRU bound (`cacheDecodedImage`).
+   - `MainActivity.java` restarted `PartnerSyncService` inside `onResume` without checking `PartnerSyncService.isRunning()`.
+   - `AgnnuWidgetStore.java` retained intermediate `raw` widget bitmaps when `rounded != raw`.
+
+---
+
+## 3. Implemented Optimizations & Telemetry Architecture
+
+- **React & Navigation (`src/App.jsx`, `src/components/CoupleSpaceView.jsx`, `src/components/DailyCheckinView.jsx`, `src/components/AlbumView.jsx`):**
+  - Replaced `AnimatePresence mode="popLayout"` with a lightweight compositor-only `<motion.div>` transition.
+  - Code-split `CoupleSpaceView` via `lazy()` (`71.82 KB` raw / `18.26 KB` gzip chunk).
+  - Memoized `CoupleSpaceView`, `DailyCheckinView`, `AlbumView`, and `AlbumPhotoTile` with `React.memo`.
+  - Replaced `transition-all` with `transition-opacity` / `transition-transform transition-opacity` and removed `backdrop-blur-sm` from the bottom `<nav>`.
+- **Bundle & Observability (`src/utils/monitoring.js`, `src/store/useAppStore.js`):**
+  - Dynamically deferred `import('@sentry/react')` (`453.83 KB` raw chunk only downloaded if `VITE_SENTRY_DSN` is configured; `0 KB` fetched otherwise).
+  - Added privacy-safe, toggleable (`setMonitoringEnabled` / `isMonitoringEnabled`) performance telemetry in `useAppStore.js` (`perfTelemetry`) capturing `longtask` counts/max duration, screen transition timings (`recordScreenTransition`), image cache hits/misses (`recordImageCacheEvent`), and offline sync durations/failures (`recordSyncTelemetry`). No message bodies, emails, coordinates, or tokens are logged.
+- **Images & Caching (`src/services/cloudinary.js`, `src/utils/imageCache.js`, `src/App.jsx`):**
+  - Added `getCloudinarySrcSet(url)` (`360w`, `560w`, `840w`, `f_auto,q_auto`) and applied `srcSet`/`sizes`, `decoding="async"`, `offscreen-card` (`content-visibility: auto`), and `AbortController` cleanup in `AlbumPhotoTile`.
+  - Added LRU promotion and `AbortSignal` support in `src/utils/imageCache.js` (`cacheRemoteMedia`) plus LRU bound (`20` entries via `cacheDecodedImage`) in `src/App.jsx`.
+- **Network & Sync (`src/services/firestore.js`, `src/services/offline/SyncEngine.js`):**
+  - Removed `mirrorSignalToLegacy` calls from `updatePartnerLocation`, `updatePartnerPresence`, `updatePartnerDeviceStatus`, and `updatePartnerTyping`.
+  - Timed local-first/cloud sync execution via `recordSyncTelemetry` in `SyncEngine.js`.
+- **Android Native (`android/app/src/main/java/com/anvesha/iloveyou/`):**
+  - Guarded `MainActivity.onResume` with `if (!PartnerSyncService.isRunning())`.
+  - Added `raw.recycle()` in `AgnnuWidgetStore.readAlbumBitmap` when `rounded != raw`.
+  - Verified existing `AgnnuSqlitePlugin.java` (`Executors.newSingleThreadExecutor()`) and adaptive `PartnerSyncService.java` cadence (`baseDelay = interactive ? 15L : 45L`).
+
+---
+
+## 4. Related P3 Reports
+
+- [P3_BENCHMARK_BASELINE.md](file:///Users/anujsandhu/Projects/anvesha/docs/project-audit/P3_BENCHMARK_BASELINE.md)
+- [P3_OPTIMIZATION_RESULTS.md](file:///Users/anujsandhu/Projects/anvesha/docs/project-audit/P3_OPTIMIZATION_RESULTS.md)
+- [P3_DEVICE_COMPATIBILITY.md](file:///Users/anujsandhu/Projects/anvesha/docs/project-audit/P3_DEVICE_COMPATIBILITY.md)
+- [P3_STRESS_TEST_RESULTS.md](file:///Users/anujsandhu/Projects/anvesha/docs/project-audit/P3_STRESS_TEST_RESULTS.md)

@@ -1,18 +1,18 @@
 {
-  "totalDeclared": 23,
-  "runtimeCount": 16,
-  "devCount": 7,
+  "totalDeclared": 24,
+  "runtimeCount": 14,
+  "devCount": 10,
   "unusedRuntimeDependencies": [],
   "outdatedStatus": "checked",
-  "outdatedCount": 5,
+  "outdatedCount": 4,
   "auditStatus": "checked",
   "vulnerabilities": {
     "info": 0,
     "low": 0,
     "moderate": 0,
-    "high": 5,
+    "high": 0,
     "critical": 0,
-    "total": 5
+    "total": 0
   },
   "inventory": [
     {
@@ -78,14 +78,6 @@
       "vulnerability": null
     },
     {
-      "name": "@tanstack/react-query",
-      "version": "5.108.4",
-      "kind": "runtime",
-      "usedInSource": true,
-      "outdated": null,
-      "vulnerability": null
-    },
-    {
       "name": "canvas-confetti",
       "version": "^1.9.4",
       "kind": "runtime",
@@ -107,7 +99,7 @@
       "kind": "runtime",
       "usedInSource": true,
       "outdated": null,
-      "vulnerability": "high"
+      "vulnerability": null
     },
     {
       "name": "framer-motion",
@@ -120,20 +112,6 @@
         "latest": "14.14.0",
         "dependent": "anvesha",
         "location": "/Users/anujsandhu/Projects/anvesha/node_modules/framer-motion"
-      },
-      "vulnerability": null
-    },
-    {
-      "name": "lucide-react",
-      "version": "^1.12.0",
-      "kind": "runtime",
-      "usedInSource": true,
-      "outdated": {
-        "current": "1.84.0",
-        "wanted": "1.87.0",
-        "latest": "1.87.0",
-        "dependent": "anvesha",
-        "location": "/Users/anujsandhu/Projects/anvesha/node_modules/lucide-react"
       },
       "vulnerability": null
     },
@@ -178,6 +156,14 @@
       "vulnerability": null
     },
     {
+      "name": "@eslint/js",
+      "version": "^10.0.1",
+      "kind": "dev",
+      "usedInSource": false,
+      "outdated": null,
+      "vulnerability": null
+    },
+    {
       "name": "@tailwindcss/vite",
       "version": "^4.2.2",
       "kind": "dev",
@@ -197,6 +183,22 @@
         "dependent": "anvesha",
         "location": "/Users/anujsandhu/Projects/anvesha/node_modules/@vitejs/plugin-react"
       },
+      "vulnerability": null
+    },
+    {
+      "name": "eslint",
+      "version": "^10.16.0",
+      "kind": "dev",
+      "usedInSource": false,
+      "outdated": null,
+      "vulnerability": null
+    },
+    {
+      "name": "globals",
+      "version": "^17.15.0",
+      "kind": "dev",
+      "usedInSource": false,
+      "outdated": null,
       "vulnerability": null
     },
     {

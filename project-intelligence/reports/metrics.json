@@ -4,59 +4,59 @@
     "version": "2.6.4"
   },
   "code": {
-    "totalSourceFiles": 102,
-    "totalLinesOfCode": 34702,
-    "jsModules": 86,
-    "javaModules": 8,
-    "buildScripts": 6,
+    "totalSourceFiles": 105,
+    "totalLinesOfCode": 35585,
+    "jsModules": 87,
+    "javaModules": 9,
+    "buildScripts": 7,
     "largestFiles": [
       {
         "path": "src/components/CoupleSpaceView.jsx",
         "ext": ".jsx",
         "lines": 3172,
-        "bytes": 139858,
-        "mtimeMs": 1796288919041,
-        "mtimeIso": "2026-12-03T09:08:39.041Z"
+        "bytes": 139878,
+        "mtimeMs": 1796305891050,
+        "mtimeIso": "2026-12-03T13:51:31.050Z"
       },
       {
         "path": "src/App.jsx",
         "ext": ".jsx",
-        "lines": 3103,
-        "bytes": 117824,
-        "mtimeMs": 1796288918137,
-        "mtimeIso": "2026-12-03T09:08:38.136Z"
+        "lines": 3105,
+        "bytes": 117370,
+        "mtimeMs": 1796306101421,
+        "mtimeIso": "2026-12-03T13:55:01.420Z"
       },
       {
         "path": "src/services/firestore.js",
         "ext": ".js",
-        "lines": 1814,
-        "bytes": 58891,
-        "mtimeMs": 1796289849184,
-        "mtimeIso": "2026-12-03T09:24:09.184Z"
+        "lines": 1911,
+        "bytes": 63252,
+        "mtimeMs": 1796305879282,
+        "mtimeIso": "2026-12-03T13:51:19.282Z"
       },
       {
         "path": "src/components/StudyTabView.jsx",
         "ext": ".jsx",
-        "lines": 1586,
-        "bytes": 71128,
-        "mtimeMs": 1796290466131,
-        "mtimeIso": "2026-12-03T09:34:26.131Z"
+        "lines": 1398,
+        "bytes": 62982,
+        "mtimeMs": 1796305885102,
+        "mtimeIso": "2026-12-03T13:51:25.101Z"
       },
       {
         "path": "src/components/WhisperChatModal.jsx",
         "ext": ".jsx",
-        "lines": 1049,
-        "bytes": 44524,
-        "mtimeMs": 1796283625792,
-        "mtimeIso": "2026-12-03T07:40:25.791Z"
+        "lines": 1076,
+        "bytes": 45713,
+        "mtimeMs": 1796306030487,
+        "mtimeIso": "2026-12-03T13:53:50.486Z"
       },
       {
         "path": "src/components/PortraitCanvas.jsx",
         "ext": ".jsx",
-        "lines": 1003,
-        "bytes": 37323,
-        "mtimeMs": 1796212519269,
-        "mtimeIso": "2026-12-02T11:55:19.269Z"
+        "lines": 1035,
+        "bytes": 38306,
+        "mtimeMs": 1796304933001,
+        "mtimeIso": "2026-12-03T13:35:33.000Z"
       },
       {
         "path": "src/components/Icons3D.jsx",
@@ -77,10 +77,10 @@
       {
         "path": "android/app/src/main/java/com/anvesha/iloveyou/AppPermissionsPlugin.java",
         "ext": ".java",
-        "lines": 902,
-        "bytes": 37295,
-        "mtimeMs": 1796283267972,
-        "mtimeIso": "2026-12-03T07:34:27.972Z"
+        "lines": 916,
+        "bytes": 37985,
+        "mtimeMs": 1796305708377,
+        "mtimeIso": "2026-12-03T13:48:28.376Z"
       },
       {
         "path": "src/components/DailyCheckinView.jsx",
@@ -95,31 +95,30 @@
   },
   "build": {
     "status": "success",
-    "durationMs": 57107,
-    "bundleSizeKb": 1994.95,
-    "assetCount": 29,
+    "durationMs": 77938,
+    "bundleSizeKb": 2524.77,
+    "assetCount": 35,
     "warningsCount": 0,
     "errorsCount": 0
   },
   "testing": {
-    "totalTests": 6,
-    "passedTests": 6,
-    "failedTests": 1,
+    "totalTests": 41,
+    "passedTests": 41,
+    "failedTests": 0,
     "skippedTests": 0,
     "functionalCoveragePct": 0
   },
   "security": {
     "totalFindings": 9,
     "openCritical": 0,
-    "openHigh": 1,
-    "openMedium": 1,
-    "npmAuditHigh": 5
+    "openHigh": 0,
+    "openMedium": 0,
+    "npmAuditHigh": 0
   },
   "environmentVarNames": [
     "VITE_ANDROID_APK_URL",
     "VITE_CLOUDINARY_CLOUD_NAME",
     "VITE_CLOUDINARY_FOLDER",
-    "VITE_CLOUDINARY_UPLOAD_PRESET",
     "VITE_FIREBASE_API_KEY",
     "VITE_FIREBASE_APP_ID",
     "VITE_FIREBASE_AUTH_DOMAIN",
@@ -127,8 +126,12 @@
     "VITE_FIREBASE_PROJECT_ID",
     "VITE_FIREBASE_STORAGE_BUCKET",
     "VITE_GITHUB_REPO",
-    "VITE_GROQ_API_KEY",
-    "VITE_GROQ_MODEL"
+    "VITE_GROQ_MODEL",
+    "VITE_GROQ_PROXY_URL",
+    "VITE_MEDIA_DESTROY_URL",
+    "VITE_MEDIA_SIGN_URL",
+    "VITE_PAIR_API_URL",
+    "VITE_SENTRY_DSN"
   ],
-  "personalPublicMediaCount": 5
+  "personalPublicMediaCount": 0
 }

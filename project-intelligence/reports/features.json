@@ -15,9 +15,9 @@
       "Browser Canvas 2D",
       "DeviceOrientationEvent"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-02T11:55:19.269Z",
-    "changedSincePrevious": false,
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:35:33.000Z",
+    "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Production build compiled cleanly + static inspection",
     "completionStatus": "Implemented",
@@ -43,8 +43,8 @@
     "apiDependencies": [
       "Cloudinary Upload API"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T09:24:09.184Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:55:01.420Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static code inspection + build compilation (build succeeded, runtime/E2E unexecuted)",
@@ -74,8 +74,8 @@
       "Cloudinary Upload API",
       "Firestore SDK"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T09:24:09.184Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:51:19.282Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static code inspection + build verification (build succeeded, runtime/E2E unexecuted)",
@@ -101,8 +101,8 @@
     "apiDependencies": [
       "Firestore SDK"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T09:24:09.184Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:51:31.050Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static code inspection + build check (build succeeded, runtime/E2E unexecuted)",
@@ -134,8 +134,8 @@
       "Navigator.vibrate",
       "Firestore SDK + REST"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T09:24:09.184Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:51:31.050Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static code inspection + Android compilation (build succeeded, runtime/E2E unexecuted)",
@@ -163,8 +163,8 @@
     "apiDependencies": [
       "Firestore SDK"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T09:24:09.184Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:51:31.050Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static code inspection + build check (build succeeded, runtime/E2E unexecuted)",
@@ -192,8 +192,8 @@
       "Firestore SDK",
       "Notification API / Capacitor LocalNotifications"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T09:24:09.184Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:55:01.420Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static code inspection (build succeeded, runtime/E2E unexecuted)",
@@ -221,8 +221,8 @@
       "Android LocationManager",
       "Firestore REST v1"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T09:24:09.184Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:55:01.420Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + Android Gradle compilation (build succeeded, runtime/E2E unexecuted)",
@@ -251,8 +251,8 @@
       "Firestore REST v1 polling (12s)",
       "Android NotificationManagerCompat"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T09:24:09.184Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:55:01.420Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + Android Gradle compilation (build succeeded, runtime/E2E unexecuted)",
@@ -278,8 +278,8 @@
     "apiDependencies": [
       "Framer Motion Reorder"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T09:08:39.041Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:51:31.050Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
@@ -307,8 +307,8 @@
     "apiDependencies": [
       "Firestore SDK"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T09:24:09.184Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:51:31.050Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
@@ -334,8 +334,8 @@
     "apiDependencies": [
       "Firestore SDK"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T09:24:09.184Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:51:31.050Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
@@ -364,8 +364,8 @@
       "canvas-confetti",
       "Firestore SDK"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T09:24:09.184Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:51:31.050Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
@@ -388,9 +388,9 @@
       "MediaDevices.getUserMedia",
       "Canvas toBlob"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-02T12:35:50.652Z",
-    "changedSincePrevious": false,
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:35:30.661Z",
+    "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
     "completionStatus": "Implemented but unverified",
@@ -412,8 +412,8 @@
     "apiDependencies": [
       "Firestore getDocFromServer + setDoc"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T09:24:09.184Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:51:19.282Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection (build succeeded, runtime/E2E unexecuted)",
@@ -446,8 +446,8 @@
       "Android BiometricPrompt",
       "WebAuthn PublicKeyCredential"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T09:24:09.184Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:51:19.282Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + Android APK R8 bytecode verification (build succeeded, runtime/E2E unexecuted)",
@@ -475,8 +475,8 @@
     "apiDependencies": [
       "Android ActivityCompat / Capacitor @Permission"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T08:58:27.339Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:48:49.638Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + Android APK build (build succeeded, runtime/E2E unexecuted)",
@@ -497,7 +497,7 @@
       "localStorage"
     ],
     "apiDependencies": [],
-    "testCoverage": "none",
+    "testCoverage": "partial",
     "lastModified": "2026-12-02T15:11:35.060Z",
     "changedSincePrevious": false,
     "missingPaths": [],
@@ -526,8 +526,8 @@
       "IndexedDB",
       "ServiceWorker"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T09:39:15.901Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:35:30.661Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
@@ -556,8 +556,8 @@
       "Firestore SDK",
       "Play Store URL"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T09:24:09.184Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:55:01.420Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + APK build (build succeeded, runtime/E2E unexecuted)",
@@ -584,8 +584,8 @@
       "Framer Motion",
       "Android OnBackPressedDispatcher"
     ],
-    "testCoverage": "none",
-    "lastModified": "2026-12-03T09:23:30.790Z",
+    "testCoverage": "partial",
+    "lastModified": "2026-12-03T13:55:01.420Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + APK/Vite build (build succeeded, runtime/E2E unexecuted)",
@@ -604,9 +604,9 @@
     "apiDependencies": [
       "GitHub Releases API (dormant)"
     ],
-    "testCoverage": "none",
+    "testCoverage": "partial",
     "lastModified": "2026-12-03T07:02:23.577Z",
-    "changedSincePrevious": true,
+    "changedSincePrevious": false,
     "missingPaths": [],
     "verificationStatus": "Static grep check (build succeeded, runtime/E2E unexecuted)",
     "completionStatus": "Deprecated",
@@ -626,14 +626,12 @@
     "apiDependencies": [
       "AndroidJUnit4"
     ],
-    "testCoverage": "broken_stub",
+    "testCoverage": "partial",
     "lastModified": null,
-    "changedSincePrevious": false,
+    "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Gradle applicationId cross-check",
-    "completionStatus": "Broken",
-    "knownIssues": [
-      "Asserts 'com.getcapacitor.app' instead of 'agunnu.vercel.app'"
-    ]
+    "completionStatus": "Implemented but unverified",
+    "knownIssues": []
   }
 ]

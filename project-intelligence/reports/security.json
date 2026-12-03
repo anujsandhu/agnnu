@@ -6,32 +6,11 @@
       "info": 0,
       "low": 0,
       "moderate": 0,
-      "high": 5,
+      "high": 0,
       "critical": 0,
-      "total": 5
+      "total": 0
     },
-    "packages": [
-      {
-        "name": "@firebase/firestore",
-        "severity": "high"
-      },
-      {
-        "name": "@firebase/firestore-compat",
-        "severity": "high"
-      },
-      {
-        "name": "@grpc/grpc-js",
-        "severity": "high"
-      },
-      {
-        "name": "firebase",
-        "severity": "high"
-      },
-      {
-        "name": "tar",
-        "severity": "high"
-      }
-    ]
+    "packages": []
   },
   "hygieneChecks": {
     "cleartextTrafficDisabled": true,
@@ -41,10 +20,10 @@
   },
   "summary": {
     "critical": 0,
-    "high": 1,
-    "medium": 1,
+    "high": 0,
+    "medium": 0,
     "low": 0,
-    "totalOpen": 2,
+    "totalOpen": 0,
     "totalTracked": 9,
     "xssAndSecretHygienePassed": true
   },
@@ -62,7 +41,7 @@
       "lastDetected": "2026-12-02T16:08:06.511Z",
       "status": "FIXED",
       "recommendedRemediation": "Enable Firebase Authentication and restrict firestore.rules to allowlisted authenticated couple UIDs + schema rules.",
-      "verificationEvidence": "Verified resolved at 2026-12-03T13:05:13.090Z: openFirestoreRules=false, hasFirebaseAuthUsage=true"
+      "verificationEvidence": "Verified resolved at 2026-12-03T13:59:55.649Z: openFirestoreRules=false, hasFirebaseAuthUsage=true"
     },
     {
       "id": "SEC-CRIT-02",
@@ -77,7 +56,7 @@
       "lastDetected": "2026-12-02T12:44:52.954Z",
       "status": "FIXED",
       "recommendedRemediation": "Remove hardcoded DEFAULT_PIN, derive PIN hashes with random per-user salt + PBKDF2 (>=100k rounds), and bind session locks to Auth.",
-      "verificationEvidence": "Verified resolved at 2026-12-03T13:05:13.090Z: hasStaticLockSalt=false, hasDefaultPinFallback=false"
+      "verificationEvidence": "Verified resolved at 2026-12-03T13:59:55.649Z: hasStaticLockSalt=false, hasDefaultPinFallback=false"
     },
     {
       "id": "SEC-HIGH-01",
@@ -92,7 +71,7 @@
       "lastDetected": "2026-12-02T12:44:52.954Z",
       "status": "FIXED",
       "recommendedRemediation": "Replace REST polling + SharedPreferences key storage with FCM push notifications or EncryptedSharedPreferences + X-Goog-Api-Key headers.",
-      "verificationEvidence": "Verified resolved at 2026-12-03T13:05:13.090Z: unencryptedAndroidPrefs=false, apiKeyInAndroidQuery=false"
+      "verificationEvidence": "Verified resolved at 2026-12-03T13:59:55.649Z: unencryptedAndroidPrefs=false, apiKeyInAndroidQuery=false"
     },
     {
       "id": "SEC-HIGH-02",
@@ -107,7 +86,7 @@
       "lastDetected": "2026-12-02T12:44:52.954Z",
       "status": "FIXED",
       "recommendedRemediation": "Proxy image upload signing and deletion through authenticated serverless endpoints checking Firebase ID tokens.",
-      "verificationEvidence": "Verified resolved at 2026-12-03T13:05:13.090Z: cloudinaryUnsignedPreset=false, cloudinaryDeleteOrphan=false"
+      "verificationEvidence": "Verified resolved at 2026-12-03T13:59:55.649Z: cloudinaryUnsignedPreset=false, cloudinaryDeleteOrphan=false"
     },
     {
       "id": "SEC-HIGH-03",
@@ -122,22 +101,22 @@
       "lastDetected": "2026-12-02T12:44:52.954Z",
       "status": "FIXED",
       "recommendedRemediation": "Use crypto.getRandomValues(), add 15-minute TTL, and enforce atomic single-use pairing via server transaction.",
-      "verificationEvidence": "Verified resolved at 2026-12-03T13:05:13.090Z: mathRandomPairingCode=false"
+      "verificationEvidence": "Verified resolved at 2026-12-03T13:59:55.649Z: mathRandomPairingCode=false"
     },
     {
       "id": "SEC-HIGH-04",
       "severity": "HIGH",
-      "description": "npm audit reports 5 high and 0 critical dependency vulnerabilities.",
-      "evidence": "packages=@firebase/firestore(high), @firebase/firestore-compat(high), @grpc/grpc-js(high), firebase(high), tar(high)",
+      "description": "npm audit reports 0 high and 0 critical dependency vulnerabilities.",
+      "evidence": "packages=none",
       "affectedFiles": [
         "package.json",
         "package-lock.json"
       ],
       "firstDetected": "2026-12-02T07:17:51.190Z",
       "lastDetected": "2026-12-03T13:05:13.090Z",
-      "status": "OPEN",
+      "status": "FIXED",
       "recommendedRemediation": "Upgrade firebase / @capacitor/cli transitive trees cleanly (`@grpc/grpc-js`, `tar`) and re-run npm audit.",
-      "verificationEvidence": "Executed npm audit --json (status: checked)"
+      "verificationEvidence": "Verified resolved at 2026-12-03T13:59:55.649Z: packages=none"
     },
     {
       "id": "SEC-MED-01",
@@ -151,7 +130,7 @@
       "lastDetected": "2026-12-02T12:44:52.954Z",
       "status": "FIXED",
       "recommendedRemediation": "Restrict BiometricPrompt authenticators to BIOMETRIC_STRONG | BIOMETRIC_WEAK with negative app PIN fallback if isolation from device lockscreen is desired.",
-      "verificationEvidence": "Verified resolved at 2026-12-03T13:05:13.090Z: deviceCredentialBiometricFallback=false"
+      "verificationEvidence": "Verified resolved at 2026-12-03T13:59:55.649Z: deviceCredentialBiometricFallback=false"
     },
     {
       "id": "SEC-MED-02",
@@ -164,9 +143,9 @@
       ],
       "firstDetected": "2026-12-02T07:17:51.190Z",
       "lastDetected": "2026-12-03T13:05:13.090Z",
-      "status": "OPEN",
+      "status": "FIXED",
       "recommendedRemediation": "Move personal portraits behind authenticated cloud storage prior to any public deployment or Play Store release.",
-      "verificationEvidence": "Scanned public/ directory for non-icon static portrait JPEGs"
+      "verificationEvidence": "Verified resolved at 2026-12-03T13:59:55.649Z: personalPublicMedia=undefined"
     },
     {
       "id": "SEC-MED-03",
@@ -180,7 +159,7 @@
       "lastDetected": "2026-12-02T12:44:52.954Z",
       "status": "FIXED",
       "recommendedRemediation": "Add strict Content-Security-Policy and Strict-Transport-Security headers in vercel.json.",
-      "verificationEvidence": "Verified resolved at 2026-12-03T13:05:13.090Z: hasCspHeader=true, hasHstsHeader=true"
+      "verificationEvidence": "Verified resolved at 2026-12-03T13:59:55.649Z: hasCspHeader=true, hasHstsHeader=true"
     }
   ]
 }

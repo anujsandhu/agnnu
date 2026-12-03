@@ -1,49 +1,226 @@
-# Complete Feature Inventory
+# Complete Feature Inventory (Live Snapshot)
 
-> **Snapshot:** `2026-12-03T130513Z` · **Revision:** `main@0c0d227` (`v2.6.4`, build `38`)  
-> **Audited Features:** `32` features (`F-01`..`F-32`) — inspected across actual React, V5 offline, Firestore, and Android Java sources. Do **not** conflate UI presence with verified multi-device production readiness.
+> **Generated:** 2026-12-03T13:59:55.685Z | **Snapshot:** `2026-12-03T135955Z` | **Git:** `main@ed0610d`
 
 ## Status Distribution
 
-- **Implemented & Unit-Tested:** `9`
-- **Implemented (Unverified Runtime / Hardware):** `8`
-- **Partially Implemented (Architectural / Env Gaps):** `12`
-- **Broken:** `2`
-- **Deprecated:** `1`
+- **Implemented:** 1
+- **Partially implemented:** 10
+- **Implemented but unverified:** 11
+- **Deprecated:** 1
 
-## Master Feature Registry
+## Feature Matrix (23 Features)
 
-| ID | Feature | UI | Backend / Storage | Native Android | Offline | Tests | Status |
-| :--- | :--- | :--- | :--- | :--- | :---: | :---: | :--- |
-| F-01 | Living ASCII / Emoji Portrait Canvas | `PortraitCanvas.jsx` | `portraits.js` + Worker | WebView GPU | Yes | Partial (Worker) | **Implemented** |
-| F-02 | Shared Cloud Album & Pinch-Zoom Lightbox | `AlbumView.jsx`, `PinchZoomViewer.jsx` | `portraits` + Cloudinary + `imageCache` | File/Gallery | Cached IDB / Sync queued | None | **Partially Implemented** |
-| F-03 | Daily Morning/Evening Photo Check-Ins | `DailyCheckinView.jsx`, `istTime.js` | `dailyCheckins` + `CheckinsRepo` + `SyncEngine` | Camera + Notifications | Full outbox | `agnnu-v5` (Scen. 15) | **Implemented & Unit-Tested** |
-| F-04 | Secret Sealed Whisper (Mini Card) | `CoupleSpaceView.jsx` | `coupleSignals` + legacy mirror | `PartnerSyncService` | Dual-path queued | `agnnu-v4` | **Implemented (Dual-Path Debt)** |
-| F-05 | Couple Alarm / Buzzer | `CoupleSpaceView.jsx`, `AlarmOverlayModal.jsx`, `alarmAudio.js` | `coupleSignals.activeAlarm` | High-priority notif channel | Online required | None | **Implemented (Unverified Hardware)** |
-| F-06 | Moods & Live Touch Pings | `CoupleSpaceView.jsx`, `QuickTraySheet.jsx` | `coupleSignals` + `SyncEngine` (`MOOD_UPDATE`) | Haptics + Vibration | Queued | None | **Implemented (Unverified Runtime)** |
-| F-07 | Live Typing Indicator | `typingIndicator.js`, `WhisperChatModal.jsx` | `coupleSignals.typing` | Silent live notification | N/A | None | **Implemented (Unverified Hardware)** |
-| F-08 | Live GPS Distance & Maps Deep Link | `App.jsx`, `CoupleSpaceView.jsx` | `coupleSignals.locations` + `SyncEngine` | `LocationManager` FGS | Last cached | None | **Partially Implemented** *(Web closed no BG GPS; Android REST auth gap)* |
-| F-09 | Presence & Activity Notifications | `App.jsx`, `notifications.js` | `coupleSignals.presence` | `PartnerSyncService` (4s/12s poll) | Cached last-seen | None | **Partially Implemented** *(Polling instead of FCM; REST no Bearer token)* |
-| F-10 | Draggable Dashboard Us Tiles | `CoupleSpaceView.jsx`, `tileOrder.js` | `localStorage` | Touch drag (`Reorder.Group`) | Full | `agnnu-v4` | **Implemented & Unit-Tested** |
-| F-11 | Daily IST Prompt & Custom Questions | `CoupleSpaceView.jsx`, `groq.js`, `istTime.js` | `coupleLive.dailyAnswers` (1 MiB growth risk) | Notification triggers | Cached daily line | `agnnu-v4` | **Partially Implemented** |
-| F-12 | Shared Bucket List & Love Notes | `CoupleSpaceView.jsx`, `OfflineRepositories.js` | `bucketList`, `loveNotes` + `SyncEngine` | Native SQLite | Tombstones + Conflicts | `agnnu-v4`, `agnnu-v5` | **Implemented & Unit-Tested** |
-| F-13 | Special Occasions & Milestone Celebrations | `CoupleSpaceView.jsx`, `istTime.js` | `specialDates` + `SyncEngine` | Local reminder notifications | Outbox | None | **Implemented (Unverified Runtime)** |
-| F-14 | Camera & Gallery Capture Modal | `CameraCaptureModal.jsx` | `imageCache.compressImageForCache` | Android Camera perm | Local preview | None | **Implemented (Unverified Hardware)** |
-| F-15 | One-Time Secret Code Device Pairing | `IdentityPickerModal.jsx` | `coupleMembers` + `coupleSignals.pairing` | `AgnnuSecurePrefs` | Cached identity (`identityPersistence.js`) | `agnnu-v4` | **Broken Security Scope** *(Anonymous UID self-registration bypasses couple isolation)* |
-| F-16 | App Lock (PIN + Biometric/WebAuthn) | `AppLock.jsx`, `appLock.js` | PBKDF2 100k rounds + `appSettings/lock` | `BiometricPrompt` (Strong/Weak) | Full offline | `agnnu-v5` (Scen. 17) | **Implemented & Unit-Tested** |
-| F-17 | Mandatory Permissions Gate | `PermissionGateModal.jsx` | `AppPermissionsPlugin.java` (`901 LOC`) | Location / Camera / Notif / Exact Alarm | Offline | None | **Implemented (Unverified Hardware)** |
-| F-18 | Theme Tokens & Custom Wallpapers | `ProfileSettingsView.jsx`, `designTokens.js` | `coupleSignals.wallpaper` + `localStorage` | `StatusBar` edge styling | Full | `agnnu-v4` | **Implemented & Unit-Tested** |
-| F-19 | Offline Wall & Media Blob Cache | `OfflineModal.jsx`, `imageCache.js` | IndexedDB `living_portrait_cache_v1` | WebView IDB | Offline fallback | None | **Partially Implemented** *(Blob URLs leaked on eviction; modal hides cached album in some paths)* |
-| F-20 | Play Store Native Update Modal | `UpdateModal.jsx`, `appUpdater.js` | Play Core `AppUpdateManager` + `appSettings/appRelease` | Immediate/Flexible flow + Worker alerts | Version cached | None | **Partially Implemented** *(Worker REST lacks Bearer token under strict rules)* |
-| F-21 | Floating 4-Tab Nav Dock & Quick Tray | `App.jsx`, `QuickTraySheet.jsx` | Local state + `QuickActions` | Capacitor Haptics + Back bridge | Full | None | **Implemented (Unverified Hardware)** |
-| F-22 | Legacy GitHub APK Updater Helpers | `appUpdater.js` | GitHub raw/releases JSON | Deprecated by AAB Play path | Offline safe | None | **Deprecated** |
-| F-23 | Android Instrumented AppContext Test | `ExampleInstrumentedTest.java` | N/A | Espresso/AndroidJUnit4 | N/A | **Fails** | **Broken** *(Asserts `com.getcapacitor.app` vs `agunnu.vercel.app`)* |
-| F-24 | **NEW:** Full Whisper Chat (Retention, Reactions, Replies) | `WhisperChatModal.jsx`, `WhisperProfileSheet.jsx`, `chatPreferences.js` | `conversations/main/messages` + `MessagingEngine` + `AttachmentQueue` | Image upload queue + Haptics + Swipe-to-reply | Full outbox & tombstones | `agnnu-v4`, `agnnu-v5` | **Implemented & Unit-Tested** |
-| F-25 | **NEW:** Device-Aware AI Hinglish/English Pushes | `groq.js`, `firestore.js` | `coupleSignals.lastAiPush` & `deviceStatus` | Battery/DND/Network status push | Fallback templates | `agnnu-v4` | **Partially Implemented** *(Groq key compiled client-side unless `/api/groq` configured)* |
-| F-26 | **NEW:** Android Home Screen Widget (`4x3`) | Deep links (`MainActivity.java`) | `AgnnuWidgetStore` + `coupleSignals` REST | `AgnnuCoupleWidgetProvider` + Bitmaps | Cached widget prefs | None | **Partially Implemented** *(REST fetch lacks Bearer token under strict rules)* |
-| F-27 | **NEW:** In-App Date Picker & Google/ICS Calendar Export | `InAppDatePicker.jsx`, `calendarIntegration.js` | `.ics` generator + Google Calendar URL | Capacitor browser / Calendar intent | Full | `agnnu-v4` | **Implemented & Unit-Tested** |
-| F-28 | **NEW:** Study Tab (Subjects, Timer, YouTube Audio, AI Quiz, Streak, Partner Tests) | `StudyTabView.jsx`, `StudyMusicPlayer.jsx`, `StudyHeatmap.jsx`, `PartnerQuizHub.jsx`, `StudyWalkthroughModal.jsx` | `studyStorage.js` + `groq.js` + `studyProgress`/`studyChallenges` | Local study notifications (`5100..5149`) | Local + offline quiz bank | `agnnu-v4` | **Partially Implemented** *(Tasks/logs use raw `localStorage` instead of `LocalDatabase`/`SyncEngine`)* |
-| F-29 | **NEW:** V5 LocalDatabase & Persistent SyncEngine | `SyncStatusPill.jsx` (hidden in UI per preference) | `LocalDatabase`, `DexieAdapter`, `SQLiteAdapter`, `SyncEngine`, `SyncQueue`, `AgnnuSyncWorker` | SQLite `kv_records` + WorkManager 15m | Full ACID-like outbox | `agnnu-v5` (13 scenarios) | **Implemented & Unit-Tested** *(Native WorkManager REST sync stubbed/limited)* |
-| F-30 | **NEW:** Signed Serverless API Proxy Layer | `cloudinary.js`, `groq.js` | `api/media/sign.js`, `api/media/destroy.js`, `api/groq.js` | Android uses unsigned fallback when no origin configured | Fallback only | None | **Partially Implemented** *(Missing `isCoupleMember` verification in `/api/media/*`)* |
-| F-31 | **NEW:** Pre-V5 Data Migration & Seed Tombstones | Transparent boot hook | `LocalDatabase.migrateLegacyLocalStorage`, `deletedSeeds` | One-time native/IDB check | Full | `agnnu-v4`, `agnnu-v5` | **Implemented & Unit-Tested** |
-| F-32 | **NEW:** Telemetry & Privacy-Scrubbed Sentry | `monitoring.js`, `useAppStore.js` | `@sentry/react` (`scrubSensitiveEvent`) | None (no native Crashlytics) | Local store only | `agnnu-v4` | **Partially Implemented** *(`VITE_SENTRY_DSN` unset in `.env` & CI)* |
+| ID | Feature | Status | Tests | Delta | Key Paths |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| F-01 | Living ASCII / Emoji Portrait Engine | **Implemented** | partial | Modified | `src/components/PortraitCanvas.jsx`, `src/data/portraits.js` |
+| F-02 | Shared Cloud Album & Lightbox | **Partially implemented** | partial | Modified | `src/components/AlbumView.jsx`, `src/App.jsx` |
+| F-03 | Mandatory Daily Morning & Evening Photo Check-Ins | **Partially implemented** | partial | Modified | `src/components/DailyCheckinView.jsx`, `src/utils/istTime.js` |
+| F-04 | Secret Sealed Whisper | **Implemented but unverified** | partial | Modified | `src/components/CoupleSpaceView.jsx`, `src/services/firestore.js` |
+| F-05 | One-Click Couple Alarm / Buzzer | **Implemented but unverified** | partial | Modified | `src/components/CoupleSpaceView.jsx`, `src/components/QuickTraySheet.jsx` |
+| F-06 | Moods & Live Touch Pings | **Implemented but unverified** | partial | Modified | `src/components/CoupleSpaceView.jsx`, `src/components/QuickTraySheet.jsx` |
+| F-07 | Live Typing Indicator & Push Alerts | **Implemented but unverified** | partial | Modified | `src/utils/typingIndicator.js`, `src/App.jsx` |
+| F-08 | Live GPS Distance & Maps Link | **Partially implemented** | partial | Modified | `src/App.jsx`, `src/components/CoupleSpaceView.jsx` |
+| F-09 | Real-Time Online Presence & Activity Notifications | **Partially implemented** | partial | Modified | `src/App.jsx`, `src/utils/notifications.js` |
+| F-10 | Customizable Drag-and-Drop Us Tiles | **Implemented but unverified** | partial | Modified | `src/components/CoupleSpaceView.jsx`, `src/utils/tileOrder.js` |
+| F-11 | Quick Notes & Daily IST Prompt | **Partially implemented** | partial | Modified | `src/components/CoupleSpaceView.jsx`, `src/data/quickActions.js` |
+| F-12 | Shared Bucket List & Love Notes | **Partially implemented** | partial | Modified | `src/components/CoupleSpaceView.jsx`, `src/services/firestore.js` |
+| F-13 | Special Occasions & Milestone Celebrations | **Implemented but unverified** | partial | Modified | `src/components/CoupleSpaceView.jsx`, `src/utils/istTime.js` |
+| F-14 | In-App Camera & Gallery Capture Modal | **Implemented but unverified** | partial | Modified | `src/components/CameraCaptureModal.jsx`, `src/utils/imageCache.js` |
+| F-15 | One-Time Secret Code Device Pairing | **Partially implemented** | partial | Modified | `src/components/IdentityPickerModal.jsx`, `src/services/firestore.js` |
+| F-16 | App Lock (PIN + Native BiometricPrompt / WebAuthn) | **Partially implemented** | partial | Modified | `src/components/AppLock.jsx`, `src/utils/appLock.js` |
+| F-17 | Mandatory Permissions Gate | **Implemented but unverified** | partial | Modified | `src/components/PermissionGateModal.jsx`, `src/utils/notifications.js` |
+| F-18 | Theme & Non-Personal App Wallpapers | **Implemented but unverified** | partial | Unchanged | `src/components/ProfileSettingsView.jsx`, `src/data/themesAndWallpapers.js` |
+| F-19 | Offline Mode & IndexedDB Media Cache | **Partially implemented** | partial | Modified | `src/utils/imageCache.js`, `src/components/OfflineModal.jsx` |
+| F-20 | Play Store Native Update Modal | **Partially implemented** | partial | Modified | `src/components/UpdateModal.jsx`, `src/utils/appUpdater.js` |
+| F-21 | Floating Bottom Dock, Quick Tray & Android M3 Motion | **Implemented but unverified** | partial | Modified | `src/App.jsx`, `src/components/QuickTraySheet.jsx` |
+| F-22 | GitHub Release APK Auto-Updater Helpers | **Deprecated** | partial | Unchanged | `src/utils/appUpdater.js` |
+| F-23 | Android Instrumented App Context Test | **Implemented but unverified** | partial | Modified | `android/app/src/androidTest/java/com/getcapacitor/myapp/ExampleInstrumentedTest.java` |
+
+---
+
+## Verified Details
+
+### F-01: Living ASCII / Emoji Portrait Engine
+- **Status:** Implemented | **Verification:** Production build compiled cleanly + static inspection
+- **Last Modified:** 2026-12-03T13:35:33.000Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/components/PortraitCanvas.jsx`, `src/data/portraits.js`
+- **Backend / Native:** None
+- **Database Dependencies:** portraits (optional custom portraits)
+- **Known Issues:** Continuous requestAnimationFrame loop in active living mode drains mobile battery if left open
+
+### F-02: Shared Cloud Album & Lightbox
+- **Status:** Partially implemented | **Verification:** Static code inspection + build compilation (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:55:01.420Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/components/AlbumView.jsx`, `src/App.jsx`
+- **Backend / Native:** `src/services/cloudinary.js`, `src/services/firestore.js`
+- **Database Dependencies:** portraits
+- **Known Issues:** Deleting photo leaves Cloudinary image orphaned CDN-side; Offline wall hides already cached IndexedDB album photos
+
+### F-03: Mandatory Daily Morning & Evening Photo Check-Ins
+- **Status:** Partially implemented | **Verification:** Static code inspection + build verification (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:51:19.282Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/components/DailyCheckinView.jsx`, `src/utils/istTime.js`
+- **Backend / Native:** `src/services/firestore.js`, `src/services/cloudinary.js`
+- **Database Dependencies:** dailyCheckins, portraits
+- **Known Issues:** Streak calculation capped at 30 days due to query limit(30); Client clock manipulation can shift IST slots
+
+### F-04: Secret Sealed Whisper
+- **Status:** Implemented but unverified | **Verification:** Static code inspection + build check (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:51:31.050Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/components/CoupleSpaceView.jsx`
+- **Backend / Native:** `src/services/firestore.js`
+- **Database Dependencies:** appSettings/coupleLive
+- **Known Issues:** Stores plaintext whisper in unauthenticated world-readable Firestore document
+
+### F-05: One-Click Couple Alarm / Buzzer
+- **Status:** Implemented but unverified | **Verification:** Static code inspection + Android compilation (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:51:31.050Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/components/CoupleSpaceView.jsx`, `src/components/QuickTraySheet.jsx`, `src/components/AlarmOverlayModal.jsx`, `src/utils/alarmAudio.js`
+- **Backend / Native:** `src/services/firestore.js`, `android/app/src/main/java/com/anvesha/iloveyou/PartnerSyncService.java`
+- **Database Dependencies:** appSettings/coupleSignals, appSettings/coupleLive
+- **Known Issues:** Autoplay blocks ringtone in fresh desktop browser tabs prior to user gesture
+
+### F-06: Moods & Live Touch Pings
+- **Status:** Implemented but unverified | **Verification:** Static code inspection + build check (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:51:31.050Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/components/CoupleSpaceView.jsx`, `src/components/QuickTraySheet.jsx`, `src/data/quickActions.js`
+- **Backend / Native:** `src/services/firestore.js`
+- **Database Dependencies:** appSettings/coupleSignals, appSettings/coupleLive
+- **Known Issues:** No rate limiting or schema checks on Firestore writes
+
+### F-07: Live Typing Indicator & Push Alerts
+- **Status:** Implemented but unverified | **Verification:** Static code inspection (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:55:01.420Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/utils/typingIndicator.js`, `src/App.jsx`
+- **Backend / Native:** `src/services/firestore.js`, `src/utils/notifications.js`
+- **Database Dependencies:** appSettings/coupleSignals
+- **Known Issues:** None recorded
+
+### F-08: Live GPS Distance & Maps Link
+- **Status:** Partially implemented | **Verification:** Static inspection + Android Gradle compilation (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:55:01.420Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/App.jsx`, `src/components/CoupleSpaceView.jsx`, `src/utils/istTime.js`
+- **Backend / Native:** `android/app/src/main/java/com/anvesha/iloveyou/PartnerSyncService.java`, `src/services/firestore.js`
+- **Database Dependencies:** appSettings/coupleSignals
+- **Known Issues:** Closed PWA browsers receive no background GPS updates; Android manifest omits ACCESS_BACKGROUND_LOCATION
+
+### F-09: Real-Time Online Presence & Activity Notifications
+- **Status:** Partially implemented | **Verification:** Static inspection + Android Gradle compilation (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:55:01.420Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/App.jsx`, `src/utils/notifications.js`
+- **Backend / Native:** `android/app/src/main/java/com/anvesha/iloveyou/PartnerSyncService.java`, `src/services/firestore.js`
+- **Database Dependencies:** appSettings/coupleSignals
+- **Known Issues:** 12s HTTP GET polling drains battery (~14.4k reads/day/couple) vs FCM push; Does not fire when web PWA tab is closed
+
+### F-10: Customizable Drag-and-Drop Us Tiles
+- **Status:** Implemented but unverified | **Verification:** Static inspection + production build (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:51:31.050Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/components/CoupleSpaceView.jsx`, `src/utils/tileOrder.js`, `src/components/ProfileSettingsView.jsx`
+- **Backend / Native:** None
+- **Database Dependencies:** localStorage (anvesha_us_tile_order_v1_*)
+- **Known Issues:** Unused moveTileBy & swapTiles helpers remain in tileOrder.js
+
+### F-11: Quick Notes & Daily IST Prompt
+- **Status:** Partially implemented | **Verification:** Static inspection + production build (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:51:31.050Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/components/CoupleSpaceView.jsx`, `src/data/quickActions.js`, `src/utils/istTime.js`
+- **Backend / Native:** `src/services/firestore.js`
+- **Database Dependencies:** appSettings/coupleSignals, appSettings/coupleLive
+- **Known Issues:** dailyAnswers map grows unbounded inside single coupleLive document
+
+### F-12: Shared Bucket List & Love Notes
+- **Status:** Partially implemented | **Verification:** Static inspection + production build (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:51:31.050Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/components/CoupleSpaceView.jsx`
+- **Backend / Native:** `src/services/firestore.js`
+- **Database Dependencies:** bucketList, loveNotes
+- **Known Issues:** Deleting all items resets list back to sample defaults; No delete confirmation modal
+
+### F-13: Special Occasions & Milestone Celebrations
+- **Status:** Implemented but unverified | **Verification:** Static inspection + production build (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:51:31.050Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/components/CoupleSpaceView.jsx`, `src/utils/istTime.js`, `src/utils/confetti.js`
+- **Backend / Native:** `src/services/firestore.js`
+- **Database Dependencies:** specialDates
+- **Known Issues:** Origin date 2026-11-18 IST is hardcoded
+
+### F-14: In-App Camera & Gallery Capture Modal
+- **Status:** Implemented but unverified | **Verification:** Static inspection + production build (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:35:30.661Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/components/CameraCaptureModal.jsx`, `src/utils/imageCache.js`
+- **Backend / Native:** None
+- **Database Dependencies:** None
+- **Known Issues:** None recorded
+
+### F-15: One-Time Secret Code Device Pairing
+- **Status:** Partially implemented | **Verification:** Static inspection (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:51:19.282Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/components/IdentityPickerModal.jsx`
+- **Backend / Native:** `src/services/firestore.js`
+- **Database Dependencies:** appSettings/coupleSignals
+- **Known Issues:** Uses Math.random() instead of Web Crypto; No expiration TTL or rate limit; Switch profile picker allows role switch without server auth
+
+### F-16: App Lock (PIN + Native BiometricPrompt / WebAuthn)
+- **Status:** Partially implemented | **Verification:** Static inspection + Android APK R8 bytecode verification (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:51:19.282Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/components/AppLock.jsx`, `src/utils/appLock.js`, `src/components/ProfileSettingsView.jsx`
+- **Backend / Native:** `android/app/src/main/java/com/anvesha/iloveyou/AppPermissionsPlugin.java`, `src/services/firestore.js`
+- **Database Dependencies:** appSettings/lock, localStorage, sessionStorage
+- **Known Issues:** Static salt & hardcoded fallback PIN 1225; Cooldown modifiable via localStorage; Native BiometricPrompt untested on hardware here
+
+### F-17: Mandatory Permissions Gate
+- **Status:** Implemented but unverified | **Verification:** Static inspection + Android APK build (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:48:49.638Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/components/PermissionGateModal.jsx`, `src/utils/notifications.js`
+- **Backend / Native:** `android/app/src/main/java/com/anvesha/iloveyou/AppPermissionsPlugin.java`
+- **Database Dependencies:** SharedPreferences agnnu_perm_prefs
+- **Known Issues:** None recorded
+
+### F-18: Theme & Non-Personal App Wallpapers
+- **Status:** Implemented but unverified | **Verification:** Static inspection + Vite build (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-02T15:11:35.060Z | **Touched Since Prior Audit:** No
+- **Frontend:** `src/components/ProfileSettingsView.jsx`, `src/data/themesAndWallpapers.js`, `src/index.css`
+- **Backend / Native:** None
+- **Database Dependencies:** localStorage
+- **Known Issues:** Personal built-in portraits still reside under public/*.jpeg for Living Portrait tab
+
+### F-19: Offline Mode & IndexedDB Media Cache
+- **Status:** Partially implemented | **Verification:** Static inspection + production build (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:35:30.661Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/utils/imageCache.js`, `src/components/OfflineModal.jsx`, `src/utils/network.js`, `public/sw.js`
+- **Backend / Native:** None
+- **Database Dependencies:** IndexedDB living_portrait_cache_v1, CacheStorage iloveyou-app-v5
+- **Known Issues:** blobUrlCache never revokes evicted ObjectURLs; Skeletons.jsx retains stale outer section padding
+
+### F-20: Play Store Native Update Modal
+- **Status:** Partially implemented | **Verification:** Static inspection + APK build (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:55:01.420Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/components/UpdateModal.jsx`, `src/utils/appUpdater.js`, `src/App.jsx`
+- **Backend / Native:** `src/services/firestore.js`
+- **Database Dependencies:** appSettings/appRelease
+- **Known Issues:** No host validation on dynamic playUrl before window.open
+
+### F-21: Floating Bottom Dock, Quick Tray & Android M3 Motion
+- **Status:** Implemented but unverified | **Verification:** Static inspection + APK/Vite build (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T13:55:01.420Z | **Touched Since Prior Audit:** Yes
+- **Frontend:** `src/App.jsx`, `src/components/QuickTraySheet.jsx`, `src/components/Icons3D.jsx`, `src/utils/androidMotion.js`
+- **Backend / Native:** `android/app/src/main/java/com/anvesha/iloveyou/MainActivity.java`
+- **Database Dependencies:** None
+- **Known Issues:** None recorded
+
+### F-22: GitHub Release APK Auto-Updater Helpers
+- **Status:** Deprecated | **Verification:** Static grep check (build succeeded, runtime/E2E unexecuted)
+- **Last Modified:** 2026-12-03T07:02:23.577Z | **Touched Since Prior Audit:** No
+- **Frontend:** `src/utils/appUpdater.js`
+- **Backend / Native:** None
+- **Database Dependencies:** None
+- **Known Issues:** parseGitHubRelease and pickNewestCandidate are orphaned dead code
+
+### F-23: Android Instrumented App Context Test
+- **Status:** Implemented but unverified | **Verification:** Gradle applicationId cross-check
+- **Last Modified:** n/a | **Touched Since Prior Audit:** Yes
+- **Frontend:** None
+- **Backend / Native:** `android/app/src/androidTest/java/com/getcapacitor/myapp/ExampleInstrumentedTest.java`
+- **Database Dependencies:** None
+- **Known Issues:** None recorded

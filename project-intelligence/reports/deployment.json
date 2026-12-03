@@ -442,9 +442,9 @@
       },
       {
         "name": "agnnu-v2.6.4-play.aab",
-        "bytes": 4320930,
+        "bytes": 4317414,
         "mb": 4.12,
-        "mtimeIso": "2026-12-03T09:42:42.819Z"
+        "mtimeIso": "2026-12-03T13:58:24.844Z"
       },
       {
         "name": "testers.csv",
@@ -456,7 +456,7 @@
         "name": "version.json",
         "bytes": 350,
         "mb": 0,
-        "mtimeIso": "2026-12-03T09:42:42.848Z"
+        "mtimeIso": "2026-12-03T13:58:24.886Z"
       }
     ]
   },
