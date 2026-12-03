@@ -917,12 +917,64 @@ export async function sendAiFlirtNotification({
   return aiPush;
 }
 
+function compactDailyActivityForSync(rawMap) {
+  if (!rawMap || typeof rawMap !== 'object') return {};
+  const entries = Object.entries(rawMap)
+    .filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && v && typeof v === 'object')
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .slice(0, 140);
+  const out = {};
+  for (const [k, v] of entries) {
+    out[k] = {
+      minutes: Math.max(0, Number(v.minutes) || 0),
+      sessions: Math.max(0, Number(v.sessions) || 0),
+      quizzes: Math.max(0, Number(v.quizzes) || 0),
+      tasks: Math.max(0, Number(v.tasks) || 0)
+    };
+  }
+  return out;
+}
+
+export async function savePartnerStudySubjects(who, subjects = []) {
+  const role = who === 'anvesha' ? 'anvesha' : 'anuj';
+  const cleanSubjects = Array.isArray(subjects)
+    ? [...new Set(subjects.map((s) => String(s || '').trim().slice(0, 36)).filter(Boolean))].slice(0, 20)
+    : [];
+  const db = getDb();
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    const existingRole = cur?.studyProgress?.[role] || {};
+    writeLocal(LOCAL_KEYS.couple, {
+      ...cur,
+      studyProgress: {
+        ...(cur.studyProgress || {}),
+        [role]: { ...existingRole, subjects: cleanSubjects, subjectsUpdatedAt: Date.now(), updatedAt: Date.now() }
+      }
+    });
+    return cleanSubjects;
+  }
+  const patch = {
+    studyProgress: {
+      [role]: {
+        subjects: cleanSubjects,
+        subjectsUpdatedAt: Date.now(),
+        updatedAt: Date.now()
+      }
+    }
+  };
+  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+  mirrorSignalToLegacy(db, patch);
+  return cleanSubjects;
+}
+
 export async function savePartnerStudyProgress(who, summary = {}) {
   const role = who === 'anvesha' ? 'anvesha' : 'anuj';
   const entry = {
     todayMinutes: Math.max(0, Number(summary.todayMinutes) || 0),
     totalMinutes: Math.max(0, Number(summary.totalMinutes) || 0),
     streakDays: Math.max(0, Number(summary.streakDays) || 0),
+    bestStreakDays: Math.max(0, Number(summary.bestStreakDays) || 0),
+    activeDays: Math.max(0, Number(summary.activeDays) || 0),
     completedTasks: Math.max(0, Number(summary.completedTasks) || 0),
     totalTasks: Math.max(0, Number(summary.totalTasks) || 0),
     avgQuizPct: Math.max(0, Number(summary.avgQuizPct) || 0),
@@ -930,12 +982,19 @@ export async function savePartnerStudyProgress(who, summary = {}) {
     studyingNow: Boolean(summary.studyingNow),
     updatedAt: Date.now()
   };
+  if (Array.isArray(summary.subjects)) {
+    entry.subjects = [...new Set(summary.subjects.map((s) => String(s || '').trim().slice(0, 36)).filter(Boolean))].slice(0, 20);
+  }
+  if (summary.dailyActivity && typeof summary.dailyActivity === 'object') {
+    entry.dailyActivity = compactDailyActivityForSync(summary.dailyActivity);
+  }
   const db = getDb();
   if (!db) {
     const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    const existingRole = cur?.studyProgress?.[role] || {};
     writeLocal(LOCAL_KEYS.couple, {
       ...cur,
-      studyProgress: { ...(cur.studyProgress || {}), [role]: entry }
+      studyProgress: { ...(cur.studyProgress || {}), [role]: { ...existingRole, ...entry } }
     });
     return entry;
   }

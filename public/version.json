@@ -1,9 +1,9 @@
 {
-  "version": "2.6.0",
-  "build": 34,
+  "version": "2.6.1",
+  "build": 35,
   "minCompatibleVersion": "1.0.0",
-  "releasedAt": "2026-12-03T09:01:45.431Z",
-  "notes": "Added Study tab with focus timer, tasks, reminders, AI quick quiz, learning tracker, and audio-only YouTube study music.",
+  "releasedAt": "2026-12-03T09:18:48.743Z",
+  "notes": "Added Anuj & Anvesha custom subjects sync, Groq AI subject + Easy/Medium/Hard MCQ quizzes, and a LeetCode-style green study streak chart.",
   "apkUrl": "https://github.com/anujsandhu/anvesha/releases/latest",
   "githubRepo": "anujsandhu/anvesha"
 }

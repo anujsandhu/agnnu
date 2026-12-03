@@ -44,13 +44,16 @@ import {
   getNextOccurrenceDate
 } from '../src/utils/calendarIntegration.js';
 import {
-  savePartnerStudyProgress
+  savePartnerStudyProgress,
+  savePartnerStudySubjects
 } from '../src/services/firestore.js';
 import {
   generateStudyQuickQuiz
 } from '../src/services/groq.js';
 import {
-  computeStudyStats
+  buildStudyHeatmapWeeks,
+  computeStudyStats,
+  sanitizeSubjectList
 } from '../src/utils/studyStorage.js';
 import {
   parseYoutubeVideoId
@@ -405,11 +408,27 @@ test('Study tab helpers compute stats, parse YouTube audio URLs, sync progress &
   assert.equal(merged.studyProgress.anuj.todayMinutes, 45);
   assert.equal(merged.studyProgress.anuj.studyingNow, true);
 
-  const quiz = await generateStudyQuickQuiz({ topic: 'DSA', count: 5 });
-  assert.equal(quiz.topic, 'DSA');
+  const quiz = await generateStudyQuickQuiz({ subject: 'DSA', topic: 'Trees', difficulty: 'hard', count: 5 });
+  assert.equal(quiz.subject, 'DSA');
+  assert.equal(quiz.difficulty, 'hard');
   assert.ok(Array.isArray(quiz.questions) && quiz.questions.length >= 3);
   for (const q of quiz.questions) {
     assert.ok(q.question && Array.isArray(q.options) && q.options.length >= 2);
     assert.ok(Number.isInteger(q.correctIndex) && q.correctIndex >= 0 && q.correctIndex < q.options.length);
   }
+
+  // Personalized subjects for both partners + LeetCode-style green streak heatmap
+  assert.deepEqual(sanitizeSubjectList([' Physics ', 'physics', 'Chemistry', '']), ['Physics', 'Chemistry']);
+  const savedPartnerSubjects = await savePartnerStudySubjects('anvesha', ['Anatomy', 'Physiology']);
+  assert.deepEqual(savedPartnerSubjects, ['Anatomy', 'Physiology']);
+  assert.equal(stats.bestStreakDays, 2);
+  assert.equal(stats.activeDays, 2);
+  assert.equal(stats.dailyActivity[todayKey].minutes, 45);
+  assert.equal(stats.dailyActivity[todayKey].quizzes, 1);
+
+  const heatmap = buildStudyHeatmapWeeks(stats.dailyActivity, 16);
+  assert.equal(heatmap.weeks.length, 16);
+  assert.equal(heatmap.weeks[0].length, 7);
+  assert.ok(heatmap.activeDays >= 2);
+  assert.ok(heatmap.totalMinutesInWindow >= 75);
 });

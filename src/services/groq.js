@@ -83,7 +83,9 @@ async function callGroqChat({
   userPrompt,
   temperature = 0.95,
   maxTokens = 140,
-  timeoutMs = 5500
+  timeoutMs = 5500,
+  models = FALLBACK_MODELS,
+  rawMode = false
 }) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return null;
@@ -98,7 +100,11 @@ async function callGroqChat({
     headers.Authorization = `Bearer ${apiKey}`;
   }
 
-  for (const model of FALLBACK_MODELS) {
+  const candidateModels = (Array.isArray(models) && models.length > 0 ? models : FALLBACK_MODELS).filter(
+    (v, i, arr) => Boolean(v) && arr.indexOf(v) === i
+  );
+
+  for (const model of candidateModels) {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
@@ -121,8 +127,17 @@ async function callGroqChat({
       if (!res.ok) continue;
       const data = await res.json();
       const raw = data?.choices?.[0]?.message?.content || '';
-      const cleaned = cleanModelLine(raw);
-      if (cleaned) return cleaned;
+      if (rawMode) {
+        const stripped = String(raw)
+          .replace(/<think>[\s\S]*?<\/think>/gi, '')
+          .replace(/```json\s*/gi, '')
+          .replace(/```\s*/g, '')
+          .trim();
+        if (stripped) return stripped;
+      } else {
+        const cleaned = cleanModelLine(raw);
+        if (cleaned) return cleaned;
+      }
     } catch {
       // Try next fallback model
     } finally {
@@ -663,28 +678,54 @@ const FALLBACK_STUDY_QUIZZES = {
   ]
 };
 
+const DIFFICULTY_GUIDANCE = {
+  easy: 'Easy / Beginner level: test core definitions, foundational formulas, terminology, and direct concepts.',
+  medium: 'Medium / Intermediate level: test conceptual understanding, application, comparisons, and standard problem solving.',
+  hard: 'Hard / Advanced level: test multi-step analytical reasoning, subtle traps/edge cases, numerical/code tracing, and exam-grade synthesis.'
+};
+
 /**
- * Generates a 5-question multiple-choice Quick Quiz for any study topic via Groq AI,
- * falling back cleanly to curated offline questions when offline or throttled.
+ * Generates multiple-choice Quick Quiz questions for a specific subject & difficulty via Groq API,
+ * falling back cleanly to curated offline questions when offline or unconfigured.
  */
-export async function generateStudyQuickQuiz({ topic = 'General', count = 5 } = {}) {
-  const cleanTopic = String(topic || 'General').trim() || 'General';
-  const targetCount = Math.max(3, Math.min(8, Number(count) || 5));
+export async function generateStudyQuickQuiz({
+  subject = '',
+  topic = 'General',
+  difficulty = 'medium',
+  count = 5
+} = {}) {
+  const cleanSubject = String(subject || topic || 'General').trim() || 'General';
+  const cleanTopic = String(topic || '').trim();
+  const focusLabel =
+    cleanTopic && cleanTopic.toLowerCase() !== cleanSubject.toLowerCase()
+      ? `${cleanSubject} (${cleanTopic})`
+      : cleanSubject;
+  const cleanDifficulty = ['easy', 'medium', 'hard'].includes(String(difficulty).toLowerCase())
+    ? String(difficulty).toLowerCase()
+    : 'medium';
+  const targetCount = Math.max(3, Math.min(10, Number(count) || 5));
   const entropy = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
 
   const raw = await callGroqChat({
-    temperature: 0.65,
-    maxTokens: 700,
-    timeoutMs: 7500,
+    temperature: 0.55,
+    maxTokens: 1650,
+    timeoutMs: 12000,
+    rawMode: true,
+    models: ['llama-3.3-70b-versatile', DEFAULT_GROQ_MODEL, 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'],
     systemPrompt:
-      'You are an educational quiz generator. Return ONLY a valid JSON array of multiple-choice questions with keys: question (string), options (array of 4 short strings), correctIndex (integer 0-3), explanation (short 1 sentence). No markdown fences, no commentary.',
-    userPrompt: `Create ${targetCount} crisp, accurate multiple-choice quiz questions on the study topic: "${cleanTopic}". Seed: ${entropy}. Return ONLY the JSON array.`
+      'You are an expert subject tutor and exam setter. Return ONLY a valid JSON array (no markdown fences, no commentary) of distinct multiple-choice questions. Every object must have keys: "question" (string), "options" (array of 4 concise answer strings), "correctIndex" (integer 0..3), "explanation" (1 crisp sentence explaining why).',
+    userPrompt: `Subject: "${cleanSubject}"${cleanTopic && cleanTopic.toLowerCase() !== cleanSubject.toLowerCase() ? `, Focus Topic: "${cleanTopic}"` : ''}.
+Difficulty: ${cleanDifficulty.toUpperCase()} — ${DIFFICULTY_GUIDANCE[cleanDifficulty]}
+Generate ${targetCount} accurate, fresh MCQs strictly on ${focusLabel} at ${cleanDifficulty.toUpperCase()} difficulty. Seed: ${entropy}. Return ONLY the JSON array.`
   });
 
   if (raw) {
     try {
       const jsonMatch = raw.match(/\[[\s\S]*\]/);
-      const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : raw);
+      let parsed = JSON.parse(jsonMatch ? jsonMatch[0] : raw);
+      if (parsed && !Array.isArray(parsed) && Array.isArray(parsed.questions)) {
+        parsed = parsed.questions;
+      }
       if (Array.isArray(parsed) && parsed.length >= 2) {
         const normalized = parsed
           .map((q, idx) => {
@@ -698,13 +739,20 @@ export async function generateStudyQuickQuiz({ topic = 'General', count = 5 } = 
               question: String(q.question).trim(),
               options: opts,
               correctIndex: ci,
+              difficulty: cleanDifficulty,
               explanation: String(q.explanation || '').trim()
             };
           })
           .filter(Boolean)
           .slice(0, targetCount);
         if (normalized.length >= 2) {
-          return { topic: cleanTopic, questions: normalized, source: 'groq' };
+          return {
+            subject: cleanSubject,
+            topic: focusLabel,
+            difficulty: cleanDifficulty,
+            questions: normalized,
+            source: 'groq'
+          };
         }
       }
     } catch {
@@ -713,11 +761,17 @@ export async function generateStudyQuickQuiz({ topic = 'General', count = 5 } = 
   }
 
   const matchedKey = Object.keys(FALLBACK_STUDY_QUIZZES).find((k) =>
-    cleanTopic.toLowerCase().includes(k.toLowerCase())
+    focusLabel.toLowerCase().includes(k.toLowerCase())
   );
   const bank = FALLBACK_STUDY_QUIZZES[matchedKey] || FALLBACK_STUDY_QUIZZES.General;
-  const shuffled = bank
-    .map((q, idx) => ({ ...q, id: `q-fb-${idx}` }))
+  const fallbackQs = bank
+    .map((q, idx) => ({ ...q, id: `q-fb-${idx}`, difficulty: cleanDifficulty }))
     .slice(0, targetCount);
-  return { topic: cleanTopic, questions: shuffled, source: 'offline-bank' };
+  return {
+    subject: cleanSubject,
+    topic: focusLabel,
+    difficulty: cleanDifficulty,
+    questions: fallbackQs,
+    source: 'offline-bank'
+  };
 }

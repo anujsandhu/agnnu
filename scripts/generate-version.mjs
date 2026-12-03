@@ -19,7 +19,7 @@ if (existsSync(gradlePath)) {
 const repo = (process.env.VITE_GITHUB_REPO || 'anujsandhu/anvesha').trim();
 const version = pkg.version || '2.1.0';
 const notes =
-  'Added Study tab with focus timer, tasks, reminders, AI quick quiz, learning tracker, and audio-only YouTube study music.';
+  'Added Anuj & Anvesha custom subjects sync, Groq AI subject + Easy/Medium/Hard MCQ quizzes, and a LeetCode-style green study streak chart.';
 const apkUrl =
   (process.env.VITE_ANDROID_APK_URL || '').trim() ||
   `https://github.com/${repo}/releases/latest`;

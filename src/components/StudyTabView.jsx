@@ -4,6 +4,7 @@ import {
   ArrowClockwise,
   Bell,
   BookOpen,
+  Books,
   Brain,
   Check,
   CheckCircle,
@@ -15,24 +16,31 @@ import {
   Plus,
   Sparkle,
   Timer,
-  Trash
+  Trash,
+  X
 } from '@phosphor-icons/react';
 import AvatarChip from './AvatarChip.jsx';
 import { PullToRefresh } from './gestures/PullToRefresh.jsx';
 import { CardArtwork } from './ui/CardArtwork.jsx';
 import { InAppDatePicker } from './ui/InAppDatePicker.jsx';
 import { InAppSelect } from './ui/InAppSelect.jsx';
+import StudyHeatmap from './StudyHeatmap.jsx';
 import StudyMusicPlayer from './StudyMusicPlayer.jsx';
 import { m3CardProps, M3_TOAST_MOTION } from '../utils/androidMotion.js';
 import { launchConfetti } from '../utils/confetti.js';
 import { getIstDateKey } from '../utils/istTime.js';
 import { scheduleStudyReminders, showInstantNotification } from '../utils/notifications.js';
 import { generateStudyQuickQuiz } from '../services/groq.js';
-import { savePartnerStudyProgress, sendCouplePing } from '../services/firestore.js';
+import {
+  savePartnerStudyProgress,
+  savePartnerStudySubjects,
+  sendCouplePing
+} from '../services/firestore.js';
 import {
   computeStudyStats,
   loadActiveStudyTimer,
   loadStudyData,
+  sanitizeSubjectList,
   saveActiveStudyTimer,
   saveStudyData,
   STUDY_SUBJECTS
@@ -116,9 +124,15 @@ export default function StudyTabView({
   const [remDaily, setRemDaily] = useState(true);
   const [remDateIso, setRemDateIso] = useState('');
 
+  // Subjects Setup State (both Me & Partner!)
+  const [subjectOwnerTab, setSubjectOwnerTab] = useState('me'); // 'me' | 'partner'
+  const [newSubjectInput, setNewSubjectInput] = useState('');
+
   // Quick Quiz State
-  const [quizTopic, setQuizTopic] = useState('DSA');
+  const [quizSubject, setQuizSubject] = useState('');
   const [customQuizTopic, setCustomQuizTopic] = useState('');
+  const [quizDifficulty, setQuizDifficulty] = useState('medium'); // 'easy' | 'medium' | 'hard'
+  const [quizCount, setQuizCount] = useState('5');
   const [quizLoading, setQuizLoading] = useState(false);
   const [activeQuiz, setActiveQuiz] = useState(null);
   const [quizIdx, setQuizIdx] = useState(0);
@@ -127,7 +141,7 @@ export default function StudyTabView({
   const [quizFinished, setQuizFinished] = useState(false);
 
   // Manual Learning Log State
-  const [logSubject, setLogSubject] = useState('DSA');
+  const [logSubject, setLogSubject] = useState('General');
   const [logMins, setLogMins] = useState('30');
   const [logNote, setLogNote] = useState('');
 
@@ -136,11 +150,67 @@ export default function StudyTabView({
   const partnerProfile = coupleState?.profiles?.[partnerKey] || {};
   const myName = myProfile.displayName || (me === 'anuj' ? 'Anuj' : 'Anvesha');
   const partnerName = partnerProfile.displayName || (me === 'anuj' ? 'Anvesha' : 'Anuj');
+  const mySyncedStudy = coupleState?.studyProgress?.[me] || null;
   const partnerStudy = coupleState?.studyProgress?.[partnerKey] || null;
 
   useEffect(() => {
     setStudyData(loadStudyData(me));
   }, [me]);
+
+  // If partner entered my subjects remotely before I set mine, hydrate them cleanly!
+  useEffect(() => {
+    const remoteMine = sanitizeSubjectList(mySyncedStudy?.subjects);
+    if (remoteMine.length > 0 && (!studyData.subjects || studyData.subjects.length === 0)) {
+      updateStudyData((prev) => {
+        if (prev.subjects && prev.subjects.length > 0) return prev;
+        return { ...prev, subjects: remoteMine };
+      });
+    }
+  }, [mySyncedStudy?.subjects]);
+
+  const mySubjects = useMemo(() => sanitizeSubjectList(studyData.subjects), [studyData.subjects]);
+  const partnerSubjects = useMemo(() => sanitizeSubjectList(partnerStudy?.subjects), [partnerStudy?.subjects]);
+
+  // Active dropdown pool prioritizes My Subjects, then Partner Subjects, then fallback suggestions
+  const selectSubjectOptions = useMemo(() => {
+    const combined = sanitizeSubjectList([
+      ...mySubjects,
+      ...partnerSubjects,
+      ...(mySubjects.length === 0 && partnerSubjects.length === 0 ? STUDY_SUBJECTS : ['General'])
+    ]);
+    return combined.map((s) => {
+      const isPartnerOnly = !mySubjects.some((m) => m.toLowerCase() === s.toLowerCase()) &&
+        partnerSubjects.some((p) => p.toLowerCase() === s.toLowerCase());
+      return { id: s, label: isPartnerOnly ? `${s} (${partnerName})` : s };
+    });
+  }, [mySubjects, partnerSubjects, partnerName]);
+
+  const quizSubjectPool = useMemo(() => {
+    if (mySubjects.length > 0 || partnerSubjects.length > 0) {
+      return sanitizeSubjectList([...mySubjects, ...partnerSubjects]);
+    }
+    return STUDY_SUBJECTS.slice(0, 6);
+  }, [mySubjects, partnerSubjects]);
+
+  // Keep active subject defaults synced with user's configured subjects
+  useEffect(() => {
+    const first = mySubjects[0] || partnerSubjects[0] || 'General';
+    if (!quizSubject || !quizSubjectPool.includes(quizSubject)) {
+      setQuizSubject(quizSubjectPool[0] || first);
+    }
+    if (!timerState.subject || (mySubjects.length > 0 && timerState.subject === 'DSA' && !mySubjects.includes('DSA'))) {
+      setTimerState((p) => ({ ...p, subject: first }));
+    }
+    if (!taskSubject || (mySubjects.length > 0 && taskSubject === 'DSA' && !mySubjects.includes('DSA'))) {
+      setTaskSubject(first);
+    }
+    if (!remSubject || (mySubjects.length > 0 && remSubject === 'DSA' && !mySubjects.includes('DSA'))) {
+      setRemSubject(first);
+    }
+    if (!logSubject || logSubject === 'General' || (mySubjects.length > 0 && logSubject === 'DSA' && !mySubjects.includes('DSA'))) {
+      setLogSubject(first);
+    }
+  }, [mySubjects, partnerSubjects, quizSubjectPool]);
 
   const showToast = (msg) => {
     setToast(msg);
@@ -158,19 +228,65 @@ export default function StudyTabView({
     });
   };
 
-  // Sync summarized study progress cleanly to partner whenever stats or timer running state changes
+  // Sync summarized study progress, subjects & daily heatmap activity to Firestore cleanly
   useEffect(() => {
     savePartnerStudyProgress(me, {
       todayMinutes: stats.todayMinutes,
       totalMinutes: stats.totalMinutes,
       streakDays: stats.streakDays,
+      bestStreakDays: stats.bestStreakDays,
+      activeDays: stats.activeDays,
       completedTasks: stats.completedTasks,
       totalTasks: stats.totalTasks,
       avgQuizPct: stats.avgQuizPct,
       activeSubject: timerState.subject,
-      studyingNow: Boolean(timerState.running)
+      studyingNow: Boolean(timerState.running),
+      subjects: mySubjects,
+      dailyActivity: stats.dailyActivity
     }).catch(() => {});
-  }, [me, stats.todayMinutes, stats.totalMinutes, stats.streakDays, stats.completedTasks, stats.avgQuizPct, timerState.running, timerState.subject]);
+  }, [
+    me,
+    stats.todayMinutes,
+    stats.totalMinutes,
+    stats.streakDays,
+    stats.bestStreakDays,
+    stats.activeDays,
+    stats.completedTasks,
+    stats.avgQuizPct,
+    stats.dailyActivity,
+    mySubjects,
+    timerState.running,
+    timerState.subject
+  ]);
+
+  const handleAddSubject = async (rawName, targetOwner = subjectOwnerTab) => {
+    const clean = String(rawName || '').trim().replace(/\s+/g, ' ').slice(0, 36);
+    if (!clean) return;
+    haptic?.(8);
+    if (targetOwner === 'partner') {
+      const nextPartner = sanitizeSubjectList([...partnerSubjects, clean]);
+      await savePartnerStudySubjects(partnerKey, nextPartner).catch(() => {});
+      setNewSubjectInput('');
+      showToast(`Added "${clean}" for ${partnerName} 📚`);
+      return;
+    }
+    const nextMine = sanitizeSubjectList([...mySubjects, clean]);
+    updateStudyData((prev) => ({ ...prev, subjects: nextMine }));
+    setNewSubjectInput('');
+    setQuizSubject(clean);
+    showToast(`Added "${clean}" to your subjects 📚`);
+  };
+
+  const handleRemoveSubject = async (subjectName, targetOwner = subjectOwnerTab) => {
+    haptic?.(6);
+    if (targetOwner === 'partner') {
+      const nextPartner = partnerSubjects.filter((s) => s !== subjectName);
+      await savePartnerStudySubjects(partnerKey, nextPartner).catch(() => {});
+      return;
+    }
+    const nextMine = mySubjects.filter((s) => s !== subjectName);
+    updateStudyData((prev) => ({ ...prev, subjects: nextMine }));
+  };
 
   // Persist + tick Focus Timer accurately based on wall-clock delta
   useEffect(() => {
@@ -343,7 +459,8 @@ export default function StudyTabView({
   const handleStartQuiz = async () => {
     if (quizLoading) return;
     haptic?.(10);
-    const topic = customQuizTopic.trim() || quizTopic;
+    const chosenSubject = quizSubject || mySubjects[0] || partnerSubjects[0] || 'General';
+    const subTopic = customQuizTopic.trim();
     setQuizLoading(true);
     setActiveQuiz(null);
     setQuizIdx(0);
@@ -351,7 +468,12 @@ export default function StudyTabView({
     setQuizScore(0);
     setQuizFinished(false);
     try {
-      const res = await generateStudyQuickQuiz({ topic, count: 5 });
+      const res = await generateStudyQuickQuiz({
+        subject: chosenSubject,
+        topic: subTopic || chosenSubject,
+        difficulty: quizDifficulty,
+        count: Number(quizCount) || 5
+      });
       setActiveQuiz(res);
     } finally {
       setQuizLoading(false);
@@ -374,9 +496,12 @@ export default function StudyTabView({
       setQuizFinished(true);
       const total = activeQuiz.questions.length;
       const pct = Math.round((quizScore / Math.max(1, total)) * 100);
+      const diffLabel = (activeQuiz.difficulty || 'medium').toUpperCase();
       const entry = {
         id: `quiz-${Date.now()}`,
+        subject: activeQuiz.subject || activeQuiz.topic,
         topic: activeQuiz.topic,
+        difficulty: activeQuiz.difficulty || 'medium',
         score: quizScore,
         total,
         pct,
@@ -387,7 +512,12 @@ export default function StudyTabView({
         ...prev,
         quizResults: [entry, ...(prev.quizResults || [])].slice(0, 60)
       }));
-      logLearningEntry(activeQuiz.topic, 10, `Quick Quiz: ${quizScore}/${total} (${pct}%)`, 'quiz');
+      logLearningEntry(
+        activeQuiz.subject || activeQuiz.topic,
+        10,
+        `${diffLabel} Quiz (${activeQuiz.topic}): ${quizScore}/${total} (${pct}%)`,
+        'quiz'
+      );
       if (pct >= 80) launchConfetti({ particleCount: 28, spread: 50, origin: { y: 0.45 } });
       showToast(`Quiz saved: ${quizScore}/${total} (${pct}%) 🧠`);
     } else {
@@ -465,7 +595,7 @@ export default function StudyTabView({
             { id: 'timer', label: 'Focus Time' },
             { id: 'tasks', label: 'Tasks & Reminders' },
             { id: 'quiz', label: 'Quick Quiz' },
-            { id: 'track', label: 'Learning Track' }
+            { id: 'track', label: 'Streak & Track' }
           ].map((pill) => {
             const active = sectionFilter === pill.id;
             return (
@@ -508,8 +638,143 @@ export default function StudyTabView({
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
         <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-4 md:grid-cols-2 md:items-start">
+          {/* 0. My & Partner Subjects Manager */}
+          <motion.div {...m3CardProps(0)} className="app-card-strong relative overflow-hidden p-4.5 md:col-span-2">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent)]">
+                  <Books className="h-4.5 w-4.5" weight="fill" />
+                </span>
+                <div>
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
+                    Personalized syllabus
+                  </div>
+                  <h2 className="m-0 text-[15px] font-semibold">
+                    {myName} &amp; {partnerName}&apos;s Subjects
+                  </h2>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] p-0.5">
+                {[
+                  { id: 'me', label: `${myName} (${mySubjects.length})` },
+                  { id: 'partner', label: `${partnerName} (${partnerSubjects.length})` }
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      haptic?.(5);
+                      setSubjectOwnerTab(tab.id);
+                    }}
+                    className={`rounded-full px-3 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                      subjectOwnerTab === tab.id
+                        ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                        : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {(() => {
+              const viewingPartner = subjectOwnerTab === 'partner';
+              const activeList = viewingPartner ? partnerSubjects : mySubjects;
+              const ownerLabel = viewingPartner ? partnerName : myName;
+              const remainingSuggestions = STUDY_SUBJECTS.filter(
+                (s) => s !== 'General' && !activeList.some((x) => x.toLowerCase() === s.toLowerCase())
+              );
+
+              return (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeList.length > 0 ? (
+                      activeList.map((subj) => (
+                        <span
+                          key={`${subjectOwnerTab}-${subj}`}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/35 bg-[var(--accent-tint)] px-3 py-1 text-[12px] font-semibold text-[var(--accent)]"
+                        >
+                          <span>{subj}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveSubject(subj, subjectOwnerTab)}
+                            aria-label={`Remove ${subj}`}
+                            className="inline-flex h-4 w-4 items-center justify-center rounded-full hover:bg-black/10 cursor-pointer"
+                          >
+                            <X className="h-3 w-3" weight="bold" />
+                          </button>
+                        </span>
+                      ))
+                    ) : (
+                      <p className="m-0 py-1 text-[12px] text-[var(--text-muted)]">
+                        No subjects added for {ownerLabel} yet — type below or tap a quick suggestion so timer, tasks &amp; Groq quizzes adapt!
+                      </p>
+                    )}
+                  </div>
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleAddSubject(newSubjectInput, subjectOwnerTab);
+                    }}
+                    className="flex items-center gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={newSubjectInput}
+                      onChange={(e) => setNewSubjectInput(e.target.value)}
+                      placeholder={`Add ${ownerLabel}'s subject (e.g. Organic Chemistry, Polity, React)…`}
+                      className="app-input h-9.5 min-w-0 flex-1 px-3 text-[12.5px] focus:outline-none select-text"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!newSubjectInput.trim()}
+                      className="inline-flex h-9.5 shrink-0 items-center gap-1 rounded-2xl bg-[var(--accent)] px-3.5 text-[12px] font-semibold text-[var(--accent-ink)] disabled:opacity-45 cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" weight="bold" />
+                      <span>Add</span>
+                    </button>
+                  </form>
+
+                  {remainingSuggestions.length > 0 && (
+                    <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pt-0.5">
+                      <span className="shrink-0 text-[10.5px] font-medium text-[var(--text-muted)]">
+                        Quick add:
+                      </span>
+                      {remainingSuggestions.slice(0, 8).map((sug) => (
+                        <button
+                          key={sug}
+                          type="button"
+                          onClick={() => handleAddSubject(sug, subjectOwnerTab)}
+                          className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                        >
+                          + {sug}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </motion.div>
+
+          {/* 0b. LeetCode-Style Green Study Streak Heatmap */}
+          {showSection('track') && (
+            <motion.div {...m3CardProps(0)} className="md:col-span-2">
+              <StudyHeatmap
+                myName={myName}
+                partnerName={partnerName}
+                myDailyActivity={stats.dailyActivity}
+                partnerDailyActivity={partnerStudy?.dailyActivity || null}
+                haptic={haptic}
+              />
+            </motion.div>
+          )}
+
           {/* 1. Audio-Only YouTube Study Music Player (Always handy) */}
-          <motion.div {...m3CardProps(0)} className="md:col-span-2">
+          <motion.div {...m3CardProps(1)} className="md:col-span-2">
             <StudyMusicPlayer
               tracks={studyData.tracks}
               isOnline={isOnline}
@@ -627,7 +892,7 @@ export default function StudyTabView({
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   <InAppSelect
                     value={timerState.subject}
-                    options={STUDY_SUBJECTS.map((s) => ({ id: s, label: s }))}
+                    options={selectSubjectOptions}
                     onChange={(nextSubj) => setTimerState((p) => ({ ...p, subject: nextSubj }))}
                     title="Select focus topic"
                     onHaptic={haptic}
@@ -670,25 +935,108 @@ export default function StudyTabView({
 
                 {!activeQuiz ? (
                   <div className="space-y-3">
-                    <div className="flex flex-wrap gap-1.5">
-                      {STUDY_SUBJECTS.slice(0, 6).map((topic) => (
-                        <button
-                          key={topic}
-                          type="button"
-                          onClick={() => {
-                            haptic?.(5);
-                            setQuizTopic(topic);
-                            setCustomQuizTopic('');
-                          }}
-                          className={`rounded-full px-3 py-1 text-[11.5px] font-medium cursor-pointer ${
-                            quizTopic === topic && !customQuizTopic
-                              ? 'bg-[var(--accent)] text-[var(--accent-ink)] font-semibold'
-                              : 'border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {topic}
-                        </button>
-                      ))}
+                    {/* My & Partner Subjects Picker */}
+                    <div className="space-y-1.5">
+                      <div className="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                        {mySubjects.length > 0 ? `${myName}'s subjects` : 'Pick subject'}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(mySubjects.length > 0 ? mySubjects : STUDY_SUBJECTS.slice(0, 6)).map((subj) => (
+                          <button
+                            key={`my-${subj}`}
+                            type="button"
+                            onClick={() => {
+                              haptic?.(5);
+                              setQuizSubject(subj);
+                            }}
+                            className={`rounded-full px-3 py-1 text-[11.5px] font-medium cursor-pointer ${
+                              quizSubject === subj
+                                ? 'bg-[var(--accent)] text-[var(--accent-ink)] font-semibold'
+                                : 'border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {subj}
+                          </button>
+                        ))}
+                      </div>
+
+                      {partnerSubjects.length > 0 && (
+                        <>
+                          <div className="pt-1 text-[10.5px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                            {partnerName}&apos;s subjects
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {partnerSubjects.map((subj) => (
+                              <button
+                                key={`pt-${subj}`}
+                                type="button"
+                                onClick={() => {
+                                  haptic?.(5);
+                                  setQuizSubject(subj);
+                                }}
+                                className={`rounded-full px-3 py-1 text-[11.5px] font-medium cursor-pointer ${
+                                  quizSubject === subj
+                                    ? 'bg-[var(--accent)] text-[var(--accent-ink)] font-semibold'
+                                    : 'border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-primary)]'
+                                }`}
+                              >
+                                {subj}
+                              </button>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Difficulty & Question Count */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] p-0.5">
+                        {[
+                          { id: 'easy', label: 'Easy' },
+                          { id: 'medium', label: 'Medium' },
+                          { id: 'hard', label: 'Hard' }
+                        ].map((d) => (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => {
+                              haptic?.(5);
+                              setQuizDifficulty(d.id);
+                            }}
+                            className={`rounded-full px-3 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                              quizDifficulty === d.id
+                                ? d.id === 'hard'
+                                  ? 'bg-rose-500 text-white'
+                                  : d.id === 'easy'
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                                : 'text-[var(--text-muted)]'
+                            }`}
+                          >
+                            {d.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] p-0.5">
+                        {['5', '8'].map((cnt) => (
+                          <button
+                            key={cnt}
+                            type="button"
+                            onClick={() => {
+                              haptic?.(4);
+                              setQuizCount(cnt);
+                            }}
+                            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                              quizCount === cnt
+                                ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                                : 'text-[var(--text-muted)]'
+                            }`}
+                          >
+                            {cnt} Qs
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -696,7 +1044,7 @@ export default function StudyTabView({
                         type="text"
                         value={customQuizTopic}
                         onChange={(e) => setCustomQuizTopic(e.target.value)}
-                        placeholder="Or type any topic (e.g. React Hooks, SQL)…"
+                        placeholder={`Optional chapter in ${quizSubject || 'subject'}…`}
                         className="app-input h-10 min-w-0 flex-1 px-3 text-[12.5px] focus:outline-none select-text"
                       />
                       <button
@@ -706,7 +1054,7 @@ export default function StudyTabView({
                         className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-2xl bg-[var(--accent)] px-4 text-[12.5px] font-semibold text-[var(--accent-ink)] shadow-sm active:scale-95 cursor-pointer disabled:opacity-60"
                       >
                         <Sparkle className={`h-4 w-4 ${quizLoading ? 'animate-spin' : ''}`} weight="fill" />
-                        <span>{quizLoading ? 'Building…' : 'Start 5 Qs'}</span>
+                        <span>{quizLoading ? 'Generating…' : 'Groq Quiz'}</span>
                       </button>
                     </div>
                   </div>
@@ -716,7 +1064,7 @@ export default function StudyTabView({
                       {quizScore} / {activeQuiz.questions.length}
                     </div>
                     <p className="m-0 text-[12.5px] text-[var(--text-muted)]">
-                      Topic: {activeQuiz.topic} · Logged to your Learning Track!
+                      {activeQuiz.topic} · {(activeQuiz.difficulty || 'medium').toUpperCase()} ({activeQuiz.source === 'groq' ? 'Groq AI' : 'Offline'}) · Saved!
                     </p>
                     <button
                       type="button"
@@ -728,9 +1076,17 @@ export default function StudyTabView({
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--text-muted)]">
-                      <span>{activeQuiz.topic} · Question {quizIdx + 1} / {activeQuiz.questions.length}</span>
-                      <span>Score: {quizScore}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[var(--text-muted)]">
+                      <span>
+                        {activeQuiz.topic} ·{' '}
+                        <span className="uppercase text-[var(--accent)]">
+                          {activeQuiz.difficulty || 'medium'}
+                        </span>
+                        {' · '}Q{quizIdx + 1}/{activeQuiz.questions.length}
+                      </span>
+                      <span className="rounded-full bg-[var(--surface-well)] px-2 py-0.5 text-[10px]">
+                        {activeQuiz.source === 'groq' ? 'Groq AI' : 'Offline'} · {quizScore} pts
+                      </span>
                     </div>
                     <div className="app-well p-3.5 text-[13.5px] font-medium leading-snug text-[var(--text-primary)]">
                       {activeQuiz.questions[quizIdx].question}
@@ -893,7 +1249,7 @@ export default function StudyTabView({
                   <div className="grid grid-cols-2 gap-2">
                     <InAppSelect
                       value={taskSubject}
-                      options={STUDY_SUBJECTS.map((s) => ({ id: s, label: s }))}
+                      options={selectSubjectOptions}
                       onChange={setTaskSubject}
                       title="Task subject"
                       onHaptic={haptic}
@@ -1024,7 +1380,7 @@ export default function StudyTabView({
                     />
                     <InAppSelect
                       value={remSubject}
-                      options={STUDY_SUBJECTS.map((s) => ({ id: s, label: s }))}
+                      options={selectSubjectOptions}
                       onChange={setRemSubject}
                       title="Reminder subject"
                       onHaptic={haptic}
@@ -1109,7 +1465,7 @@ export default function StudyTabView({
                 <form onSubmit={handleSaveManualLog} className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-[auto_auto_1fr_auto]">
                   <InAppSelect
                     value={logSubject}
-                    options={STUDY_SUBJECTS.map((s) => ({ id: s, label: s }))}
+                    options={selectSubjectOptions}
                     onChange={setLogSubject}
                     title="Topic learned"
                     onHaptic={haptic}
