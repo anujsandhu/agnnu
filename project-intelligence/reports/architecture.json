@@ -3,13 +3,13 @@
   "customBackendPresent": false,
   "layers": {
     "frontend": {
-      "components": 28,
+      "components": 36,
       "services": 20,
-      "utils": 17,
-      "entryLines": 2861
+      "utils": 21,
+      "entryLines": 3103
     },
     "androidNative": {
-      "javaModules": 6,
+      "javaModules": 8,
       "applicationId": "agunnu.vercel.app",
       "sdk": "26-36"
     },
@@ -27,7 +27,7 @@
       "id": "ARCH-MONO-APP",
       "severity": "MEDIUM",
       "file": "src/App.jsx",
-      "detail": "Root component has 2861 LOC combining lock, sync, GPS, updater, permissions, and tab routing."
+      "detail": "Root component has 3103 LOC combining lock, sync, GPS, updater, permissions, and tab routing."
     },
     {
       "id": "ARCH-SINGLE-TENANT",

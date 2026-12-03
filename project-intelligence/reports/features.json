@@ -44,7 +44,7 @@
       "Cloudinary Upload API"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T16:02:46.446Z",
+    "lastModified": "2026-12-03T09:24:09.184Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static code inspection + build compilation (build succeeded, runtime/E2E unexecuted)",
@@ -75,7 +75,7 @@
       "Firestore SDK"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T16:02:14.431Z",
+    "lastModified": "2026-12-03T09:24:09.184Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static code inspection + build verification (build succeeded, runtime/E2E unexecuted)",
@@ -102,7 +102,7 @@
       "Firestore SDK"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T16:04:43.206Z",
+    "lastModified": "2026-12-03T09:24:09.184Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static code inspection + build check (build succeeded, runtime/E2E unexecuted)",
@@ -135,7 +135,7 @@
       "Firestore SDK + REST"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T16:04:43.206Z",
+    "lastModified": "2026-12-03T09:24:09.184Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static code inspection + Android compilation (build succeeded, runtime/E2E unexecuted)",
@@ -164,7 +164,7 @@
       "Firestore SDK"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T16:04:43.206Z",
+    "lastModified": "2026-12-03T09:24:09.184Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static code inspection + build check (build succeeded, runtime/E2E unexecuted)",
@@ -193,7 +193,7 @@
       "Notification API / Capacitor LocalNotifications"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T16:02:46.446Z",
+    "lastModified": "2026-12-03T09:24:09.184Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static code inspection (build succeeded, runtime/E2E unexecuted)",
@@ -222,7 +222,7 @@
       "Firestore REST v1"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T16:04:43.206Z",
+    "lastModified": "2026-12-03T09:24:09.184Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + Android Gradle compilation (build succeeded, runtime/E2E unexecuted)",
@@ -252,7 +252,7 @@
       "Android NotificationManagerCompat"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T16:02:46.446Z",
+    "lastModified": "2026-12-03T09:24:09.184Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + Android Gradle compilation (build succeeded, runtime/E2E unexecuted)",
@@ -279,7 +279,7 @@
       "Framer Motion Reorder"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T16:04:43.206Z",
+    "lastModified": "2026-12-03T09:08:39.041Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
@@ -308,7 +308,7 @@
       "Firestore SDK"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T16:04:43.206Z",
+    "lastModified": "2026-12-03T09:24:09.184Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
@@ -335,7 +335,7 @@
       "Firestore SDK"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T16:04:43.206Z",
+    "lastModified": "2026-12-03T09:24:09.184Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
@@ -365,7 +365,7 @@
       "Firestore SDK"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T16:04:43.206Z",
+    "lastModified": "2026-12-03T09:24:09.184Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
@@ -413,7 +413,7 @@
       "Firestore getDocFromServer + setDoc"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T15:30:24.224Z",
+    "lastModified": "2026-12-03T09:24:09.184Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection (build succeeded, runtime/E2E unexecuted)",
@@ -447,7 +447,7 @@
       "WebAuthn PublicKeyCredential"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T16:00:57.599Z",
+    "lastModified": "2026-12-03T09:24:09.184Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + Android APK R8 bytecode verification (build succeeded, runtime/E2E unexecuted)",
@@ -476,7 +476,7 @@
       "Android ActivityCompat / Capacitor @Permission"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T16:00:57.599Z",
+    "lastModified": "2026-12-03T08:58:27.339Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + Android APK build (build succeeded, runtime/E2E unexecuted)",
@@ -527,8 +527,8 @@
       "ServiceWorker"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T15:11:59.235Z",
-    "changedSincePrevious": false,
+    "lastModified": "2026-12-03T09:39:15.901Z",
+    "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + production build (build succeeded, runtime/E2E unexecuted)",
     "completionStatus": "Partially implemented",
@@ -557,7 +557,7 @@
       "Play Store URL"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T16:02:46.446Z",
+    "lastModified": "2026-12-03T09:24:09.184Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + APK build (build succeeded, runtime/E2E unexecuted)",
@@ -585,7 +585,7 @@
       "Android OnBackPressedDispatcher"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T16:02:46.446Z",
+    "lastModified": "2026-12-03T09:23:30.790Z",
     "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static inspection + APK/Vite build (build succeeded, runtime/E2E unexecuted)",
@@ -605,8 +605,8 @@
       "GitHub Releases API (dormant)"
     ],
     "testCoverage": "none",
-    "lastModified": "2026-12-02T04:37:45.393Z",
-    "changedSincePrevious": false,
+    "lastModified": "2026-12-03T07:02:23.577Z",
+    "changedSincePrevious": true,
     "missingPaths": [],
     "verificationStatus": "Static grep check (build succeeded, runtime/E2E unexecuted)",
     "completionStatus": "Deprecated",

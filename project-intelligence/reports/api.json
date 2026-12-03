@@ -41,6 +41,12 @@
     "checkBiometricAvailable",
     "authenticateBiometric",
     "getDeviceStatus",
-    "getCurrentLocation"
+    "getCurrentLocation",
+    "updateWidgetState",
+    "checkPlayStoreUpdate",
+    "startPlayStoreUpdate",
+    "openPlayStore",
+    "addCalendarEvent",
+    "consumePendingWidgetTarget"
   ]
 }

@@ -1,16 +1,14 @@
 {
   "hasPrevious": true,
-  "previousSnapshotId": "2026-12-02T160806Z",
+  "previousSnapshotId": "2026-12-02T161004Z",
   "previousCommit": "5588eea",
-  "codeDeltaLines": 0,
-  "codeDeltaFiles": 0,
-  "readinessScoreDelta": 24,
-  "buildDurationDeltaMs": 24688,
-  "bundleSizeDeltaKb": 0,
+  "codeDeltaLines": 9779,
+  "codeDeltaFiles": 15,
+  "readinessScoreDelta": 0,
+  "buildDurationDeltaMs": 8870,
+  "bundleSizeDeltaKb": 229.95,
   "newIssues": [],
-  "resolvedIssues": [
-    "SEC-CRIT-01"
-  ],
+  "resolvedIssues": [],
   "reopenedIssues": [],
   "newFeatures": [],
   "removedFeatures": [],

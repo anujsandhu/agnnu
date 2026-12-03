@@ -1,29 +1,31 @@
-# Project Intelligence Changelog
+# Engineering & Release Changelog
 
-> **Latest Audit:** 2026-12-02T16:10:04.910Z | **Current Revision:** `main@5588eea`
+> **Verified Audit Baseline:** `2026-12-03T130513Z` · `main@0c0d227` (`v2.6.4`, build `38`)
 
-## Recent Historical Audits
+---
 
-- **`2026-12-02T161004Z`** (`5588eea`): Score **50.5%** · Files `87` · LOC `24923` · Open Findings `2`
-- **`2026-12-02T160806Z`** (`5588eea`): Score **26.5%** · Files `87` · LOC `24923` · Open Findings `3`
-- **`2026-12-02T124452Z`** (`54922a7`): Score **16.5%** · Files `62` · LOC `18824` · Open Findings `9`
-- **`2026-12-02T114713Z`** (`e2895c0`): Score **16.5%** · Files `49` · LOC `15874` · Open Findings `9`
-- **`2026-12-02T073630Z`** (`a39289b`): Score **16.5%** · Files `48` · LOC `15537` · Open Findings `9`
-- **`2026-12-02T073548Z`** (`a39289b`): Score **8.5%** · Files `48` · LOC `15537` · Open Findings `9`
-- **`2026-12-02T073537Z`** (`a39289b`): Score **16.5%** · Files `48` · LOC `15537` · Open Findings `9`
-- **`2026-12-02T072237Z`** (`2217b48`): Score **16.5%** · Files `43` · LOC `14528` · Open Findings `9`
-- **`2026-12-02T072216Z`** (`2217b48`): Score **16.5%** · Files `43` · LOC `14528` · Open Findings `9`
-- **`2026-12-02T072214Z`** (`2217b48`): Score **16.5%** · Files `43` · LOC `14528` · Open Findings `9`
+## Audit Snapshot Delta History
 
-## Recent Git Commits
+| Snapshot ID | Git Revision | App Version | Verified Readiness / Score | Source Modules & LOC | Verified `npm test` |
+| :--- | :--- | :---: | :--- | :--- | :--- |
+| **`2026-12-03T130513Z` (Manual + Scanner)** | `main@0c0d227` | `v2.6.4` (`38`) | **Personal Ready / Closed & Public Blocked** *(Scanner raw heuristic froze at 50.5%)* | `src` 87 (`29,859 LOC`) + Java 8 (`3,382 LOC`); Scanner: 102 (`34,702 LOC`) | **`35/35` passing** (`agnnu-v4` + `agnnu-v5` + `intel`) |
+| `2026-12-02T161004Z` | `main@5588eea` | `v2.3.11` (report labeled `v2.4.0` build 22) | `50.5%` Conditional Beta | 87 modules (`24,923 LOC`) | `6/6` intel-only (`0` app JS tests recorded) |
+| `2026-12-02T124452Z` | `main@54922a7` | `v2.2.x` | `16.5%` | 62 modules (`18,824 LOC`) | Intel-only |
 
-- `5588eea` (2026-12-02T20:49:45+05:30): feat(notes): display side-by-side partner love note slots and optimistic save (v2.3.11)
-- `9e97244` (2026-12-02T20:43:56+05:30): ui(sheets): replace modal cross buttons with drag-to-dismiss handle bars (v2.3.10)
-- `566dee7` (2026-12-02T20:39:20+05:30): ui(hero): organize header greeting row and full-width single-line status strip (v2.3.9)
-- `c36e6d4` (2026-12-02T20:36:01+05:30): feat(whisper): retain and show full 24h whisper chats in full chat view (v2.3.8)
-- `1af3896` (2026-12-02T20:32:49+05:30): ui(chat): fix partner avatar size and polish full-page whisper chat (v2.3.7)
-- `97e1c05` (2026-12-02T20:27:34+05:30): feat(chat): full-page whisper chat view and hide nav dock cleanly during typing (v2.3.6)
-- `aace41e` (2026-12-02T20:22:42+05:30): fix(location): auto-start native+web GPS sync when allowed without settings toggle (v2.3.5)
-- `7b322a1` (2026-12-02T20:16:11+05:30): ui(hero): refine partner phone status pill without redundant name (v2.3.4)
-- `41b3295` (2026-12-02T20:13:28+05:30): ui(bucket): replace native select picker with in-app bottom sheet tray (v2.3.3)
-- `0b9bef5` (2026-12-02T20:08:28+05:30): fix(whisper): sync last 5 chat whispers end-to-end and speed up WebView UI (v2.3.2)
+---
+
+## Verified Releases Since Previous Audit (`5588eea` → `0c0d227`)
+
+- **`0c0d227` (`v2.6.4`, build `38`) — 2026-12-03:** Portaled `StudyWalkthroughModal` to `document.body` (`z-[150]`) above the bottom nav dock and removed backdrop blur across `StudyWalkthroughModal`, `Dialog`, and `OfflineModal`.
+- **`779456a` (`v2.6.3`, build `37`) — 2026-12-03:** Isolated `B.Tech` (`Anuj`) and `Commerce` (`Anvesha`) subjects per user, restructured Study Tab into a clean 5-tab segmented workspace, and added once-per-release `StudyWalkthroughModal`.
+- **`10dc470` (`v2.6.2`, build `36`) — 2026-12-03:** Added stream recommendations, `PartnerQuizHub` scoreboards + custom/Groq shared tests, and `8` new clay 3D Study icons (`Icons3D.jsx`).
+- **`b3a4e54` (`v2.6.1`, build `35`) — 2026-12-03:** Added custom couple subjects, Groq Easy/Medium/Hard MCQ calibration (`llama-3.3-70b-versatile` fallback), and LeetCode-style green streak chart (`StudyHeatmap.jsx`).
+- **`ea1392a` (`v2.6.0`, build `34`) — 2026-12-03:** Launched Study Tab (`StudyTabView`, `StudyMusicPlayer` audio-only YouTube player, Focus Timer/Stopwatch, Tasks, Reminders, AI Quick Quiz, Learning Tracker, Partner Progress Sync).
+- **`86006b3` (`v2.5.4`, build `33`) — 2026-12-03:** Fixed minimized whisper card scrollability and upgraded full-chat gestures/spring animations.
+- **`e1bc76e` (`v2.5.3`, build `32`) — 2026-12-03:** Enlarged Android widget (`4x3`) with album preview & 5 deep-linked quick actions.
+- **`34e2812` (`v2.5.2`, build `31`) — 2026-12-03:** Replaced buggy date selection with portaled `InAppDatePicker` and added Google Calendar + `.ics` export (`calendarIntegration.js`).
+- **`9d4e52a` (`v2.5.1`, build `30`) — 2026-12-03:** Added device-aware Hinglish/English flirty AI notifications (`groq.js` + `PartnerSyncService`).
+- **`7b24343` (`v2.5.0`, build `29`) — 2026-12-03:** Added Whisper chat custom retention days, reactions, replies, Play Core In-App Updates, and background release notifications (`AgnnuSyncWorker`).
+- **`1350385` / `98c219a` / `5a5edc8` (`v2.4.4–v2.4.6`) — 2026-12-03:** Moved offline queue sync silently to backend, fixed `AlbumView` `DownloadSimple` import, shipped album widget refresh & signed `.aab`-only packaging.
+- **`141a7ca` / `70f6abe` / `b5f15ba` (`v2.4.1–v2.4.3`) — 2026-12-03:** Added `AgnnuCoupleWidgetProvider`, simplified background partner alerts, and hardened R8/EncryptedPrefs/WorkManager startup.
+- **`f83013d` (`v2.4.0` V5 Engine) — 2026-12-02:** Implemented V5 Offline-First `LocalDatabase` (`SQLite` + `Dexie`), `SyncEngine`, `MessagingEngine`, `AttachmentQueue`, `ConflictResolver`, `firestore.rules`, `api/media/*`, PBKDF2 `AppLock`, `@sentry/react` scrubbing, and `scripts/agnnu-v5.test.mjs`.

@@ -130,8 +130,8 @@
       "usedInSource": true,
       "outdated": {
         "current": "1.84.0",
-        "wanted": "1.86.0",
-        "latest": "1.86.0",
+        "wanted": "1.87.0",
+        "latest": "1.87.0",
         "dependent": "anvesha",
         "location": "/Users/anujsandhu/Projects/anvesha/node_modules/lucide-react"
       },
