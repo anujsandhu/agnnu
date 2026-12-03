@@ -772,3 +772,218 @@ export function StudyBook3D({ className = 'w-6 h-6', active = false }) {
     </svg>
   );
 }
+
+/**
+ * Tactile 3D Graduation Cap (Subjects & Stream Recommendations)
+ */
+export function StudyCap3D({ className = 'w-6 h-6', active = false }) {
+  const uid = cleanId(useId());
+  return (
+    <svg viewBox="0 0 32 32" fill="none" className={active ? `${className} scale-105` : className}>
+      <defs>
+        <linearGradient id={`${uid}-top`} x1="4" y1="6" x2="28" y2="18" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#93c5fd" />
+          <stop offset="50%" stopColor="#3b82f6" />
+          <stop offset="100%" stopColor="#1d4ed8" />
+        </linearGradient>
+        <linearGradient id={`${uid}-base`} x1="9" y1="15" x2="23" y2="25" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#60a5fa" />
+          <stop offset="100%" stopColor="#1e3a8a" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="16" cy="28.4" rx="8.5" ry="1.4" fill="rgba(30,58,138,0.28)" />
+      <path d="M9 15.5V21.5C9 23.4 12.1 25 16 25C19.9 25 23 23.4 23 21.5V15.5H9Z" fill={`url(#${uid}-base)`} stroke="rgba(255,255,255,0.55)" strokeWidth="0.8" />
+      <path d="M16 5.8L3.6 11.8L16 17.8L28.4 11.8L16 5.8Z" fill="#1e3a8a" transform="translate(0 1)" />
+      <path d="M16 5L3.6 11L16 17L28.4 11L16 5Z" fill={`url(#${uid}-top)`} stroke="rgba(255,255,255,0.82)" strokeWidth="0.9" />
+      <path d="M25.8 12.5V20.5" stroke="#fbbf24" strokeWidth="1.8" strokeLinecap="round" />
+      <circle cx="25.8" cy="21.4" r="2" fill="#f59e0b" stroke="rgba(255,255,255,0.7)" strokeWidth="0.6" />
+    </svg>
+  );
+}
+
+/**
+ * Tactile 3D Emerald Streak Flame (LeetCode-style Study Streak Chart)
+ */
+export function StudyFlame3D({ className = 'w-6 h-6', active = false }) {
+  const uid = cleanId(useId());
+  return (
+    <svg viewBox="0 0 32 32" fill="none" className={active ? `${className} scale-105` : className}>
+      <defs>
+        <radialGradient id={`${uid}-outer`} cx="45%" cy="32%" r="70%">
+          <stop offset="0%" stopColor="#86efac" />
+          <stop offset="48%" stopColor="#22c55e" />
+          <stop offset="100%" stopColor="#15803d" />
+        </radialGradient>
+        <radialGradient id={`${uid}-core`} cx="50%" cy="40%" r="60%">
+          <stop offset="0%" stopColor="#fef9c3" />
+          <stop offset="100%" stopColor="#86efac" />
+        </radialGradient>
+      </defs>
+      <ellipse cx="16" cy="28.5" rx="6.8" ry="1.4" fill="rgba(21,128,61,0.3)" />
+      <path
+        d="M17.2 4.4C17.2 4.4 23.6 9.5 23.6 17C23.6 22.3 20.2 26.8 16 26.8C11.8 26.8 8.4 22.8 8.4 17.6C8.4 13.7 10.7 10.6 12.2 9.4C12.2 9.4 12.4 12.2 14.1 13.2C14.1 13.2 13.6 8.2 17.2 4.4Z"
+        fill="#14532d"
+        transform="translate(0 1)"
+      />
+      <path
+        d="M17.2 3.8C17.2 3.8 23.6 8.9 23.6 16.4C23.6 21.7 20.2 26.2 16 26.2C11.8 26.2 8.4 22.2 8.4 17C8.4 13.1 10.7 10 12.2 8.8C12.2 8.8 12.4 11.6 14.1 12.6C14.1 12.6 13.6 7.6 17.2 3.8Z"
+        fill={`url(#${uid}-outer)`}
+        stroke="rgba(255,255,255,0.78)"
+        strokeWidth="0.9"
+      />
+      <path
+        d="M16 14.5C18.2 16.4 19.3 18.6 19.3 20.8C19.3 23 17.8 24.7 16 24.7C14.2 24.7 12.7 23 12.7 20.8C12.7 18.4 14.3 16.4 16 14.5Z"
+        fill={`url(#${uid}-core)`}
+      />
+    </svg>
+  );
+}
+
+/**
+ * Tactile 3D Headphones (Audio-Only Study Music Player)
+ */
+export function StudyHeadphones3D({ className = 'w-6 h-6', active = false }) {
+  const uid = cleanId(useId());
+  return (
+    <svg viewBox="0 0 32 32" fill="none" className={active ? `${className} scale-105` : className}>
+      <defs>
+        <linearGradient id={`${uid}-band`} x1="6" y1="5" x2="26" y2="19" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#f9a8d4" />
+          <stop offset="55%" stopColor="#ec4899" />
+          <stop offset="100%" stopColor="#9d174d" />
+        </linearGradient>
+        <linearGradient id={`${uid}-cup`} x1="5" y1="15" x2="11" y2="25" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fde68a" />
+          <stop offset="100%" stopColor="#db2777" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="16" cy="28.3" rx="8.6" ry="1.4" fill="rgba(157,23,77,0.28)" />
+      <path d="M6.8 18V15C6.8 9.9 10.9 5.8 16 5.8C21.1 5.8 25.2 9.9 25.2 15V18" stroke={`url(#${uid}-band)`} strokeWidth="3.4" strokeLinecap="round" />
+      <rect x="4.5" y="15.2" width="5.4" height="9.4" rx="2.7" fill={`url(#${uid}-cup)`} stroke="rgba(255,255,255,0.8)" strokeWidth="0.9" />
+      <rect x="22.1" y="15.2" width="5.4" height="9.4" rx="2.7" fill={`url(#${uid}-cup)`} stroke="rgba(255,255,255,0.8)" strokeWidth="0.9" />
+      <circle cx="7.2" cy="18.2" r="1" fill="rgba(255,255,255,0.7)" />
+      <circle cx="24.8" cy="18.2" r="1" fill="rgba(255,255,255,0.7)" />
+    </svg>
+  );
+}
+
+/**
+ * Tactile 3D Stopwatch Timer (Focus Study Timer)
+ */
+export function StudyTimer3D({ className = 'w-6 h-6', active = false }) {
+  const uid = cleanId(useId());
+  return (
+    <svg viewBox="0 0 32 32" fill="none" className={active ? `${className} scale-105` : className}>
+      <defs>
+        <radialGradient id={`${uid}-dial`} cx="35%" cy="28%" r="74%">
+          <stop offset="0%" stopColor="#e0f2fe" />
+          <stop offset="52%" stopColor="#38bdf8" />
+          <stop offset="100%" stopColor="#0369a1" />
+        </radialGradient>
+      </defs>
+      <ellipse cx="16" cy="28.4" rx="7.8" ry="1.4" fill="rgba(3,105,161,0.28)" />
+      <rect x="13" y="3.5" width="6" height="2.6" rx="1.3" fill="#0284c7" stroke="rgba(255,255,255,0.7)" strokeWidth="0.6" />
+      <circle cx="16" cy="17.2" r="10.2" fill="#075985" transform="translate(0 1)" />
+      <circle cx="16" cy="16.5" r="10.2" fill={`url(#${uid}-dial)`} stroke="rgba(255,255,255,0.82)" strokeWidth="0.95" />
+      <circle cx="16" cy="16.5" r="7" fill="rgba(255,255,255,0.9)" />
+      <path d="M16 12V16.6L19.4 18.6" stroke="#0369a1" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="16" cy="16.6" r="1.4" fill="#f59e0b" />
+    </svg>
+  );
+}
+
+/**
+ * Tactile 3D Quiz Spark Card (Groq AI Quiz Generator)
+ */
+export function StudyQuizBrain3D({ className = 'w-6 h-6', active = false }) {
+  const uid = cleanId(useId());
+  return (
+    <svg viewBox="0 0 32 32" fill="none" className={active ? `${className} scale-105` : className}>
+      <defs>
+        <radialGradient id={`${uid}-orb`} cx="34%" cy="26%" r="76%">
+          <stop offset="0%" stopColor="#ddd6fe" />
+          <stop offset="48%" stopColor="#8b5cf6" />
+          <stop offset="100%" stopColor="#4c1d95" />
+        </radialGradient>
+      </defs>
+      <ellipse cx="16" cy="28.4" rx="7.6" ry="1.4" fill="rgba(76,29,149,0.3)" />
+      <rect x="5" y="5.5" width="22" height="21" rx="6.5" fill="#3b0764" transform="translate(0 1)" />
+      <rect x="5" y="4.5" width="22" height="21" rx="6.5" fill={`url(#${uid}-orb)`} stroke="rgba(255,255,255,0.8)" strokeWidth="0.9" />
+      <path d="M17.2 8.8L11.5 16.3H16L14.8 21.8L20.5 14.3H16L17.2 8.8Z" fill="#fef08a" stroke="rgba(255,255,255,0.85)" strokeWidth="0.7" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/**
+ * Tactile 3D Gold Trophy (Partner Scoreboard & Shared Quizzes)
+ */
+export function StudyTrophy3D({ className = 'w-6 h-6', active = false }) {
+  const uid = cleanId(useId());
+  return (
+    <svg viewBox="0 0 32 32" fill="none" className={active ? `${className} scale-105` : className}>
+      <defs>
+        <linearGradient id={`${uid}-cup`} x1="8" y1="5" x2="24" y2="23" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fef08a" />
+          <stop offset="45%" stopColor="#f59e0b" />
+          <stop offset="100%" stopColor="#b45309" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="16" cy="28.4" rx="7.6" ry="1.4" fill="rgba(180,83,9,0.28)" />
+      <path d="M9 8.5H6C5 8.5 4.4 9.5 4.8 10.6C5.6 13.1 7.4 14.8 9.6 15" stroke="#f59e0b" strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M23 8.5H26C27 8.5 27.6 9.5 27.2 10.6C26.4 13.1 24.6 14.8 22.4 15" stroke="#d97706" strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M9.5 5.6H22.5V12.5C22.5 16.4 19.6 19.3 16 19.3C12.4 19.3 9.5 16.4 9.5 12.5V5.6Z" fill={`url(#${uid}-cup)`} stroke="rgba(255,255,255,0.82)" strokeWidth="0.9" />
+      <rect x="14.2" y="19.2" width="3.6" height="4.2" fill="#d97706" />
+      <rect x="10.4" y="23.2" width="11.2" height="3.2" rx="1.6" fill="#92400e" stroke="rgba(255,255,255,0.55)" strokeWidth="0.7" />
+      <path d="M16 9L16.9 11L19 11.3L17.5 12.8L17.9 14.9L16 13.9L14.1 14.9L14.5 12.8L13 11.3L15.1 11L16 9Z" fill="#fffbeb" />
+    </svg>
+  );
+}
+
+/**
+ * Tactile 3D Checklist Clipboard (Study Tasks)
+ */
+export function StudyChecklist3D({ className = 'w-6 h-6', active = false }) {
+  const uid = cleanId(useId());
+  return (
+    <svg viewBox="0 0 32 32" fill="none" className={active ? `${className} scale-105` : className}>
+      <defs>
+        <linearGradient id={`${uid}-board`} x1="7" y1="5" x2="25" y2="27" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#99f6e4" />
+          <stop offset="50%" stopColor="#14b8a6" />
+          <stop offset="100%" stopColor="#0f766e" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="16" cy="28.4" rx="8" ry="1.4" fill="rgba(15,118,110,0.28)" />
+      <rect x="7" y="6.5" width="18" height="20.5" rx="4.2" fill="#115e59" transform="translate(0 1)" />
+      <rect x="7" y="5.4" width="18" height="20.5" rx="4.2" fill={`url(#${uid}-board)`} stroke="rgba(255,255,255,0.8)" strokeWidth="0.9" />
+      <rect x="12" y="3.5" width="8" height="3.4" rx="1.7" fill="#fef08a" stroke="rgba(255,255,255,0.85)" strokeWidth="0.7" />
+      <path d="M11 13L13 15L17 11" stroke="#ffffff" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="18.5" y="12.2" width="4.2" height="2" rx="1" fill="rgba(255,255,255,0.8)" />
+      <path d="M11 19L13 21L17 17" stroke="#ffffff" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="18.5" y="18.2" width="4.2" height="2" rx="1" fill="rgba(255,255,255,0.75)" />
+    </svg>
+  );
+}
+
+/**
+ * Tactile 3D Study Bell (Reminders & Partner Nudges)
+ */
+export function StudyBell3D({ className = 'w-6 h-6', active = false }) {
+  const uid = cleanId(useId());
+  return (
+    <svg viewBox="0 0 32 32" fill="none" className={active ? `${className} scale-105` : className}>
+      <defs>
+        <radialGradient id={`${uid}-bell`} cx="34%" cy="26%" r="76%">
+          <stop offset="0%" stopColor="#fecdd3" />
+          <stop offset="46%" stopColor="#fb7185" />
+          <stop offset="100%" stopColor="#be123c" />
+        </radialGradient>
+      </defs>
+      <ellipse cx="16" cy="28.4" rx="7.2" ry="1.4" fill="rgba(190,18,60,0.28)" />
+      <circle cx="16" cy="24.8" r="2.7" fill="#f59e0b" stroke="rgba(255,255,255,0.75)" strokeWidth="0.7" />
+      <path d="M16 5C11.4 5 8.4 8.6 8.4 13.2V18L6.2 21.6H25.8L23.6 18V13.2C23.6 8.6 20.6 5 16 5Z" fill="#881337" transform="translate(0 1)" />
+      <path d="M16 4.2C11.4 4.2 8.4 7.8 8.4 12.4V17.2L6.2 20.8H25.8L23.6 17.2V12.4C23.6 7.8 20.6 4.2 16 4.2Z" fill={`url(#${uid}-bell)`} stroke="rgba(255,255,255,0.82)" strokeWidth="0.9" />
+      <path d="M11.4 9.2C12.2 7.5 13.7 6.8 15 6.8" stroke="rgba(255,255,255,0.85)" strokeWidth="1.9" strokeLinecap="round" />
+    </svg>
+  );
+}

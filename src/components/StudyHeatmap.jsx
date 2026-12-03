@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { CalendarCheck, Fire, Trophy } from '@phosphor-icons/react';
+import { StudyFlame3D } from './Icons3D.jsx';
 import {
   buildStudyHeatmapWeeks,
   mergeDailyActivityMaps
@@ -106,8 +107,8 @@ export default function StudyHeatmap({
     <div className="app-card-strong relative overflow-hidden p-4.5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500">
-            <CalendarCheck className="h-4.5 w-4.5" weight="fill" />
+          <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15">
+            <StudyFlame3D className="h-7 w-7" active={streaks.current > 0} />
           </span>
           <div>
             <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-500">

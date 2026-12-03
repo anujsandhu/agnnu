@@ -12,19 +12,111 @@ export const DEFAULT_STUDY_TRACKS = [
   { id: 'trk-night', title: 'Late Night Coding & Reading', artist: 'Midnight Mix', videoId: 'n61ULEU7CO0' }
 ];
 
-export const STUDY_SUBJECTS = [
-  'Physics',
-  'Chemistry',
-  'Math',
-  'Biology',
+export const BTECH_SUBJECTS = [
   'DSA',
-  'JavaScript',
-  'English',
-  'History',
-  'Economics',
+  'Operating Systems',
+  'DBMS',
+  'Computer Networks',
   'System Design',
+  'JavaScript / React',
+  'Python & AI',
+  'COA',
+  'Software Engineering',
+  'Engineering Math'
+];
+
+export const COMMERCE_SUBJECTS = [
+  'Accountancy',
+  'Business Studies',
+  'Economics',
+  'Financial Management',
+  'Taxation & GST',
+  'Corporate Law',
+  'Cost Accounting',
+  'Auditing',
+  'Marketing',
+  'Business Math'
+];
+
+export const STUDY_SUBJECTS = [
+  ...BTECH_SUBJECTS,
+  ...COMMERCE_SUBJECTS,
+  'English',
   'General'
 ];
+
+export function getDefaultBackgroundKey(role = 'anuj') {
+  return role === 'anvesha' ? 'commerce' : 'btech';
+}
+
+export function getBackgroundMeta(role = 'anuj', overrideBg = '') {
+  const key = overrideBg === 'commerce' || overrideBg === 'btech'
+    ? overrideBg
+    : getDefaultBackgroundKey(role);
+  if (key === 'commerce') {
+    return {
+      key: 'commerce',
+      label: 'Commerce',
+      suggestions: COMMERCE_SUBJECTS,
+      recommendations: [
+        { subject: 'Accountancy', topic: 'Balance Sheet & Ratio Analysis', difficulty: 'medium', tag: 'Core Commerce' },
+        { subject: 'Economics', topic: 'Demand Elasticity & National Income', difficulty: 'easy', tag: 'Quick Revision' },
+        { subject: 'Taxation & GST', topic: 'Input Tax Credit & Deductions', difficulty: 'hard', tag: 'Exam Prep' },
+        { subject: 'Business Studies', topic: 'Financial Markets & SEBI', difficulty: 'medium', tag: 'Concept Check' },
+        { subject: 'Financial Management', topic: 'Capital Budgeting & NPV', difficulty: 'hard', tag: 'Numerical' }
+      ]
+    };
+  }
+  return {
+    key: 'btech',
+    label: 'B.Tech',
+    suggestions: BTECH_SUBJECTS,
+    recommendations: [
+      { subject: 'DSA', topic: 'Trees, Graphs & Binary Search', difficulty: 'medium', tag: 'Interview Prep' },
+      { subject: 'Operating Systems', topic: 'Deadlocks, Paging & Scheduling', difficulty: 'medium', tag: 'Core CS' },
+      { subject: 'DBMS', topic: 'Normalization & SQL Joins', difficulty: 'easy', tag: 'Quick Revision' },
+      { subject: 'System Design', topic: 'Caching, Sharding & Load Balancing', difficulty: 'hard', tag: 'Architecture' },
+      { subject: 'Computer Networks', topic: 'TCP Congestion & HTTP/TLS', difficulty: 'medium', tag: 'Core CS' }
+    ]
+  };
+}
+
+/**
+ * Merges static background-aware recommendations (B.Tech for Anuj, Commerce for Anvesha)
+ * with tailored topic suggestions for any custom subjects the user added.
+ */
+export function getRecommendedQuizzesForPerson(role = 'anuj', subjects = [], overrideBg = '') {
+  const meta = getBackgroundMeta(role, overrideBg);
+  const custom = sanitizeSubjectList(subjects);
+  const out = [];
+  const seenSubjects = new Set();
+
+  // First prioritize custom subjects already in the user's syllabus
+  for (const subj of custom) {
+    const existingRec = meta.recommendations.find((r) => r.subject.toLowerCase() === subj.toLowerCase());
+    if (existingRec) {
+      out.push(existingRec);
+    } else {
+      out.push({
+        subject: subj,
+        topic: `Key Concepts in ${subj}`,
+        difficulty: 'medium',
+        tag: `${meta.label} · Your Subject`
+      });
+    }
+    seenSubjects.add(subj.toLowerCase());
+  }
+
+  // Fill with background-matched recommendations not yet listed
+  for (const rec of meta.recommendations) {
+    if (!seenSubjects.has(rec.subject.toLowerCase())) {
+      out.push(rec);
+      seenSubjects.add(rec.subject.toLowerCase());
+    }
+  }
+
+  return out.slice(0, 6);
+}
 
 export function sanitizeSubjectList(list = []) {
   if (!Array.isArray(list)) return [];

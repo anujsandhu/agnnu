@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Headphones,
   MusicNote,
   Pause,
   Play,
@@ -12,6 +11,7 @@ import {
   SpeakerSlash,
   Trash
 } from '@phosphor-icons/react';
+import { StudyHeadphones3D } from './Icons3D.jsx';
 import { getYoutubeThumbnailUrl, parseYoutubeVideoId } from '../utils/youtube.js';
 
 function formatSecs(sec = 0) {
@@ -239,8 +239,8 @@ export default function StudyMusicPlayer({
 
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent)]">
-            <Headphones className="h-4.5 w-4.5" weight="fill" />
+          <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-tint)]">
+            <StudyHeadphones3D className="h-7 w-7" active={playing} />
           </span>
           <div>
             <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">

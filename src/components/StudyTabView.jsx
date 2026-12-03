@@ -2,28 +2,32 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowClockwise,
-  Bell,
-  BookOpen,
-  Books,
-  Brain,
   Check,
   CheckCircle,
   Clock,
   Fire,
-  ListChecks,
   Pause,
   Play,
   Plus,
   Sparkle,
-  Timer,
   Trash,
   X
 } from '@phosphor-icons/react';
 import AvatarChip from './AvatarChip.jsx';
+import {
+  StudyBell3D,
+  StudyBook3D,
+  StudyCap3D,
+  StudyChecklist3D,
+  StudyFlame3D,
+  StudyQuizBrain3D,
+  StudyTimer3D
+} from './Icons3D.jsx';
 import { PullToRefresh } from './gestures/PullToRefresh.jsx';
 import { CardArtwork } from './ui/CardArtwork.jsx';
 import { InAppDatePicker } from './ui/InAppDatePicker.jsx';
 import { InAppSelect } from './ui/InAppSelect.jsx';
+import PartnerQuizHub from './PartnerQuizHub.jsx';
 import StudyHeatmap from './StudyHeatmap.jsx';
 import StudyMusicPlayer from './StudyMusicPlayer.jsx';
 import { m3CardProps, M3_TOAST_MOTION } from '../utils/androidMotion.js';
@@ -38,12 +42,13 @@ import {
 } from '../services/firestore.js';
 import {
   computeStudyStats,
+  getBackgroundMeta,
+  getRecommendedQuizzesForPerson,
   loadActiveStudyTimer,
   loadStudyData,
   sanitizeSubjectList,
   saveActiveStudyTimer,
-  saveStudyData,
-  STUDY_SUBJECTS
+  saveStudyData
 } from '../utils/studyStorage.js';
 
 const PRESET_DURATIONS = [
@@ -168,33 +173,36 @@ export default function StudyTabView({
     }
   }, [mySyncedStudy?.subjects]);
 
+  const myBgMeta = useMemo(() => getBackgroundMeta(me), [me]);
+  const partnerBgMeta = useMemo(() => getBackgroundMeta(partnerKey), [partnerKey]);
   const mySubjects = useMemo(() => sanitizeSubjectList(studyData.subjects), [studyData.subjects]);
   const partnerSubjects = useMemo(() => sanitizeSubjectList(partnerStudy?.subjects), [partnerStudy?.subjects]);
 
-  // Active dropdown pool prioritizes My Subjects, then Partner Subjects, then fallback suggestions
+  // Active dropdown pool prioritizes My Subjects, then Partner Subjects, then background-matched picks
   const selectSubjectOptions = useMemo(() => {
     const combined = sanitizeSubjectList([
       ...mySubjects,
       ...partnerSubjects,
-      ...(mySubjects.length === 0 && partnerSubjects.length === 0 ? STUDY_SUBJECTS : ['General'])
+      ...(mySubjects.length === 0 ? myBgMeta.suggestions : []),
+      'General'
     ]);
     return combined.map((s) => {
       const isPartnerOnly = !mySubjects.some((m) => m.toLowerCase() === s.toLowerCase()) &&
         partnerSubjects.some((p) => p.toLowerCase() === s.toLowerCase());
       return { id: s, label: isPartnerOnly ? `${s} (${partnerName})` : s };
     });
-  }, [mySubjects, partnerSubjects, partnerName]);
+  }, [mySubjects, partnerSubjects, partnerName, myBgMeta.suggestions]);
 
   const quizSubjectPool = useMemo(() => {
     if (mySubjects.length > 0 || partnerSubjects.length > 0) {
       return sanitizeSubjectList([...mySubjects, ...partnerSubjects]);
     }
-    return STUDY_SUBJECTS.slice(0, 6);
-  }, [mySubjects, partnerSubjects]);
+    return myBgMeta.suggestions.slice(0, 6);
+  }, [mySubjects, partnerSubjects, myBgMeta.suggestions]);
 
-  // Keep active subject defaults synced with user's configured subjects
+  // Keep active subject defaults synced with user's configured subjects or background
   useEffect(() => {
-    const first = mySubjects[0] || partnerSubjects[0] || 'General';
+    const first = mySubjects[0] || myBgMeta.suggestions[0] || partnerSubjects[0] || 'General';
     if (!quizSubject || !quizSubjectPool.includes(quizSubject)) {
       setQuizSubject(quizSubjectPool[0] || first);
     }
@@ -210,7 +218,7 @@ export default function StudyTabView({
     if (!logSubject || logSubject === 'General' || (mySubjects.length > 0 && logSubject === 'DSA' && !mySubjects.includes('DSA'))) {
       setLogSubject(first);
     }
-  }, [mySubjects, partnerSubjects, quizSubjectPool]);
+  }, [mySubjects, partnerSubjects, quizSubjectPool, myBgMeta.suggestions]);
 
   const showToast = (msg) => {
     setToast(msg);
@@ -228,7 +236,7 @@ export default function StudyTabView({
     });
   };
 
-  // Sync summarized study progress, subjects & daily heatmap activity to Firestore cleanly
+  // Sync summarized study progress, subjects, scores & daily heatmap activity to Firestore cleanly
   useEffect(() => {
     savePartnerStudyProgress(me, {
       todayMinutes: stats.todayMinutes,
@@ -238,7 +246,9 @@ export default function StudyTabView({
       activeDays: stats.activeDays,
       completedTasks: stats.completedTasks,
       totalTasks: stats.totalTasks,
+      quizzesTaken: stats.quizzesTaken,
       avgQuizPct: stats.avgQuizPct,
+      recentQuizzes: studyData.quizResults || [],
       activeSubject: timerState.subject,
       studyingNow: Boolean(timerState.running),
       subjects: mySubjects,
@@ -252,12 +262,23 @@ export default function StudyTabView({
     stats.bestStreakDays,
     stats.activeDays,
     stats.completedTasks,
+    stats.quizzesTaken,
     stats.avgQuizPct,
     stats.dailyActivity,
+    studyData.quizResults,
     mySubjects,
     timerState.running,
     timerState.subject
   ]);
+
+  const myRecommendations = useMemo(
+    () => getRecommendedQuizzesForPerson(me, mySubjects),
+    [me, mySubjects]
+  );
+  const partnerRecommendations = useMemo(
+    () => getRecommendedQuizzesForPerson(partnerKey, partnerSubjects),
+    [partnerKey, partnerSubjects]
+  );
 
   const handleAddSubject = async (rawName, targetOwner = subjectOwnerTab) => {
     const clean = String(rawName || '').trim().replace(/\s+/g, ' ').slice(0, 36);
@@ -559,11 +580,12 @@ export default function StudyTabView({
       >
         <div className="mx-auto flex min-h-[40px] w-full max-w-6xl items-center justify-between gap-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
+            <StudyBook3D className="h-7 w-7 shrink-0" active />
             <h1 className="font-editorial m-0 truncate text-[22px] font-medium italic tracking-tight text-[var(--text-primary)]">
               Study
             </h1>
             <span className="font-mono-num inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/25 bg-[var(--accent-tint)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
-              <Fire className="h-3.5 w-3.5" weight="fill" />
+              <StudyFlame3D className="h-4 w-4" active={stats.streakDays > 0} />
               <span>{stats.streakDays}d · {stats.todayMinutes}m</span>
             </span>
           </div>
@@ -592,9 +614,10 @@ export default function StudyTabView({
         <div className="no-scrollbar mx-auto mt-2.5 flex w-full max-w-6xl items-center gap-1.5 overflow-x-auto pb-0.5">
           {[
             { id: 'all', label: 'All' },
+            { id: 'partner', label: 'Scores & Tests' },
+            { id: 'quiz', label: 'Quick Quiz' },
             { id: 'timer', label: 'Focus Time' },
             { id: 'tasks', label: 'Tasks & Reminders' },
-            { id: 'quiz', label: 'Quick Quiz' },
             { id: 'track', label: 'Streak & Track' }
           ].map((pill) => {
             const active = sectionFilter === pill.id;
@@ -638,16 +661,16 @@ export default function StudyTabView({
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
         <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-4 md:grid-cols-2 md:items-start">
-          {/* 0. My & Partner Subjects Manager */}
+          {/* 0. My & Partner Subjects Manager (B.Tech & Commerce Aware) */}
           <motion.div {...m3CardProps(0)} className="app-card-strong relative overflow-hidden p-4.5 md:col-span-2">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent)]">
-                  <Books className="h-4.5 w-4.5" weight="fill" />
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-tint)]">
+                  <StudyCap3D className="h-7 w-7" active />
                 </span>
                 <div>
                   <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                    Personalized syllabus
+                    {myBgMeta.label} &amp; {partnerBgMeta.label} syllabus
                   </div>
                   <h2 className="m-0 text-[15px] font-semibold">
                     {myName} &amp; {partnerName}&apos;s Subjects
@@ -657,8 +680,8 @@ export default function StudyTabView({
 
               <div className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] p-0.5">
                 {[
-                  { id: 'me', label: `${myName} (${mySubjects.length})` },
-                  { id: 'partner', label: `${partnerName} (${partnerSubjects.length})` }
+                  { id: 'me', label: `${myName} · ${myBgMeta.label} (${mySubjects.length})` },
+                  { id: 'partner', label: `${partnerName} · ${partnerBgMeta.label} (${partnerSubjects.length})` }
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -683,8 +706,9 @@ export default function StudyTabView({
               const viewingPartner = subjectOwnerTab === 'partner';
               const activeList = viewingPartner ? partnerSubjects : mySubjects;
               const ownerLabel = viewingPartner ? partnerName : myName;
-              const remainingSuggestions = STUDY_SUBJECTS.filter(
-                (s) => s !== 'General' && !activeList.some((x) => x.toLowerCase() === s.toLowerCase())
+              const activeBg = viewingPartner ? partnerBgMeta : myBgMeta;
+              const remainingSuggestions = activeBg.suggestions.filter(
+                (s) => !activeList.some((x) => x.toLowerCase() === s.toLowerCase())
               );
 
               return (
@@ -741,7 +765,7 @@ export default function StudyTabView({
                   {remainingSuggestions.length > 0 && (
                     <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pt-0.5">
                       <span className="shrink-0 text-[10.5px] font-medium text-[var(--text-muted)]">
-                        Quick add:
+                        {activeBg.label} picks:
                       </span>
                       {remainingSuggestions.slice(0, 8).map((sug) => (
                         <button
@@ -759,6 +783,49 @@ export default function StudyTabView({
               );
             })()}
           </motion.div>
+
+          {/* 0a. Partner Scoreboard, Scores Comparison & Shared Tests */}
+          {(showSection('partner') || showSection('quiz')) && (
+            <motion.div {...m3CardProps(0)} className="md:col-span-2">
+              <PartnerQuizHub
+                me={me}
+                myName={myName}
+                partnerName={partnerName}
+                myAvatar={myProfile.avatarUrl}
+                partnerAvatar={partnerProfile.avatarUrl}
+                myStats={stats}
+                myQuizzes={studyData.quizResults || []}
+                mySubjects={mySubjects}
+                partnerStudy={partnerStudy}
+                challenges={coupleState?.studyChallenges || []}
+                onCompleteChallengeLocal={({ challenge, score, total, pct }) => {
+                  const entry = {
+                    id: `quiz-${Date.now()}`,
+                    subject: challenge.subject || 'General',
+                    topic: challenge.title || challenge.subject,
+                    difficulty: challenge.difficulty || 'medium',
+                    score,
+                    total,
+                    pct,
+                    dateKey: getIstDateKey(),
+                    at: Date.now()
+                  };
+                  updateStudyData((prev) => ({
+                    ...prev,
+                    quizResults: [entry, ...(prev.quizResults || [])].slice(0, 60)
+                  }));
+                  logLearningEntry(
+                    challenge.subject || 'General',
+                    10,
+                    `Partner Test (${challenge.fromName}): ${score}/${total} (${pct}%)`,
+                    'quiz'
+                  );
+                }}
+                onToast={showToast}
+                haptic={haptic}
+              />
+            </motion.div>
+          )}
 
           {/* 0b. LeetCode-Style Green Study Streak Heatmap */}
           {showSection('track') && (
@@ -799,8 +866,8 @@ export default function StudyTabView({
               <div className="relative z-10">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent)]">
-                      <Timer className="h-4.5 w-4.5" weight="fill" />
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-tint)]">
+                      <StudyTimer3D className="h-7 w-7" active={timerState.running} />
                     </span>
                     <div>
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
@@ -918,12 +985,12 @@ export default function StudyTabView({
               <div className="relative z-10">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent)]">
-                      <Brain className="h-4.5 w-4.5" weight="fill" />
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-tint)]">
+                      <StudyQuizBrain3D className="h-7 w-7" active={quizLoading || Boolean(activeQuiz)} />
                     </span>
                     <div>
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                        AI Practice
+                        Groq AI Practice
                       </div>
                       <h2 className="m-0 text-[15px] font-semibold">Quick Quiz</h2>
                     </div>
@@ -935,13 +1002,60 @@ export default function StudyTabView({
 
                 {!activeQuiz ? (
                   <div className="space-y-3">
+                    {/* Background-Matched Recommendations */}
+                    <div className="app-well space-y-2 p-2.5">
+                      <div className="flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wide text-[var(--accent)]">
+                        <span>Recommended for {myName} ({myBgMeta.label})</span>
+                        <span className="text-[var(--text-muted)]">Tap to apply</span>
+                      </div>
+                      <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+                        {myRecommendations.map((rec) => (
+                          <button
+                            key={`rec-me-${rec.subject}-${rec.topic}`}
+                            type="button"
+                            onClick={() => {
+                              haptic?.(6);
+                              setQuizSubject(rec.subject);
+                              setCustomQuizTopic(rec.topic);
+                              setQuizDifficulty(rec.difficulty || 'medium');
+                            }}
+                            className="shrink-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-left transition active:scale-95 cursor-pointer"
+                          >
+                            <div className="text-[11px] font-semibold text-[var(--text-primary)]">{rec.subject}</div>
+                            <div className="max-w-[140px] truncate text-[10px] text-[var(--text-muted)]">{rec.topic}</div>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center justify-between pt-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                        <span>Try {partnerName}&apos;s ({partnerBgMeta.label}) topics</span>
+                      </div>
+                      <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+                        {partnerRecommendations.slice(0, 4).map((rec) => (
+                          <button
+                            key={`rec-pt-${rec.subject}-${rec.topic}`}
+                            type="button"
+                            onClick={() => {
+                              haptic?.(6);
+                              setQuizSubject(rec.subject);
+                              setCustomQuizTopic(rec.topic);
+                              setQuizDifficulty(rec.difficulty || 'medium');
+                            }}
+                            className="shrink-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-left transition active:scale-95 cursor-pointer"
+                          >
+                            <div className="text-[11px] font-semibold text-[var(--text-primary)]">{rec.subject}</div>
+                            <div className="max-w-[140px] truncate text-[10px] text-[var(--text-muted)]">{rec.topic}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
                     {/* My & Partner Subjects Picker */}
                     <div className="space-y-1.5">
                       <div className="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                        {mySubjects.length > 0 ? `${myName}'s subjects` : 'Pick subject'}
+                        {mySubjects.length > 0 ? `${myName}'s subjects` : `${myBgMeta.label} subjects`}
                       </div>
                       <div className="flex flex-wrap gap-1.5">
-                        {(mySubjects.length > 0 ? mySubjects : STUDY_SUBJECTS.slice(0, 6)).map((subj) => (
+                        {(mySubjects.length > 0 ? mySubjects : myBgMeta.suggestions.slice(0, 6)).map((subj) => (
                           <button
                             key={`my-${subj}`}
                             type="button"
@@ -1145,8 +1259,8 @@ export default function StudyTabView({
               <div className="relative z-10">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent)]">
-                      <ListChecks className="h-4.5 w-4.5" weight="fill" />
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-tint)]">
+                      <StudyChecklist3D className="h-7 w-7" active />
                     </span>
                     <div>
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
@@ -1276,8 +1390,8 @@ export default function StudyTabView({
               <div className="relative z-10">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent)]">
-                      <Bell className="h-4.5 w-4.5" weight="fill" />
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-tint)]">
+                      <StudyBell3D className="h-7 w-7" active />
                     </span>
                     <div>
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
@@ -1420,8 +1534,8 @@ export default function StudyTabView({
               <div className="relative z-10">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-tint)] text-[var(--accent)]">
-                      <BookOpen className="h-4.5 w-4.5" weight="fill" />
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-tint)]">
+                      <StudyBook3D className="h-7 w-7" active />
                     </span>
                     <div>
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">

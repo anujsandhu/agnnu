@@ -44,8 +44,10 @@ import {
   getNextOccurrenceDate
 } from '../src/utils/calendarIntegration.js';
 import {
+  createStudyChallenge,
   savePartnerStudyProgress,
-  savePartnerStudySubjects
+  savePartnerStudySubjects,
+  submitStudyChallengeResult
 } from '../src/services/firestore.js';
 import {
   generateStudyQuickQuiz
@@ -53,6 +55,8 @@ import {
 import {
   buildStudyHeatmapWeeks,
   computeStudyStats,
+  getBackgroundMeta,
+  getRecommendedQuizzesForPerson,
   sanitizeSubjectList
 } from '../src/utils/studyStorage.js';
 import {
@@ -431,4 +435,30 @@ test('Study tab helpers compute stats, parse YouTube audio URLs, sync progress &
   assert.equal(heatmap.weeks[0].length, 7);
   assert.ok(heatmap.activeDays >= 2);
   assert.ok(heatmap.totalMinutesInWindow >= 75);
+
+  // Background-aware recommendations (B.Tech vs Commerce) & Partner shared test + scoreboard
+  assert.equal(getBackgroundMeta('anuj').label, 'B.Tech');
+  assert.equal(getBackgroundMeta('anvesha').label, 'Commerce');
+  const anveshaRecs = getRecommendedQuizzesForPerson('anvesha', ['Corporate Law']);
+  assert.equal(anveshaRecs[0].subject, 'Corporate Law');
+  assert.ok(anveshaRecs.some((r) => r.subject === 'Accountancy'));
+
+  const challenge = await createStudyChallenge({
+    from: 'anuj',
+    fromName: 'Anuj',
+    to: 'anvesha',
+    subject: 'Accountancy',
+    title: 'Balance Sheet Sprint',
+    difficulty: 'medium',
+    questions: [
+      {
+        question: 'Which asset is a current asset?',
+        options: ['Goodwill', 'Cash & Bank', 'Machinery', 'Patents'],
+        correctIndex: 1
+      }
+    ]
+  });
+  assert.ok(challenge && challenge.subject === 'Accountancy');
+  const attempt = await submitStudyChallengeResult(challenge.id, 'anvesha', { score: 1, total: 1, pct: 100, dateKey: todayKey });
+  assert.equal(attempt.pct, 100);
 });

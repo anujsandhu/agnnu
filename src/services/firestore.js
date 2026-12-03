@@ -412,6 +412,7 @@ const DEFAULT_COUPLE_STATE = {
     anuj: null,
     anvesha: null
   },
+  studyChallenges: [],
   activeAlarm: null,
   songOfTheDay: null,
   customMoods: null,
@@ -540,6 +541,35 @@ export function mergeCoupleState(liveData, signalData) {
   const chatRetention = pickNewerEntry(safeSig.chatRetention, safeLive.chatRetention, 'updatedAt')
     || DEFAULT_COUPLE_STATE.chatRetention;
 
+function mergeStudyChallenges(liveList = [], sigList = []) {
+  const byId = new Map();
+  for (const item of [...(Array.isArray(liveList) ? liveList : []), ...(Array.isArray(sigList) ? sigList : [])]) {
+    if (!item?.id) continue;
+    const prev = byId.get(item.id);
+    if (!prev) {
+      byId.set(item.id, item);
+      continue;
+    }
+    const deletedAt = Math.max(Number(prev.deletedAt) || 0, Number(item.deletedAt) || 0);
+    const mergedAttempts = { ...(prev.attempts || {}), ...(item.attempts || {}) };
+    for (const role of ['anuj', 'anvesha']) {
+      const a = prev.attempts?.[role];
+      const b = item.attempts?.[role];
+      if (a && b) {
+        mergedAttempts[role] = (Number(b.completedAt) || 0) >= (Number(a.completedAt) || 0) ? b : a;
+      }
+    }
+    byId.set(item.id, {
+      ...(Number(item.createdAt) >= Number(prev.createdAt) ? item : prev),
+      attempts: mergedAttempts,
+      ...(deletedAt > 0 ? { deletedAt } : {})
+    });
+  }
+  return [...byId.values()]
+    .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
+    .slice(0, 24);
+}
+
   return {
     ...DEFAULT_COUPLE_STATE,
     ...safeLive,
@@ -552,6 +582,7 @@ export function mergeCoupleState(liveData, signalData) {
     lastAiPush: pickNewerEntry(safeSig.lastAiPush, safeLive.lastAiPush, 'at'),
     lastActivity: pickNewerEntry(safeSig.lastActivity, safeLive.lastActivity, 'at'),
     studyProgress: pickNewerPartnerMap(safeSig.studyProgress, safeLive.studyProgress, 'updatedAt'),
+    studyChallenges: mergeStudyChallenges(safeLive.studyChallenges, safeSig.studyChallenges),
     activeAlarm,
     songOfTheDay: pickNewerEntry(safeSig.songOfTheDay, safeLive.songOfTheDay, 'updatedAt') || null,
     secretWhisper: latestWhisper,
@@ -977,6 +1008,7 @@ export async function savePartnerStudyProgress(who, summary = {}) {
     activeDays: Math.max(0, Number(summary.activeDays) || 0),
     completedTasks: Math.max(0, Number(summary.completedTasks) || 0),
     totalTasks: Math.max(0, Number(summary.totalTasks) || 0),
+    quizzesTaken: Math.max(0, Number(summary.quizzesTaken) || 0),
     avgQuizPct: Math.max(0, Number(summary.avgQuizPct) || 0),
     activeSubject: String(summary.activeSubject || '').slice(0, 60),
     studyingNow: Boolean(summary.studyingNow),
@@ -984,6 +1016,19 @@ export async function savePartnerStudyProgress(who, summary = {}) {
   };
   if (Array.isArray(summary.subjects)) {
     entry.subjects = [...new Set(summary.subjects.map((s) => String(s || '').trim().slice(0, 36)).filter(Boolean))].slice(0, 20);
+  }
+  if (Array.isArray(summary.recentQuizzes)) {
+    entry.recentQuizzes = summary.recentQuizzes.slice(0, 10).map((q) => ({
+      id: String(q.id || ''),
+      subject: String(q.subject || q.topic || 'General').slice(0, 40),
+      topic: String(q.topic || q.subject || 'General').slice(0, 60),
+      difficulty: String(q.difficulty || 'medium'),
+      score: Math.max(0, Number(q.score) || 0),
+      total: Math.max(1, Number(q.total) || 5),
+      pct: Math.max(0, Number(q.pct) || 0),
+      dateKey: String(q.dateKey || ''),
+      at: Number(q.at) || Date.now()
+    }));
   }
   if (summary.dailyActivity && typeof summary.dailyActivity === 'object') {
     entry.dailyActivity = compactDailyActivityForSync(summary.dailyActivity);
@@ -1002,6 +1047,128 @@ export async function savePartnerStudyProgress(who, summary = {}) {
   await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
   mirrorSignalToLegacy(db, patch);
   return entry;
+}
+
+export async function createStudyChallenge({
+  from,
+  fromName,
+  to,
+  subject,
+  title,
+  difficulty = 'medium',
+  questions = []
+}) {
+  const cleanQs = (Array.isArray(questions) ? questions : [])
+    .map((q, idx) => ({
+      id: q.id || `cq-${Date.now()}-${idx}`,
+      question: String(q.question || '').trim().slice(0, 260),
+      options: (Array.isArray(q.options) ? q.options : []).slice(0, 4).map((o) => String(o || '').trim().slice(0, 120)),
+      correctIndex: Math.max(0, Math.min(3, Number(q.correctIndex) || 0)),
+      explanation: String(q.explanation || '').trim().slice(0, 200)
+    }))
+    .filter((q) => q.question && q.options.length >= 2);
+  if (cleanQs.length === 0) return null;
+
+  const challenge = {
+    id: `schal-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    from: from === 'anvesha' ? 'anvesha' : 'anuj',
+    fromName: fromName || (from === 'anvesha' ? 'Anvesha' : 'Anuj'),
+    to: to || (from === 'anvesha' ? 'anuj' : 'anvesha'),
+    subject: String(subject || 'General').trim().slice(0, 40),
+    title: String(title || `${subject || 'Study'} Test`).trim().slice(0, 80),
+    difficulty: ['easy', 'medium', 'hard'].includes(String(difficulty).toLowerCase())
+      ? String(difficulty).toLowerCase()
+      : 'medium',
+    questions: cleanQs.slice(0, 12),
+    attempts: {},
+    createdAt: Date.now()
+  };
+
+  const curLocal = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+  const existing = Array.isArray(curLocal.studyChallenges) ? curLocal.studyChallenges : [];
+  const nextList = [challenge, ...existing].slice(0, 24);
+  writeLocal(LOCAL_KEYS.couple, { ...curLocal, studyChallenges: nextList });
+
+  const db = getDb();
+  if (!db) return challenge;
+
+  try {
+    const snap = await getDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH));
+    const remoteList = snap.exists() && Array.isArray(snap.data()?.studyChallenges)
+      ? snap.data().studyChallenges
+      : [];
+    const mergedList = mergeStudyChallenges([challenge], remoteList);
+    const patch = { studyChallenges: mergedList };
+    await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+    mirrorSignalToLegacy(db, patch);
+  } catch {
+    const patch = { studyChallenges: nextList };
+    await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true }).catch(() => {});
+  }
+  return challenge;
+}
+
+export async function submitStudyChallengeResult(challengeId, who, { score = 0, total = 1, pct = 0, dateKey = '' } = {}) {
+  const role = who === 'anvesha' ? 'anvesha' : 'anuj';
+  const attempt = {
+    score: Math.max(0, Number(score) || 0),
+    total: Math.max(1, Number(total) || 1),
+    pct: Math.max(0, Number(pct) || 0),
+    dateKey: String(dateKey || ''),
+    completedAt: Date.now()
+  };
+
+  const updateList = (list = []) =>
+    (Array.isArray(list) ? list : []).map((c) =>
+      c?.id === challengeId ? { ...c, attempts: { ...(c.attempts || {}), [role]: attempt } } : c
+    );
+
+  const curLocal = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+  const nextLocal = updateList(curLocal.studyChallenges);
+  writeLocal(LOCAL_KEYS.couple, { ...curLocal, studyChallenges: nextLocal });
+
+  const db = getDb();
+  if (!db) return attempt;
+
+  try {
+    const snap = await getDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH));
+    const remoteList = snap.exists() && Array.isArray(snap.data()?.studyChallenges)
+      ? snap.data().studyChallenges
+      : nextLocal;
+    const mergedList = updateList(mergeStudyChallenges(nextLocal, remoteList));
+    const patch = { studyChallenges: mergedList };
+    await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+    mirrorSignalToLegacy(db, patch);
+  } catch {
+    // Local already saved
+  }
+  return attempt;
+}
+
+export async function deleteStudyChallenge(challengeId) {
+  const deletedAt = Date.now();
+  const markDeleted = (list = []) =>
+    (Array.isArray(list) ? list : []).map((c) =>
+      c?.id === challengeId ? { ...c, deletedAt } : c
+    );
+  const curLocal = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+  const nextLocal = markDeleted(curLocal.studyChallenges);
+  writeLocal(LOCAL_KEYS.couple, { ...curLocal, studyChallenges: nextLocal });
+
+  const db = getDb();
+  if (!db) return;
+  try {
+    const snap = await getDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH));
+    const remoteList = snap.exists() && Array.isArray(snap.data()?.studyChallenges)
+      ? snap.data().studyChallenges
+      : [];
+    const mergedList = markDeleted(mergeStudyChallenges(nextLocal, remoteList));
+    const patch = { studyChallenges: mergedList };
+    await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
+    mirrorSignalToLegacy(db, patch);
+  } catch {
+    // Ignore transient offline error
+  }
 }
 
 export async function sendCoupleAlarm({ from, fromName, message, mode = 'both' }) {

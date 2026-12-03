@@ -19,7 +19,7 @@ if (existsSync(gradlePath)) {
 const repo = (process.env.VITE_GITHUB_REPO || 'anujsandhu/anvesha').trim();
 const version = pkg.version || '2.1.0';
 const notes =
-  'Added Anuj & Anvesha custom subjects sync, Groq AI subject + Easy/Medium/Hard MCQ quizzes, and a LeetCode-style green study streak chart.';
+  'Added B.Tech & Commerce study recommendations, shared partner quiz builder & live scoreboards, and full 3D Study icons.';
 const apkUrl =
   (process.env.VITE_ANDROID_APK_URL || '').trim() ||
   `https://github.com/${repo}/releases/latest`;
