@@ -164,7 +164,7 @@ export function PinchZoomViewer({
             src={src}
             alt={alt}
             draggable={false}
-            className="max-h-[78dvh] max-w-full rounded-2xl object-contain shadow-2xl select-none"
+            className="max-h-[64dvh] sm:max-h-[74dvh] max-w-full rounded-2xl object-contain shadow-2xl select-none"
           />
         </AnimatePresence>
       </motion.div>

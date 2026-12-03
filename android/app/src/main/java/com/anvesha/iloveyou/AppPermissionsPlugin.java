@@ -66,6 +66,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
         @Permission(strings = { Manifest.permission.CAMERA }, alias = "camera"),
         @Permission(strings = { Manifest.permission.ACCESS_FINE_LOCATION }, alias = "locationFine"),
         @Permission(strings = { Manifest.permission.ACCESS_COARSE_LOCATION }, alias = "locationCoarse"),
+        @Permission(strings = { Manifest.permission.ACCESS_BACKGROUND_LOCATION }, alias = "locationBackground"),
         @Permission(strings = { Manifest.permission.POST_NOTIFICATIONS }, alias = "notifications")
     }
 )
@@ -94,6 +95,19 @@ public class AppPermissionsPlugin extends Plugin {
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED
         );
+    }
+
+    private boolean isBackgroundLocationGranted() {
+        if (!isLocationGranted()) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return true;
+        }
+        return ContextCompat.checkSelfPermission(
+            getContext(),
+            Manifest.permission.ACCESS_BACKGROUND_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED;
     }
 
     private boolean isNotificationsGranted() {
@@ -162,11 +176,31 @@ public class AppPermissionsPlugin extends Plugin {
             ? "granted"
             : (getPrefs().getBoolean("asked_alarms", false) ? "denied" : "prompt");
 
+        String locationBackground;
+        if (isBackgroundLocationGranted()) {
+            locationBackground = "granted";
+        } else if (!isLocationGranted()) {
+            locationBackground = "prompt";
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            locationBackground = resolveDeniedOrPrompt(
+                "locationBackground",
+                Manifest.permission.ACCESS_BACKGROUND_LOCATION
+            );
+        } else {
+            locationBackground = "granted";
+        }
+
+        String battery = isIgnoringBatteryOptimizations()
+            ? "granted"
+            : (getPrefs().getBoolean("asked_battery", false) ? "denied" : "prompt");
+
         JSObject ret = new JSObject();
         ret.put("camera", camera);
         ret.put("location", location);
+        ret.put("locationBackground", locationBackground);
         ret.put("notifications", notifications);
         ret.put("alarms", alarms);
+        ret.put("battery", battery);
         return ret;
     }
 
@@ -226,6 +260,41 @@ public class AppPermissionsPlugin extends Plugin {
                 call,
                 "onPermissionResult"
             );
+            return;
+        }
+        if ("locationBackground".equals(target)) {
+            if (isBackgroundLocationGranted()) {
+                call.resolve(buildStatus());
+                return;
+            }
+            if (!isLocationGranted()) {
+                markAsked("location");
+                requestPermissionForAliases(
+                    new String[] { "locationFine", "locationCoarse" },
+                    call,
+                    "onPermissionResult"
+                );
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                markAsked("locationBackground");
+                requestPermissionForAliases(
+                    new String[] { "locationBackground" },
+                    call,
+                    "onPermissionResult"
+                );
+                return;
+            }
+            call.resolve(buildStatus());
+            return;
+        }
+        if ("battery".equals(target)) {
+            if (!isIgnoringBatteryOptimizations() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                markAsked("battery");
+                requestIgnoreBatteryOptimizations(call);
+                return;
+            }
+            call.resolve(buildStatus());
             return;
         }
         if ("notifications".equals(target)) {

@@ -96,18 +96,20 @@ test('design tokens define coherent themes, springs, and gesture thresholds', ()
 });
 
 test('mergeCoupleState merges old coupleLive and new coupleSignals cleanly', () => {
+  const todayKey = getIstDateKey();
   const merged = mergeCoupleState(
     {
-      dailyAnswers: { '2026-12-02': { anuj: 'Legacy phone answer' } },
+      dailyAnswers: { [todayKey]: { anuj: 'Legacy phone answer' }, '2025-01-01': { anuj: 'Stale day' } },
       secretWhisper: { from: 'anuj', text: 'Legacy whisper', createdAt: 100 }
     },
     {
-      dailyAnswers: { '2026-12-02': { anvesha: 'V4 phone answer' } },
+      dailyAnswers: { [todayKey]: { anvesha: 'V4 phone answer' } },
       secretWhisper: { from: 'anvesha', text: 'New whisper', at: 250, createdAt: 250 }
     }
   );
-  assert.equal(merged.dailyAnswers['2026-12-02'].anuj, 'Legacy phone answer');
-  assert.equal(merged.dailyAnswers['2026-12-02'].anvesha, 'V4 phone answer');
+  assert.equal(merged.dailyAnswers[todayKey].anuj, 'Legacy phone answer');
+  assert.equal(merged.dailyAnswers[todayKey].anvesha, 'V4 phone answer');
+  assert.equal(merged.dailyAnswers['2025-01-01'], undefined);
   assert.equal(merged.secretWhisper.text, 'New whisper');
 });
 

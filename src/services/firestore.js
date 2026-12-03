@@ -1,5 +1,6 @@
 import { initializeApp, getApps } from 'firebase/app';
 import { ensureFirebaseAuth, getCachedAuthUid, getFirebaseIdToken } from './auth.js';
+import { getIstDateKey } from '../utils/istTime.js';
 import {
   collection,
   deleteDoc,
@@ -486,13 +487,24 @@ function pickNewerByAnyTs(sigEntry, liveEntry) {
   return getEntryTs(sigEntry) >= getEntryTs(liveEntry) ? sigEntry : liveEntry;
 }
 
-function mergeDailyAnswers(liveAnswers = {}, sigAnswers = {}) {
-  const keys = new Set([...Object.keys(liveAnswers || {}), ...Object.keys(sigAnswers || {})]);
-  const out = {};
-  for (const dayKey of keys) {
-    out[dayKey] = { ...(liveAnswers?.[dayKey] || {}), ...(sigAnswers?.[dayKey] || {}) };
-  }
-  return out;
+export function filterCurrentDailyQuestionEntries(map = {}, todayKey = getIstDateKey()) {
+  if (!map || typeof map !== 'object') return {};
+  const val = map[todayKey];
+  return val !== undefined ? { [todayKey]: val } : {};
+}
+
+export function mergeDailyAnswers(liveAnswers = {}, sigAnswers = {}, todayKey = getIstDateKey()) {
+  const mergedDay = {
+    ...(liveAnswers?.[todayKey] || {}),
+    ...(sigAnswers?.[todayKey] || {})
+  };
+  if (!mergedDay.anuj && !mergedDay.anvesha) return {};
+  return {
+    [todayKey]: {
+      ...(mergedDay.anuj ? { anuj: mergedDay.anuj } : {}),
+      ...(mergedDay.anvesha ? { anvesha: mergedDay.anvesha } : {})
+    }
+  };
 }
 
 function pickNewerPartnerMap(sigMap, liveMap, tsKey) {
@@ -629,8 +641,11 @@ export function mergeCoupleState(liveData, signalData) {
     whisperClearedAt,
     whisperReactions: mergeWhisperReactions(safeLive.whisperReactions, safeSig.whisperReactions),
     wallpaper: pickNewerEntry(safeSig.wallpaper, safeLive.wallpaper, 'updatedAt') || DEFAULT_COUPLE_STATE.wallpaper,
-    dailyAnswers: mergeDailyAnswers(safeLive.dailyAnswers, safeSig.dailyAnswers),
-    customQuestions: { ...(safeLive.customQuestions || {}), ...(safeSig.customQuestions || {}) },
+    dailyAnswers: mergeDailyAnswers(safeLive.dailyAnswers, safeSig.dailyAnswers, getIstDateKey()),
+    customQuestions: filterCurrentDailyQuestionEntries(
+      { ...(safeLive.customQuestions || {}), ...(safeSig.customQuestions || {}) },
+      getIstDateKey()
+    ),
     customMoods: Array.isArray(safeLive.customMoods) ? safeLive.customMoods : null,
     customQuickNotes: Array.isArray(safeLive.customQuickNotes) ? safeLive.customQuickNotes : null,
     pairing: pickNewerEntry(safeSig.pairing, safeLive.pairing, 'pairedAt') || pickNewerEntry(safeSig.pairing, safeLive.pairing, 'createdAt'),
@@ -738,12 +753,17 @@ export function subscribeCoupleState(cb) {
     }
   );
 
-  // Sharded dailyAnswers collection prevents unbounded coupleLive growth
+  // Sharded dailyAnswers collection: keep today's IST answers only and auto-remove stale days (> 1 day old)
   const unsubDailyAnswers = onSnapshot(
     query(collection(db, DAILY_ANSWERS_COL), orderBy('dayKey', 'desc'), limit(60)),
     (snap) => {
+      const todayKey = getIstDateKey();
       const map = {};
       for (const d of snap.docs) {
+        if (d.id !== todayKey) {
+          deleteDoc(d.ref).catch(() => {});
+          continue;
+        }
         const data = d.data() || {};
         map[d.id] = {
           ...(data.anuj ? { anuj: data.anuj } : {}),
@@ -883,25 +903,44 @@ export async function updatePartnerProfile(who, patch) {
   await setDoc(doc(db, ...COUPLE_DOC_PATH), { profiles: { [who]: cleanPatch } }, { merge: true });
 }
 
-export async function saveDailyAnswer(dayKey, who, answer) {
-  const clean = answer.trim();
-  if (!clean) return;
+export async function saveDailyAnswer(rawDayKey, who, answer) {
+  const clean = String(answer || '').trim();
+  const dayKey = String(rawDayKey || getIstDateKey()).trim();
+  if (!clean || !dayKey) return { saved: false, alreadyAnswered: false };
   const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
   const prevDay = cur.dailyAnswers?.[dayKey] || {};
+  if (prevDay[who]) {
+    return { saved: false, alreadyAnswered: true };
+  }
+  const db = getDb();
+  if (db) {
+    try {
+      const existingSnap = await getDoc(doc(db, DAILY_ANSWERS_COL, dayKey));
+      const existingWho = existingSnap.exists() ? existingSnap.data()?.[who] : '';
+      if (existingWho) {
+        writeLocal(LOCAL_KEYS.couple, {
+          ...cur,
+          dailyAnswers: { [dayKey]: { ...prevDay, [who]: existingWho } }
+        });
+        return { saved: false, alreadyAnswered: true };
+      }
+    } catch {
+      // Offline/cache miss: proceed with optimistic local save and offline queued write
+    }
+  }
   writeLocal(LOCAL_KEYS.couple, {
     ...cur,
     dailyAnswers: {
-      ...(cur.dailyAnswers || {}),
       [dayKey]: { ...prevDay, [who]: clean }
     }
   });
-  const db = getDb();
-  if (!db) return;
+  if (!db) return { saved: true, alreadyAnswered: false };
   await setDoc(
     doc(db, DAILY_ANSWERS_COL, dayKey),
     { dayKey, [who]: clean, updatedAt: Date.now() },
     { merge: true }
   );
+  return { saved: true, alreadyAnswered: false };
 }
 
 export async function saveDailyQuestionPrompt(dayKey, question) {

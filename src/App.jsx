@@ -401,8 +401,10 @@ export default function App() {
   const [permStatus, setPermStatus] = useState({
     camera: 'prompt',
     location: 'prompt',
+    locationBackground: 'prompt',
     notifications: 'prompt',
-    alarms: 'prompt'
+    alarms: 'prompt',
+    battery: 'prompt'
   });
   const [permsChecked, setPermsChecked] = useState(false);
 
@@ -2241,7 +2243,10 @@ export default function App() {
     permStatus.camera === 'granted' &&
     permStatus.location === 'granted' &&
     permStatus.notifications === 'granted' &&
-    (!isNativeAppPlatform() || permStatus.alarms === 'granted');
+    (!isNativeAppPlatform() ||
+      (permStatus.alarms === 'granted' &&
+        permStatus.locationBackground === 'granted' &&
+        permStatus.battery === 'granted'));
 
   const currentSlot = getCurrentCheckinSlot();
   const todayIstKey = getIstDateKey();
@@ -3175,7 +3180,7 @@ export default function App() {
                     className="absolute inset-0 rounded-full border border-[var(--accent)]/25 bg-[var(--accent-tint)]"
                   />
                 )}
-                <span className="relative z-10 inline-flex h-[24px] w-[24px] items-center justify-center">
+                <span className="relative z-10 inline-flex h-[27px] w-[27px] items-center justify-center">
                   <motion.span
                     animate={{ scale: active ? 1.08 : 0.94, y: active ? -0.5 : 0 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 30 }}
@@ -3183,7 +3188,7 @@ export default function App() {
                       active ? 'opacity-100' : 'opacity-72 saturate-75'
                     }`}
                   >
-                    <Icon className="h-[23px] w-[23px]" active={active} />
+                    <Icon className="h-[26px] w-[26px]" active={active} />
                   </motion.span>
                   {showDot && (
                     <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-[var(--accent)] ring-2 ring-[var(--surface-nav)]" />

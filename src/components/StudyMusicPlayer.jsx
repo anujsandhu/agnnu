@@ -12,6 +12,7 @@ import {
   Trash
 } from '@phosphor-icons/react';
 import { StudyHeadphones3D } from './Icons3D.jsx';
+import { CardArtwork } from './ui/CardArtwork.jsx';
 import { getYoutubeThumbnailUrl, parseYoutubeVideoId } from '../utils/youtube.js';
 
 function formatSecs(sec = 0) {
@@ -208,7 +209,9 @@ export default function StudyMusicPlayer({
   };
 
   return (
-    <div className="app-card-strong relative overflow-hidden p-4.5">
+    <div className="app-card-strong relative overflow-hidden p-4 sm:p-5">
+      <CardArtwork src="/us-cards/whisper.webp" opacity={0.16} />
+      <div className="relative z-10">
       {/* Hidden 1x1 YouTube Audio Engine (never displays video UI) */}
       {activated && embedSrc && (
         <iframe
@@ -238,10 +241,8 @@ export default function StudyMusicPlayer({
       )}
 
       <div className="mb-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-tint)]">
-            <StudyHeadphones3D className="h-7 w-7" active={playing} />
-          </span>
+        <div className="flex items-center gap-3">
+          <StudyHeadphones3D className="h-10 w-10 shrink-0" active={playing} />
           <div>
             <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
               Audio-only study player
@@ -446,6 +447,7 @@ export default function StudyMusicPlayer({
             </div>
           );
         })}
+      </div>
       </div>
     </div>
   );

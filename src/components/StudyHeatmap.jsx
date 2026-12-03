@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { CalendarCheck, Fire, Trophy } from '@phosphor-icons/react';
 import { StudyFlame3D } from './Icons3D.jsx';
+import { CardArtwork } from './ui/CardArtwork.jsx';
 import {
   buildStudyHeatmapWeeks,
   mergeDailyActivityMaps
@@ -104,12 +105,12 @@ export default function StudyHeatmap({
   const inspected = selectedDay || todayCell;
 
   return (
-    <div className="app-card-strong relative overflow-hidden p-4.5">
+    <div className="app-card-strong relative overflow-hidden p-4 sm:p-5">
+      <CardArtwork src="/us-cards/specialdays.webp" opacity={0.16} />
+      <div className="relative z-10">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15">
-            <StudyFlame3D className="h-7 w-7" active={streaks.current > 0} />
-          </span>
+        <div className="flex items-center gap-3">
+          <StudyFlame3D className="h-10 w-10 shrink-0" active={streaks.current > 0} />
           <div>
             <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-500">
               Consistency grid
@@ -276,6 +277,7 @@ export default function StudyHeatmap({
             <span>More</span>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

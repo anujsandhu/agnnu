@@ -59,8 +59,10 @@ export async function checkMandatoryPermissions() {
         return {
           camera: nativeStatus.camera,
           location: nativeStatus.location,
+          locationBackground: nativeStatus.locationBackground || nativeStatus.location,
           notifications: nativeStatus.notifications,
-          alarms: nativeStatus.alarms || 'granted'
+          alarms: nativeStatus.alarms || 'granted',
+          battery: nativeStatus.battery || 'granted'
         };
       }
     } catch {
@@ -71,8 +73,10 @@ export async function checkMandatoryPermissions() {
   const result = {
     camera: 'prompt',
     location: 'prompt',
+    locationBackground: 'prompt',
     notifications: 'prompt',
-    alarms: 'granted'
+    alarms: 'granted',
+    battery: 'granted'
   };
 
   if (isCapacitorNative()) {
@@ -118,6 +122,7 @@ export async function checkMandatoryPermissions() {
   if (result.notifications === 'granted') {
     setNotificationsPref(true);
   }
+  result.locationBackground = result.location;
   return result;
 }
 
@@ -172,6 +177,31 @@ export async function requestLocationPermission() {
   });
 }
 
+export async function requestBackgroundLocationPermission() {
+  if (isCapacitorNative()) {
+    try {
+      const res = await AppPermissions.requestOne({ permission: 'locationBackground' });
+      if (res?.locationBackground) return res.locationBackground;
+    } catch {
+      // Fallback to foreground location request
+    }
+  }
+  return requestLocationPermission();
+}
+
+export async function requestBatteryUnrestrictedPermission() {
+  if (isCapacitorNative()) {
+    try {
+      await AppPermissions.requestOne({ permission: 'battery' });
+      const st = await AppPermissions.checkStatus();
+      if (st?.battery) return st.battery;
+    } catch {
+      // Ignore fallback
+    }
+  }
+  return 'granted';
+}
+
 export async function requestAlarmPermission() {
   if (isCapacitorNative()) {
     try {
@@ -195,8 +225,10 @@ export async function requestAllMandatoryPermissions() {
         return {
           camera: res.camera,
           location: res.location,
+          locationBackground: res.locationBackground || res.location,
           notifications: res.notifications,
-          alarms: res.alarms || 'granted'
+          alarms: res.alarms || 'granted',
+          battery: res.battery || 'granted'
         };
       }
     } catch {
@@ -207,8 +239,12 @@ export async function requestAllMandatoryPermissions() {
   const current = await checkMandatoryPermissions();
   if (current.camera !== 'granted') await requestCameraPermission();
   if (current.location !== 'granted') await requestLocationPermission();
+  if (isCapacitorNative() && current.locationBackground !== 'granted') {
+    await requestBackgroundLocationPermission();
+  }
   if (current.notifications !== 'granted') await requestNotificationAccess();
   if (current.alarms !== 'granted') await requestAlarmPermission();
+  if (isCapacitorNative() && current.battery !== 'granted') await requestBatteryUnrestrictedPermission();
   return checkMandatoryPermissions();
 }
 

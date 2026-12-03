@@ -1,4 +1,5 @@
 import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   BellRinging,
@@ -365,12 +366,12 @@ const DailyCheckinView = memo(function DailyCheckinView({
       >
         <div className="mx-auto w-full max-w-5xl space-y-4">
           {/* Today's Mandatory Task Hero Card */}
-          <motion.div {...m3CardProps(0)} className="app-card-strong relative overflow-hidden p-4.5 md:p-5">
+          <motion.div {...m3CardProps(0)} className="app-card-strong relative overflow-hidden p-4 sm:p-5">
             <CardArtwork src="/us-cards/hero.webp" opacity={0.22} />
             <div className="relative z-10">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <Camera3D className="h-8 w-8 shrink-0" active />
+              <div className="flex items-center gap-3">
+                <Camera3D className="h-9 w-9 shrink-0" active />
                 <div>
                   <h2 className="font-editorial m-0 text-[20px] font-medium italic text-[var(--text-primary)]">
                     {activeSlot === 'morning' ? 'Morning photo task' : 'Evening photo task'}
@@ -451,15 +452,15 @@ const DailyCheckinView = memo(function DailyCheckinView({
                 <motion.div
                   key={slot.id}
                   {...m3CardProps(slotIdx + 1)}
-                  className={`app-card relative overflow-hidden p-4.5 ${
+                  className={`app-card relative overflow-hidden p-4 sm:p-5 ${
                     isCurrentWindow ? '!border-[var(--accent)]/50' : ''
                   }`}
                 >
                   <CardArtwork src={slot.artSrc} opacity={0.22} />
                   <div className="relative z-10">
                   <div className="mb-3.5 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <SlotIcon className="h-8 w-8 shrink-0" />
+                    <div className="flex items-center gap-3">
+                      <SlotIcon className="h-9 w-9 shrink-0" />
                       <div>
                         <h3 className="m-0 text-[15px] font-semibold text-[var(--text-primary)]">
                           {slot.title}
@@ -549,7 +550,7 @@ const DailyCheckinView = memo(function DailyCheckinView({
           </div>
 
           {/* Interactive Photo Calendar (check-in memories + special days & reminders) */}
-          <motion.div {...m3CardProps(3)} className="app-card relative overflow-hidden p-4.5">
+          <motion.div {...m3CardProps(3)} className="app-card relative overflow-hidden p-4 sm:p-5">
             <CardArtwork src="/us-cards/specialdays.webp" opacity={0.18} />
             <div className="relative z-10">
               <div className="mb-3 flex items-center justify-between gap-2">
@@ -810,44 +811,51 @@ const DailyCheckinView = memo(function DailyCheckinView({
       )}
 
       {/* Lightbox */}
-      <AnimatePresence>
-        {lightboxPhoto && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white"
-          >
-            <div
-              className="flex items-center justify-between px-4 pb-3"
-              style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 12px)' }}
-            >
-              <div>
-                <div className="font-editorial text-[16px] italic">{lightboxPhoto.title}</div>
-                <div className="text-[11px] text-white/60">
-                  {lightboxPhoto.note || formatClockIst(lightboxPhoto.at)}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setLightboxPhoto(null)}
-                aria-label="Close"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white"
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {lightboxPhoto && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 z-[110] flex flex-col bg-black/95 text-white"
               >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="flex min-h-0 flex-1 items-center justify-center p-4">
-              <motion.img
-                {...M3_LIGHTBOX_MOTION}
-                src={lightboxPhoto.src}
-                alt={lightboxPhoto.title}
-                className="max-h-full max-w-full rounded-2xl object-contain"
-              />
-            </div>
-          </motion.div>
+                <div
+                  className="flex items-center justify-between px-4 pb-3"
+                  style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 12px)' }}
+                >
+                  <div>
+                    <div className="font-editorial text-[16px] italic">{lightboxPhoto.title}</div>
+                    <div className="text-[11px] text-white/60">
+                      {lightboxPhoto.note || formatClockIst(lightboxPhoto.at)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setLightboxPhoto(null)}
+                    aria-label="Close"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white cursor-pointer"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+                <div
+                  className="flex min-h-0 flex-1 items-center justify-center p-4"
+                  style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 12px) + 18px)' }}
+                >
+                  <motion.img
+                    {...M3_LIGHTBOX_MOTION}
+                    src={lightboxPhoto.src}
+                    alt={lightboxPhoto.title}
+                    className="max-h-full max-w-full rounded-2xl object-contain"
+                  />
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </section>
   );
 });

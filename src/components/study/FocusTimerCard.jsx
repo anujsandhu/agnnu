@@ -171,14 +171,12 @@ export const FocusTimerCard = memo(function FocusTimerCard({
   };
 
   return (
-    <motion.div {...m3CardProps(1)} className="app-card-strong relative overflow-hidden p-4.5 md:col-span-2">
+    <motion.div {...m3CardProps(1)} className="app-card-strong relative overflow-hidden p-4 sm:p-5 md:col-span-2">
       <CardArtwork src="/us-cards/hero.webp" opacity={0.18} />
       <div className="relative z-10">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-tint)]">
-              <StudyTimer3D className="h-7 w-7" active={timerState.running} />
-            </span>
+          <div className="flex items-center gap-3">
+            <StudyTimer3D className="h-10 w-10 shrink-0" active={timerState.running} />
             <div>
               <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
                 Study time

@@ -1,4 +1,5 @@
 import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowsOutSimple,
@@ -704,14 +705,16 @@ const AlbumView = memo(function AlbumView({
       </PullToRefresh>
 
       {/* Editorial Pinch-to-Zoom Lightbox with Detailed Photo Information & HD Download */}
-      <AnimatePresence>
-        {activePhoto && sanitizeImageUrl(activePhoto.src) && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex flex-col bg-[#0D0B0D]/97 text-[#F6F1EE]"
-          >
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {activePhoto && sanitizeImageUrl(activePhoto.src) && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 z-[110] flex flex-col bg-[#0D0B0D]/97 text-[#F6F1EE]"
+              >
             <div
               className={`flex items-start justify-between gap-3 px-4 pb-2 transition-opacity duration-200 ${
                 lightboxMetaVisible ? 'opacity-100' : 'opacity-25'
@@ -803,10 +806,10 @@ const AlbumView = memo(function AlbumView({
 
             {/* Clean Info Strip & Actions Footer */}
             <div
-              className={`mx-auto flex w-full max-w-2xl flex-col items-center gap-2.5 px-4 pt-2 transition-opacity duration-200 ${
+              className={`mx-auto flex w-full max-w-2xl shrink-0 flex-col items-center gap-2.5 px-4 pt-2 transition-opacity duration-200 ${
                 lightboxMetaVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
               }`}
-              style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 12px) + 18px)' }}
+              style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 12px) + 22px)' }}
             >
               {(activePhoto.width || activePhoto.bytes || activePhoto.filterLabel) && (
                 <div className="flex flex-wrap items-center justify-center gap-1.5 text-[10.5px] text-white/75">
@@ -885,8 +888,10 @@ const AlbumView = memo(function AlbumView({
               </div>
             </div>
           </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
 
       {/* Delete Memory Confirmation */}
       <ConfirmDialog

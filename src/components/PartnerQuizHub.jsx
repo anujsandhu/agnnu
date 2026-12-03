@@ -8,6 +8,7 @@ import {
 } from '@phosphor-icons/react';
 import AvatarChip from './AvatarChip.jsx';
 import { StudyTrophy3D } from './Icons3D.jsx';
+import { CardArtwork } from './ui/CardArtwork.jsx';
 import { InAppSelect } from './ui/InAppSelect.jsx';
 import { generateStudyQuickQuiz } from '../services/groq.js';
 import {
@@ -204,12 +205,12 @@ export default function PartnerQuizHub({
   };
 
   return (
-    <div className="app-card relative overflow-hidden p-4.5 md:col-span-2">
+    <div className="app-card relative overflow-hidden p-4 sm:p-5 md:col-span-2">
+      <CardArtwork src="/us-cards/quicknotes.webp" opacity={0.16} />
+      <div className="relative z-10">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-tint)]">
-            <StudyTrophy3D className="h-7 w-7" active />
-          </span>
+        <div className="flex items-center gap-3">
+          <StudyTrophy3D className="h-10 w-10 shrink-0" active />
           <div>
             <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
               Scores &amp; Shared Tests
@@ -634,6 +635,7 @@ export default function PartnerQuizHub({
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }

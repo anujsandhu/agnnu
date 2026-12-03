@@ -465,12 +465,12 @@ const StudyTabView = memo(function StudyTabView({
       >
         <div className="mx-auto flex min-h-[40px] w-full max-w-6xl items-center justify-between gap-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <StudyBook3D className="h-7 w-7 shrink-0" active />
+            <StudyBook3D className="h-9 w-9 shrink-0" active />
             <h1 className="font-editorial m-0 truncate text-[22px] font-medium italic tracking-tight text-[var(--text-primary)]">
               Study
             </h1>
             <span className="font-mono-num inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/25 bg-[var(--accent-tint)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
-              <StudyFlame3D className="h-4 w-4" active={stats.streakDays > 0} />
+              <StudyFlame3D className="h-5 w-5" active={stats.streakDays > 0} />
               <span>{stats.streakDays}d · {stats.todayMinutes}m</span>
             </span>
           </div>
@@ -566,12 +566,12 @@ const StudyTabView = memo(function StudyTabView({
         <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-4 md:grid-cols-2 md:items-start">
           {/* 0. Clean Personal Subjects Strip (Strictly active user's subjects only) */}
           {(showSection('focus') || showSection('quiz')) && (
-            <motion.div {...m3CardProps(0)} className="app-card relative overflow-hidden px-4 py-3.5 md:col-span-2">
+            <motion.div {...m3CardProps(0)} className="app-card relative overflow-hidden p-4 sm:p-5 md:col-span-2">
+              <CardArtwork src="/us-cards/mood.webp" opacity={0.14} />
+              <div className="relative z-10">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-tint)]">
-                    <StudyCap3D className="h-6 w-6" active />
-                  </span>
+                <div className="flex items-center gap-3">
+                  <StudyCap3D className="h-10 w-10 shrink-0" active />
                   <div>
                     <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
                       {myBgMeta.label} Syllabus
@@ -672,6 +672,7 @@ const StudyTabView = memo(function StudyTabView({
                   })()}
                 </div>
               )}
+              </div>
             </motion.div>
           )}
 
@@ -767,14 +768,12 @@ const StudyTabView = memo(function StudyTabView({
 
           {/* 3. Quick Quiz (Strictly active user's background & subjects) */}
           {showSection('quiz') && (
-            <motion.div {...m3CardProps(1)} className="app-card relative overflow-hidden p-4.5 md:col-span-2">
+            <motion.div {...m3CardProps(1)} className="app-card relative overflow-hidden p-4 sm:p-5 md:col-span-2">
               <CardArtwork src="/us-cards/question.webp" opacity={0.14} />
               <div className="relative z-10">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-tint)]">
-                      <StudyQuizBrain3D className="h-7 w-7" active={quizLoading || Boolean(activeQuiz)} />
-                    </span>
+                  <div className="flex items-center gap-3">
+                    <StudyQuizBrain3D className="h-10 w-10 shrink-0" active={quizLoading || Boolean(activeQuiz)} />
                     <div>
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
                         Groq AI Practice · {myBgMeta.label}
@@ -993,14 +992,12 @@ const StudyTabView = memo(function StudyTabView({
 
           {/* 4. Study Tasks */}
           {showSection('tasks') && (
-            <motion.div {...m3CardProps(3)} className="app-card relative overflow-hidden p-4.5">
+            <motion.div {...m3CardProps(3)} className="app-card relative overflow-hidden p-4 sm:p-5">
               <CardArtwork src="/us-cards/bucket.webp" opacity={0.18} />
               <div className="relative z-10">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-tint)]">
-                      <StudyChecklist3D className="h-7 w-7" active />
-                    </span>
+                  <div className="flex items-center gap-3">
+                    <StudyChecklist3D className="h-10 w-10 shrink-0" active />
                     <div>
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
                         Study checklist
@@ -1124,14 +1121,12 @@ const StudyTabView = memo(function StudyTabView({
 
           {/* 5. Study Reminders */}
           {showSection('tasks') && (
-            <motion.div {...m3CardProps(4)} className="app-card relative overflow-hidden p-4.5">
+            <motion.div {...m3CardProps(4)} className="app-card relative overflow-hidden p-4 sm:p-5">
               <CardArtwork src="/us-cards/alarm.webp" opacity={0.18} />
               <div className="relative z-10">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-tint)]">
-                      <StudyBell3D className="h-7 w-7" active />
-                    </span>
+                  <div className="flex items-center gap-3">
+                    <StudyBell3D className="h-10 w-10 shrink-0" active />
                     <div>
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
                         Schedule &amp; alerts
@@ -1268,14 +1263,12 @@ const StudyTabView = memo(function StudyTabView({
 
           {/* 6. Learning Progress Tracker */}
           {showSection('streak') && (
-            <motion.div {...m3CardProps(5)} className="app-card relative overflow-hidden p-4.5 md:col-span-2">
+            <motion.div {...m3CardProps(5)} className="app-card relative overflow-hidden p-4 sm:p-5 md:col-span-2">
               <CardArtwork src="/us-cards/lovenotes.webp" opacity={0.16} />
               <div className="relative z-10">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-tint)]">
-                      <StudyBook3D className="h-7 w-7" active />
-                    </span>
+                  <div className="flex items-center gap-3">
+                    <StudyBook3D className="h-10 w-10 shrink-0" active />
                     <div>
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
                         Saved progress

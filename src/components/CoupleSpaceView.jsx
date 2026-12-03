@@ -216,8 +216,8 @@ function UsCard({ tileId, children }) {
 function CardHeader({ Icon, eyebrow = '', title, right }) {
   return (
     <div className="mb-4 flex items-center justify-between gap-2.5">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <Icon className="h-8 w-8 shrink-0" />
+      <div className="flex min-w-0 items-center gap-3">
+        <Icon className="h-10 w-10 shrink-0" />
         <div className="min-w-0">
           {eyebrow && (
             <div className="type-label text-[var(--accent)] opacity-85 truncate">{eyebrow}</div>
@@ -1157,12 +1157,21 @@ const CoupleSpaceView = memo(function CoupleSpaceView({
 
   const handleSaveDaily = async (e) => {
     e.preventDefault();
+    if (myAnswer) {
+      flashSent('One answer per day · Resets tomorrow');
+      return;
+    }
     if (!dailyDraft.trim()) return;
     if (!ensureOnline('save your daily question answer')) return;
     haptic?.(8);
-    const text = dailyDraft;
+    const text = dailyDraft.trim();
     setDailyDraft('');
-    await saveDailyAnswer(dailyPrompt.dayKey, me, text);
+    const res = await saveDailyAnswer(dailyPrompt.dayKey, me, text);
+    if (res?.alreadyAnswered) {
+      flashSent('Already answered today · New tomorrow');
+    } else {
+      flashSent('Daily message saved · Resets tomorrow 💛');
+    }
   };
 
   const handleSendAlarm = async (messageText, { freshFromAi = false } = {}) => {
@@ -2350,6 +2359,11 @@ const CoupleSpaceView = memo(function CoupleSpaceView({
                   Icon={ChatBubble3D}
                   eyebrow="Daily reflection"
                   title="Today’s question"
+                  right={
+                    <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--accent)]">
+                      {myAnswer ? '1/1 sent today' : '1 msg / day'}
+                    </span>
+                  }
                 />
 
                 <p className="font-editorial m-0 mb-3.5 text-[17px] italic leading-snug text-[var(--text-primary)] select-text">
@@ -2375,18 +2389,25 @@ const CoupleSpaceView = memo(function CoupleSpaceView({
                   </div>
                 </div>
 
-                <form onSubmit={handleSaveDaily} className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={dailyDraft}
-                    onChange={(e) => setDailyDraft(e.target.value)}
-                    placeholder="Write your answer…"
-                    className="app-input h-10 min-w-0 flex-1 px-3.5 text-[13px] focus:outline-none select-text"
-                  />
-                  <Button type="submit" size="sm" disabled={!dailyDraft.trim()} className="h-10 px-4">
-                    Save
-                  </Button>
-                </form>
+                {myAnswer ? (
+                  <div className="app-well flex items-center justify-between gap-2 px-3.5 py-2.5 text-[12px] text-[var(--text-muted)]">
+                    <span>✓ Today&apos;s answer sent</span>
+                    <span className="shrink-0 font-semibold text-[var(--accent)]">Resets tomorrow</span>
+                  </div>
+                ) : (
+                  <form onSubmit={handleSaveDaily} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={dailyDraft}
+                      onChange={(e) => setDailyDraft(e.target.value)}
+                      placeholder="Write today’s 1 answer…"
+                      className="app-input h-10 min-w-0 flex-1 px-3.5 text-[13px] focus:outline-none select-text"
+                    />
+                    <Button type="submit" size="sm" disabled={!dailyDraft.trim()} className="h-10 px-4">
+                      Send
+                    </Button>
+                  </form>
+                )}
               </UsCard>
             );
 

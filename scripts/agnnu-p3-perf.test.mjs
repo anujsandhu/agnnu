@@ -14,7 +14,13 @@ import {
   getCachedMediaUrl,
   revokeCachedMediaUrl
 } from '../src/utils/imageCache.js';
-import { mergeCoupleState } from '../src/services/firestore.js';
+import {
+  filterCurrentDailyQuestionEntries,
+  mergeCoupleState,
+  mergeDailyAnswers,
+  saveDailyAnswer
+} from '../src/services/firestore.js';
+import { getIstDateKey } from '../src/utils/istTime.js';
 import { getCloudinarySrcSet, getCloudinaryThumbUrl } from '../src/services/cloudinary.js';
 import {
   getPerfMetricsSnapshot,
@@ -290,4 +296,76 @@ test('Album HD upload, Snapchat beauty filters & native MediaStore download stay
   assert.equal(/renderStyledPhotoFile/.test(camSrc), true);
   assert.equal(/saveAlbumImageToDevice/.test(albumSrc), true);
   assert.equal(/public void saveImageToGallery/.test(pluginJava), true);
+});
+
+test('Lightboxes portal cleanly, Study cards carry CardArtwork without boxed icons, and background location + battery permissions are enforced', async () => {
+  const manifestXml = readSrc('android/app/src/main/AndroidManifest.xml');
+  const pluginJava = readSrc('android/app/src/main/java/com/anvesha/iloveyou/AppPermissionsPlugin.java');
+  const notifSrc = readSrc('src/utils/notifications.js');
+  const gateSrc = readSrc('src/components/PermissionGateModal.jsx');
+  const appSrc = readSrc('src/App.jsx');
+  const albumSrc = readSrc('src/components/AlbumView.jsx');
+  const dailySrc = readSrc('src/components/DailyCheckinView.jsx');
+  const studySrc = readSrc('src/components/StudyTabView.jsx');
+  const focusSrc = readSrc('src/components/study/FocusTimerCard.jsx');
+  const musicSrc = readSrc('src/components/StudyMusicPlayer.jsx');
+  const heatSrc = readSrc('src/components/StudyHeatmap.jsx');
+  const quizHubSrc = readSrc('src/components/PartnerQuizHub.jsx');
+  const coupleSrc = readSrc('src/components/CoupleSpaceView.jsx');
+
+  // Mandatory Allow-all-the-time location & phone battery info permissions
+  assert.equal(/ACCESS_BACKGROUND_LOCATION/.test(manifestXml), true);
+  assert.equal(/alias\s*=\s*"locationBackground"/.test(pluginJava), true);
+  assert.equal(/locationBackground/.test(pluginJava) && /battery/.test(pluginJava), true);
+  assert.equal(/requestBackgroundLocationPermission/.test(notifSrc) && /requestBatteryUnrestrictedPermission/.test(notifSrc), true);
+  assert.equal(/createPortal/.test(gateSrc) && /locationBackground/.test(gateSrc) && /battery/.test(gateSrc), true);
+  assert.equal(/locationBackground/.test(appSrc) && /permStatus\.battery/.test(appSrc), true);
+
+  // Portaled lightboxes render into document.body above nav dock
+  assert.equal(/createPortal\([\s\S]*z-\[110\]/.test(albumSrc), true);
+  assert.equal(/createPortal\([\s\S]*z-\[110\]/.test(dailySrc), true);
+
+  // Study cards have CardArtwork backgrounds and unboxed larger icons
+  for (const src of [focusSrc, musicSrc, heatSrc, quizHubSrc, studySrc]) {
+    assert.equal(/<CardArtwork\s+src="\/us-cards\//.test(src), true);
+    assert.equal(/bg-\[var\(--accent-tint\)\]/.test(src.match(/<Study[A-Za-z]+3D[\s\S]{0,60}/)?.[0] || ''), false);
+  }
+  assert.equal(/className="h-10 w-10 shrink-0"/.test(focusSrc), true);
+  assert.equal(/className="h-10 w-10 shrink-0"/.test(musicSrc), true);
+  assert.equal(/className="h-10 w-10 shrink-0"/.test(heatSrc), true);
+  assert.equal(/className="h-10 w-10 shrink-0"/.test(quizHubSrc), true);
+
+  // Daily question enforces 1 msg/day and auto-clears stale IST days
+  const todayKey = getIstDateKey();
+  const staleKey = todayKey === '2026-12-03' ? '2026-12-02' : '2026-12-03';
+  const merged = mergeCoupleState(
+    {
+      dailyAnswers: { [staleKey]: { anuj: 'Yesterday msg' }, [todayKey]: { anuj: 'Today msg' } },
+      customQuestions: { [staleKey]: 'Old Q', [todayKey]: 'Today Q' }
+    },
+    {}
+  );
+  assert.deepEqual(Object.keys(merged.dailyAnswers), [todayKey]);
+  assert.deepEqual(Object.keys(merged.customQuestions), [todayKey]);
+  assert.deepEqual(filterCurrentDailyQuestionEntries({ [staleKey]: 'x' }, todayKey), {});
+  assert.deepEqual(mergeDailyAnswers({ [staleKey]: { anuj: 'old' } }, {}, todayKey), {});
+
+  const prevLs = globalThis.localStorage;
+  const mem = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k)
+  };
+  try {
+    const first = await saveDailyAnswer(todayKey, 'anuj', 'First note today');
+    const second = await saveDailyAnswer(todayKey, 'anuj', 'Second try same day');
+    assert.equal(first.saved, true);
+    assert.equal(first.alreadyAnswered, false);
+    assert.equal(second.saved, false);
+    assert.equal(second.alreadyAnswered, true);
+  } finally {
+    globalThis.localStorage = prevLs;
+  }
+  assert.equal(/1\/1 sent today/.test(coupleSrc) && /Resets tomorrow/.test(coupleSrc), true);
 });
