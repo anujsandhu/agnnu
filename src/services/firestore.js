@@ -280,6 +280,10 @@ export async function saveFirestorePortrait(record) {
     liked: Boolean(record.liked),
     imageUrl: record.imageUrl,
     cloudinaryPublicId: record.cloudinaryPublicId || null,
+    width: Number(record.width) || null,
+    height: Number(record.height) || null,
+    bytes: Number(record.bytes) || null,
+    filterLabel: record.filterLabel ? String(record.filterLabel).slice(0, 40) : '',
     createdAt: record.createdAt || Date.now(),
     focal: record.focal || { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.72 }
   });

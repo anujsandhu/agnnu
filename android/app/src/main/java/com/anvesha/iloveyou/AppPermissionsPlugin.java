@@ -3,8 +3,11 @@ package com.anvesha.iloveyou;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlarmManager;
+import android.app.DownloadManager;
 import android.app.KeyguardManager;
 import android.app.NotificationManager;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -24,11 +27,19 @@ import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.CalendarContract;
+import android.provider.MediaStore;
 import android.provider.Settings;
+import android.util.Base64;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import androidx.annotation.RequiresApi;
 import com.google.android.play.core.appupdate.AppUpdateManager;
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory;
@@ -956,5 +967,87 @@ public class AppPermissionsPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("target", target != null ? target : "");
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void saveImageToGallery(PluginCall call) {
+        final String dataUrl = call.getString("dataUrl", "");
+        final String remoteUrl = call.getString("url", "");
+        String rawName = call.getString("fileName", "agnnu-memory.jpg");
+        final String fileName = rawName.replaceAll("[^a-zA-Z0-9._-]", "_");
+
+        new Thread(() -> {
+            try {
+                byte[] bytes = null;
+                String mimeType = "image/jpeg";
+
+                if (dataUrl != null && dataUrl.startsWith("data:image/")) {
+                    int commaIdx = dataUrl.indexOf(',');
+                    if (commaIdx > 0) {
+                        String meta = dataUrl.substring(5, commaIdx);
+                        int semiIdx = meta.indexOf(';');
+                        if (semiIdx > 0) mimeType = meta.substring(0, semiIdx);
+                        bytes = Base64.decode(dataUrl.substring(commaIdx + 1), Base64.DEFAULT);
+                    }
+                } else if (remoteUrl != null && remoteUrl.startsWith("https://")) {
+                    HttpURLConnection conn = (HttpURLConnection) new URL(remoteUrl).openConnection();
+                    conn.setConnectTimeout(10000);
+                    conn.setReadTimeout(15000);
+                    conn.setRequestMethod("GET");
+                    if (conn.getResponseCode() == 200) {
+                        String ct = conn.getContentType();
+                        if (ct != null && ct.startsWith("image/")) {
+                            mimeType = ct.split(";")[0].trim();
+                        }
+                        try (InputStream is = conn.getInputStream(); ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                            byte[] buf = new byte[8192];
+                            int len;
+                            while ((len = is.read(buf)) != -1) {
+                                bos.write(buf, 0, len);
+                            }
+                            bytes = bos.toByteArray();
+                        }
+                    }
+                    conn.disconnect();
+                }
+
+                if (bytes != null && bytes.length > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Images.Media.DISPLAY_NAME, fileName);
+                    values.put(MediaStore.Images.Media.MIME_TYPE, mimeType);
+                    values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Agnnu");
+                    values.put(MediaStore.Images.Media.IS_PENDING, 1);
+
+                    ContentResolver resolver = getContext().getContentResolver();
+                    Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                    if (uri != null) {
+                        try (OutputStream os = resolver.openOutputStream(uri)) {
+                            if (os != null) os.write(bytes);
+                        }
+                        values.clear();
+                        values.put(MediaStore.Images.Media.IS_PENDING, 0);
+                        resolver.update(uri, values, null, null);
+                        call.resolve(new JSObject().put("saved", true).put("location", "Pictures/Agnnu"));
+                        return;
+                    }
+                }
+
+                if (remoteUrl != null && remoteUrl.startsWith("https://")) {
+                    DownloadManager dm = (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+                    if (dm != null) {
+                        DownloadManager.Request req = new DownloadManager.Request(Uri.parse(remoteUrl));
+                        req.setTitle(fileName);
+                        req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                        req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+                        dm.enqueue(req);
+                        call.resolve(new JSObject().put("saved", true).put("location", "Downloads"));
+                        return;
+                    }
+                }
+                call.resolve(new JSObject().put("saved", false));
+            } catch (Throwable t) {
+                call.resolve(new JSObject().put("saved", false).put("error", t.getMessage()));
+            }
+        }).start();
     }
 }

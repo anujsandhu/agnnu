@@ -4,6 +4,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import {
+  BEAUTY_FILTERS,
+  getBeautyFilterById,
+  getBeautyPreviewStyle
+} from '../src/utils/photoFilters.js';
+import {
   clearBlobUrlCache,
   getBlobUrlCacheSize,
   getCachedMediaUrl,
@@ -268,4 +273,21 @@ test('P3.1-D/G: Image cache shares IDB connection & revokes LRU Blob URLs cleanl
   assert.equal(storedMsg.text, 'Weak network test');
   assert.notEqual(storedMsg.deliveryStatus, QUEUE_STATUS.FAILED);
   SyncEngine.clearExecutors();
+});
+
+test('Album HD upload, Snapchat beauty filters & native MediaStore download stay wired cleanly', () => {
+  assert.ok(BEAUTY_FILTERS.length >= 8);
+  assert.equal(getBeautyFilterById('soft_skin').label, 'Soft Skin');
+  const style = getBeautyPreviewStyle('peach', 1);
+  assert.ok(style.filter.includes('saturate') && style.tintColor.includes('rgba'));
+
+  const appSrc = readSrc('src/App.jsx');
+  const camSrc = readSrc('src/components/CameraCaptureModal.jsx');
+  const albumSrc = readSrc('src/components/AlbumView.jsx');
+  const pluginJava = readSrc('android/app/src/main/java/com/anvesha/iloveyou/AppPermissionsPlugin.java');
+
+  assert.equal(/maxDim:\s*2560/.test(appSrc) && /quality:\s*0\.95/.test(appSrc), true);
+  assert.equal(/renderStyledPhotoFile/.test(camSrc), true);
+  assert.equal(/saveAlbumImageToDevice/.test(albumSrc), true);
+  assert.equal(/public void saveImageToGallery/.test(pluginJava), true);
 });

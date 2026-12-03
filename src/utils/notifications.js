@@ -689,3 +689,68 @@ export async function scheduleStudyReminders(reminders = []) {
     return false;
   }
 }
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * Downloads or saves a full-resolution Album photo cleanly on both Capacitor Android (Pictures/Agnnu)
+ * and Web/PWA browsers without silent cross-origin link failures.
+ */
+export async function saveAlbumImageToDevice({ url, fileName = 'agnnu-memory.jpg' } = {}) {
+  const cleanUrl = String(url || '').trim();
+  if (!cleanUrl) return { saved: false, reason: 'missing-url' };
+  const safeName = String(fileName || 'agnnu-memory.jpg').replace(/[^a-zA-Z0-9._-]/g, '_');
+
+  let blob = null;
+  try {
+    const res = await fetch(cleanUrl, { mode: 'cors' });
+    if (res.ok) blob = await res.blob();
+  } catch {
+    // Fallback below if direct fetch unavailable
+  }
+
+  if (isCapacitorNative()) {
+    try {
+      let dataUrl = '';
+      if (cleanUrl.startsWith('data:image/')) {
+        dataUrl = cleanUrl;
+      } else if (blob) {
+        dataUrl = await blobToDataUrl(blob);
+      }
+      const res = await AppPermissions.saveImageToGallery({
+        dataUrl,
+        url: /^https:\/\//i.test(cleanUrl) ? cleanUrl : '',
+        fileName: safeName
+      });
+      if (res?.saved) return { saved: true, location: res.location || 'Pictures/Agnnu' };
+    } catch {
+      // Fall back to browser download flow below
+    }
+  }
+
+  if (blob && typeof document !== 'undefined') {
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = safeName;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+    return { saved: true, location: 'Downloads' };
+  }
+
+  if (typeof window !== 'undefined') {
+    window.open(cleanUrl, '_blank', 'noopener,noreferrer');
+    return { saved: true, location: 'Browser' };
+  }
+  return { saved: false };
+}

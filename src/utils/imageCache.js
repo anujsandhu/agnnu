@@ -251,7 +251,29 @@ function readFileAsDataUrl(file) {
   });
 }
 
-export async function compressImageForCache(file, { maxDim = 1600, quality = 0.9 } = {}) {
+export async function compressImageForCache(
+  file,
+  { maxDim = 2048, quality = 0.93, preserveOriginalMaxBytes = 8 * 1024 * 1024 } = {}
+) {
+  // Preserve already-crisp supported uploads (<= maxDim & <= preserveOriginalMaxBytes) without lossy re-encode
+  const mime = String(file?.type || '').toLowerCase();
+  const supportedDirect = mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp';
+  if (supportedDirect && file?.size > 0 && file.size <= preserveOriginalMaxBytes && typeof createImageBitmap === 'function') {
+    try {
+      const probeBitmap = await createImageBitmap(file);
+      const iw = probeBitmap.width;
+      const ih = probeBitmap.height;
+      probeBitmap.close?.();
+      if (Math.max(iw, ih) <= maxDim) {
+        const directUrl = await readFileAsDataUrl(file);
+        const directImg = await loadImage(directUrl);
+        return { src: directUrl, img: directImg, width: iw, height: ih, bytes: file.size };
+      }
+    } catch {
+      // Fall through to resize/compress path
+    }
+  }
+
   // Prefer zero-copy createImageBitmap + OffscreenCanvas where supported
   if (typeof createImageBitmap === 'function' && typeof OffscreenCanvas !== 'undefined') {
     try {
@@ -270,7 +292,7 @@ export async function compressImageForCache(file, { maxDim = 1600, quality = 0.9
       const outBlob = await off.convertToBlob({ type: 'image/jpeg', quality });
       const compressedUrl = await readFileAsDataUrl(outBlob);
       const compressedImg = await loadImage(compressedUrl);
-      return { src: compressedUrl, img: compressedImg };
+      return { src: compressedUrl, img: compressedImg, width: cw, height: ch, bytes: outBlob.size };
     } catch {
       // Fallback to DOM canvas below
     }
@@ -281,8 +303,8 @@ export async function compressImageForCache(file, { maxDim = 1600, quality = 0.9
   const iw = img.naturalWidth || img.width;
   const ih = img.naturalHeight || img.height;
   const scale = Math.min(1, maxDim / Math.max(iw, ih));
-  if (scale >= 1 && rawUrl.length < 700_000) {
-    return { src: rawUrl, img };
+  if (scale >= 1 && rawUrl.length < 2_400_000) {
+    return { src: rawUrl, img, width: iw, height: ih, bytes: file?.size || Math.floor(rawUrl.length * 0.75) };
   }
   const cw = Math.max(1, Math.round(iw * scale));
   const ch = Math.max(1, Math.round(ih * scale));
@@ -295,7 +317,7 @@ export async function compressImageForCache(file, { maxDim = 1600, quality = 0.9
   octx.drawImage(img, 0, 0, cw, ch);
   const compressedUrl = off.toDataURL('image/jpeg', quality);
   const compressedImg = await loadImage(compressedUrl);
-  return { src: compressedUrl, img: compressedImg };
+  return { src: compressedUrl, img: compressedImg, width: cw, height: ch, bytes: Math.floor(compressedUrl.length * 0.75) };
 }
 
 export async function loadCachedPortraits() {

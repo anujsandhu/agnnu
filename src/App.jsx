@@ -427,6 +427,15 @@ export default function App() {
   const [portraitZoom, setPortraitZoom] = useState(1);
   const pendingCamCaptionRef = useRef('');
   const loadedImgsRef = useRef(new Map());
+  const cacheDecodedImage = useCallback((url, img) => {
+    if (!url || !img) return;
+    if (loadedImgsRef.current.has(url)) loadedImgsRef.current.delete(url);
+    while (loadedImgsRef.current.size >= 20) {
+      const oldest = loadedImgsRef.current.keys().next().value;
+      loadedImgsRef.current.delete(oldest);
+    }
+    loadedImgsRef.current.set(url, img);
+  }, []);
   const builtInPortraitsRef = useRef([]);
   const [homeMode, setHomeMode] = useState(() => {
     try {
@@ -1490,16 +1499,6 @@ export default function App() {
     let unsubPortraits = () => {};
     let idlePreloadTimer = null;
 
-    const cacheDecodedImage = (url, img) => {
-      if (!url || !img) return;
-      if (loadedImgsRef.current.has(url)) loadedImgsRef.current.delete(url);
-      while (loadedImgsRef.current.size >= 20) {
-        const oldest = loadedImgsRef.current.keys().next().value;
-        loadedImgsRef.current.delete(oldest);
-      }
-      loadedImgsRef.current.set(url, img);
-    };
-
     const ensureImageDecoded = async (url) => {
       if (!url) return null;
       const cached = loadedImgsRef.current.get(url);
@@ -1547,6 +1546,10 @@ export default function App() {
           uploadedBy: item.uploadedBy || 'anuj',
           liked: Boolean(item.liked),
           createdAt: item.createdAt || 0,
+          width: Number(item.width) || null,
+          height: Number(item.height) || null,
+          bytes: Number(item.bytes) || null,
+          filterLabel: item.filterLabel || '',
           src: item.sourceUrl,
           cloudinaryPublicId: item.cloudinaryPublicId || null,
           img: loadedImgsRef.current.get(item.sourceUrl) || null,
@@ -1595,6 +1598,10 @@ export default function App() {
           uploadedBy: item.uploadedBy || 'anuj',
           liked: Boolean(item.liked),
           createdAt: item.createdAt || 0,
+          width: Number(item.width) || null,
+          height: Number(item.height) || null,
+          bytes: Number(item.bytes) || null,
+          filterLabel: item.filterLabel || '',
           src: item.imageUrl || item.src,
           cloudinaryPublicId: item.cloudinaryPublicId || null,
           img: null,
@@ -2049,7 +2056,7 @@ export default function App() {
     handleChangeWallpaper({ id: 'custom', customUrl: srcUrl });
   };
 
-  const processPortraitFiles = async (files, caption = '') => {
+  const processPortraitFiles = async (files, caption = '', { filterLabel = '' } = {}) => {
     if (!files?.length) return;
     haptic(10);
     setUploading(true);
@@ -2058,12 +2065,22 @@ export default function App() {
       const results = await Promise.all(
         files.map(async (file, offset) => {
           try {
-            const { src: localDataUrl, img: localImg } = await compressImageForCache(file);
+            const {
+              src: localDataUrl,
+              img: localImg,
+              width,
+              height,
+              bytes
+            } = await compressImageForCache(file, {
+              maxDim: 2560,
+              quality: 0.95,
+              preserveOriginalMaxBytes: 9 * 1024 * 1024
+            });
             const id = `custom-${Date.now()}-${offset}-${Math.random().toString(36).slice(2, 6)}`;
             const label = ROMANTIC_LINES[Math.floor(Math.random() * ROMANTIC_LINES.length)];
             const createdAt = Date.now() + offset;
 
-            loadedImgsRef.current.set(localDataUrl, localImg);
+            cacheDecodedImage(localDataUrl, localImg);
 
             const optimisticItem = {
               id,
@@ -2072,6 +2089,10 @@ export default function App() {
               uploadedBy: me,
               liked: false,
               createdAt,
+              width: Number(width) || localImg?.naturalWidth || null,
+              height: Number(height) || localImg?.naturalHeight || null,
+              bytes: Number(bytes) || file?.size || null,
+              filterLabel: filterLabel ? String(filterLabel) : '',
               src: localDataUrl,
               cloudinaryPublicId: null,
               img: localImg,
@@ -2092,9 +2113,21 @@ export default function App() {
                 finalUrl = cloudRes.secureUrl;
                 cloudinaryPublicId = cloudRes.publicId;
                 finalImg = await loadImage(finalUrl);
-                loadedImgsRef.current.set(finalUrl, finalImg);
+                cacheDecodedImage(finalUrl, finalImg);
                 setPortraits((prev) =>
-                  prev.map((p) => (p.id === id ? { ...p, src: finalUrl, cloudinaryPublicId, img: finalImg } : p))
+                  prev.map((p) =>
+                    p.id === id
+                      ? {
+                          ...p,
+                          src: finalUrl,
+                          cloudinaryPublicId,
+                          img: finalImg,
+                          width: cloudRes.width || p.width,
+                          height: cloudRes.height || p.height,
+                          bytes: cloudRes.bytes || p.bytes
+                        }
+                      : p
+                  )
                 );
               } catch (err) {
                 console.warn('Cloudinary upload failed, keeping local cache:', err);
@@ -2109,6 +2142,10 @@ export default function App() {
               liked: false,
               src: localDataUrl,
               cloudinaryPublicId,
+              width: optimisticItem.width,
+              height: optimisticItem.height,
+              bytes: optimisticItem.bytes,
+              filterLabel: optimisticItem.filterLabel,
               createdAt
             };
 
@@ -3176,15 +3213,15 @@ export default function App() {
             onClose={() => {
               setPortraitCamOpen(false);
             }}
-            onCapture={(file) => {
+            onCapture={(file, meta) => {
               const cap = pendingCamCaptionRef.current;
               pendingCamCaptionRef.current = '';
-              return processPortraitFiles([file], cap);
+              return processPortraitFiles([file], cap, meta);
             }}
-            onSelectFiles={(files) => {
+            onSelectFiles={(files, meta) => {
               const cap = pendingCamCaptionRef.current;
               pendingCamCaptionRef.current = '';
-              return processPortraitFiles(files, cap);
+              return processPortraitFiles(files, cap, meta);
             }}
             haptic={haptic}
           />

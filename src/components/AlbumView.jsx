@@ -8,6 +8,7 @@ import {
   CircleNotch,
   DownloadSimple,
   Heart,
+  Info,
   Rows,
   Sparkle,
   SquaresFour,
@@ -18,6 +19,7 @@ import {
 import { Camera3D, SparkStar3D } from './Icons3D.jsx';
 import { getCloudinarySrcSet, getCloudinaryThumbUrl } from '../services/cloudinary.js';
 import { cacheRemoteMedia, getCachedMediaUrl } from '../utils/imageCache.js';
+import { saveAlbumImageToDevice } from '../utils/notifications.js';
 import {
   M3_EMPHASIZED_EASE,
   M3_TOAST_MOTION,
@@ -54,7 +56,7 @@ function formatPhotoDateLabel(photo, todayKey) {
 }
 
 function formatPhotoMetaTime(photo) {
-  if (!photo?.createdAt) return 'Featured Portrait';
+  if (!photo?.createdAt) return 'Curated Memory';
   try {
     return new Intl.DateTimeFormat('en-IN', {
       timeZone: 'Asia/Kolkata',
@@ -70,8 +72,37 @@ function formatPhotoMetaTime(photo) {
   }
 }
 
-const AlbumPhotoTile = memo(function AlbumPhotoTile({ photo, safeSrc, index = 0, onClick }) {
-  const thumbSrc = useMemo(() => getCloudinaryThumbUrl(safeSrc, 440), [safeSrc]);
+function formatShortTileDate(photo) {
+  if (!photo?.createdAt) return 'Featured';
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short'
+    }).format(new Date(photo.createdAt));
+  } catch {
+    return '';
+  }
+}
+
+function formatFileSize(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+const AlbumPhotoTile = memo(function AlbumPhotoTile({
+  photo,
+  safeSrc,
+  uploaderName,
+  index = 0,
+  downloading = false,
+  onClick,
+  onDownload,
+  onToggleLike
+}) {
+  const thumbSrc = useMemo(() => getCloudinaryThumbUrl(safeSrc, 560), [safeSrc]);
   const thumbSrcSet = useMemo(() => getCloudinarySrcSet(safeSrc), [safeSrc]);
   const [resolvedSrc, setResolvedSrc] = useState(thumbSrc);
   const [loaded, setLoaded] = useState(() => Boolean(photo.img?.complete));
@@ -96,45 +127,96 @@ const AlbumPhotoTile = memo(function AlbumPhotoTile({ photo, safeSrc, index = 0,
     };
   }, [thumbSrc]);
 
+  const dateShort = formatShortTileDate(photo);
+  const resTag = photo.width && photo.height && Math.max(photo.width, photo.height) >= 1600 ? 'HD' : '';
+
   return (
-    <motion.button
-      type="button"
-      whileTap={{ scale: 0.965 }}
-      initial={{ opacity: 0, y: 12, scale: 0.97 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.24, delay: Math.min(index, 8) * 0.02, ease: M3_EMPHASIZED_EASE }}
-      onClick={onClick}
-      className="offscreen-card group relative mb-3 block w-full break-inside-avoid overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-card)] md:mb-4 cursor-pointer"
+    <motion.div
+      whileTap={{ scale: 0.985 }}
+      initial={false}
+      className="offscreen-card group mb-3 break-inside-avoid overflow-hidden rounded-[18px] border border-[var(--border-subtle)] bg-[var(--surface-card)] shadow-[var(--shadow-card)] md:mb-4"
     >
-      {!loaded && (
-        <SkeletonBlock className="h-48 w-full rounded-none" />
-      )}
-      <img
-        src={resolvedSrc}
-        srcSet={resolvedSrc === thumbSrc ? thumbSrcSet : undefined}
-        sizes={resolvedSrc === thumbSrc && thumbSrcSet ? '(max-width: 640px) 50vw, 25vw' : undefined}
-        decoding="async"
-        alt={photo.caption || photo.label || 'Our photo'}
-        loading="lazy"
-        onLoad={() => setLoaded(true)}
-        onError={() => setLoaded(true)}
-        className={`block h-auto w-full object-cover transition-transform transition-opacity duration-200 group-hover:scale-[1.02] ${
-          loaded ? 'opacity-100' : 'absolute inset-0 h-full opacity-0'
-        }`}
-      />
-      {(photo.caption || photo.uploadedBy !== 'featured') && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent px-3 pt-6 pb-2.5 text-left opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-          {photo.caption && (
-            <p className="m-0 truncate text-[11.5px] font-medium text-white">
+      <button
+        type="button"
+        onClick={onClick}
+        className="relative block w-full overflow-hidden bg-[var(--surface-well)] text-left cursor-pointer"
+      >
+        {!loaded && <SkeletonBlock className="h-48 w-full rounded-none" />}
+        <img
+          src={resolvedSrc}
+          srcSet={resolvedSrc === thumbSrc ? thumbSrcSet : undefined}
+          sizes={resolvedSrc === thumbSrc && thumbSrcSet ? '(max-width: 640px) 50vw, 25vw' : undefined}
+          decoding="async"
+          alt={photo.caption || photo.label || 'Our photo'}
+          loading="lazy"
+          onLoad={() => setLoaded(true)}
+          onError={() => setLoaded(true)}
+          className={`block h-auto w-full object-cover transition-transform transition-opacity duration-200 group-hover:scale-[1.02] ${
+            loaded ? 'opacity-100' : 'absolute inset-0 h-full opacity-0'
+          }`}
+        />
+        {(resTag || photo.filterLabel) && loaded && (
+          <span className="pointer-events-none absolute top-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-[9.5px] font-semibold tracking-wide text-white/95">
+            {photo.filterLabel || resTag}
+          </span>
+        )}
+      </button>
+
+      {/* Clean Uncluttered Card Metadata & Quick Actions */}
+      <div className="flex items-center justify-between gap-2 px-2.5 py-2">
+        <button
+          type="button"
+          onClick={onClick}
+          className="min-w-0 flex-1 text-left cursor-pointer"
+        >
+          {photo.caption ? (
+            <p className="m-0 truncate text-[11.5px] font-semibold text-[var(--text-primary)]">
               {photo.caption}
             </p>
-          )}
-          <span className="text-[10px] text-white/75">
-            {photo.uploadedBy === 'anuj' ? 'Anuj' : photo.uploadedBy === 'anvesha' ? 'Anvesha' : 'Memory'}
-          </span>
+          ) : null}
+          <div className="flex items-center gap-1.5 text-[10.5px] text-[var(--text-muted)]">
+            <span className="truncate font-medium text-[var(--text-primary)]/85">{uploaderName}</span>
+            <span>·</span>
+            <span className="shrink-0">{dateShort}</span>
+          </div>
+        </button>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleLike?.(photo);
+            }}
+            aria-label={photo.liked ? 'Remove favorite' : 'Mark favorite'}
+            className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors cursor-pointer ${
+              photo.liked
+                ? 'bg-[var(--accent)]/15 text-[var(--accent)]'
+                : 'text-[var(--text-muted)] hover:bg-[var(--surface-well)]'
+            }`}
+          >
+            <Heart className="h-3.5 w-3.5" weight={photo.liked ? 'fill' : 'regular'} />
+          </button>
+          <button
+            type="button"
+            disabled={downloading}
+            onClick={(e) => {
+              e.stopPropagation();
+              onDownload?.(photo);
+            }}
+            aria-label="Download photo"
+            title="Download photo"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-well)] hover:text-[var(--text-primary)] disabled:opacity-50 cursor-pointer"
+          >
+            {downloading ? (
+              <CircleNotch className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <DownloadSimple className="h-3.5 w-3.5" weight="bold" />
+            )}
+          </button>
         </div>
-      )}
-    </motion.button>
+      </div>
+    </motion.div>
   );
 });
 
@@ -157,7 +239,7 @@ const AlbumView = memo(function AlbumView({
   onToggleLike,
   haptic
 }) {
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState('all'); // 'all' | 'anuj' | 'anvesha' | 'favorites'
   const [viewLayout, setViewLayout] = useState('grid'); // 'grid' | 'stack'
   const [lightboxId, setLightboxId] = useState(null);
   const [lightboxMetaVisible, setLightboxMetaVisible] = useState(true);
@@ -165,6 +247,7 @@ const AlbumView = memo(function AlbumView({
   const [heroRenderMode, setHeroRenderMode] = useState('text'); // 'text' | 'emoji'
   const [confirmDeletePhoto, setConfirmDeletePhoto] = useState(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [downloadingId, setDownloadingId] = useState('');
 
   const todayIstKey = getIstDateKey();
   const featuredIndex = useMemo(() => {
@@ -184,7 +267,8 @@ const AlbumView = memo(function AlbumView({
   const filters = [
     { id: 'all', label: 'All' },
     { id: 'anuj', label: anujName },
-    { id: 'anvesha', label: anveshaName }
+    { id: 'anvesha', label: anveshaName },
+    { id: 'favorites', label: 'Favorites' }
   ];
 
   // Custom uploads & daily snaps newest-first, followed by built-in curated memories
@@ -199,6 +283,7 @@ const AlbumView = memo(function AlbumView({
 
   const filteredPhotos = useMemo(() => {
     if (filter === 'all') return orderedPhotos;
+    if (filter === 'favorites') return orderedPhotos.filter((p) => Boolean(p.liked));
     return orderedPhotos.filter((p) => p.uploadedBy === filter);
   }, [orderedPhotos, filter]);
 
@@ -248,23 +333,29 @@ const AlbumView = memo(function AlbumView({
     };
   }, [activePhoto, filteredPhotos, lightboxIndex]);
 
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 2200);
+  };
+
   const handleDownloadPhoto = async (photo) => {
-    const safeUrl = sanitizeImageUrl(photo.src);
-    if (!safeUrl) return;
+    const safeUrl = sanitizeImageUrl(photo?.src);
+    if (!safeUrl || downloadingId) return;
     haptic?.(8);
+    setDownloadingId(photo.id || 'downloading');
     try {
-      const res = await fetch(safeUrl);
-      const blob = await res.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = `agnnu-${photo.id || 'photo'}.jpg`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
-      setToast('Saved to downloads');
-      setTimeout(() => setToast(''), 2000);
-    } catch {
-      window.open(safeUrl, '_blank', 'noopener,noreferrer');
+      const stamp = photo.createdAt ? new Date(photo.createdAt).toISOString().slice(0, 10) : 'memory';
+      const res = await saveAlbumImageToDevice({
+        url: safeUrl,
+        fileName: `agnnu-${stamp}-${photo.id || 'photo'}.jpg`
+      });
+      if (res?.saved) {
+        showToast(res.location ? `Saved to ${res.location}` : 'Saved to device');
+      } else {
+        showToast('Could not download photo');
+      }
+    } finally {
+      setDownloadingId('');
     }
   };
 
@@ -285,14 +376,21 @@ const AlbumView = memo(function AlbumView({
     () => ({
       all: orderedPhotos.length,
       anuj: orderedPhotos.filter((p) => p.uploadedBy === 'anuj').length,
-      anvesha: orderedPhotos.filter((p) => p.uploadedBy === 'anvesha').length
+      anvesha: orderedPhotos.filter((p) => p.uploadedBy === 'anvesha').length,
+      favorites: orderedPhotos.filter((p) => Boolean(p.liked)).length
     }),
     [orderedPhotos]
   );
 
+  const getUploaderDisplayName = (photo) => {
+    if (photo?.uploadedBy === 'anuj') return anujName;
+    if (photo?.uploadedBy === 'anvesha') return anveshaName;
+    return 'Curated';
+  };
+
   return (
     <section className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)]">
-      {/* Editorial Top Bar */}
+      {/* Clean Editorial Header */}
       <header
         className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 10px)' }}
@@ -316,7 +414,7 @@ const AlbumView = memo(function AlbumView({
                 haptic?.(8);
                 onOpenCamera('');
               }}
-              aria-label="Camera or add photo"
+              aria-label="Camera or add HD photo"
               className="h-9 rounded-full px-3.5"
             >
               {uploading ? (
@@ -324,7 +422,7 @@ const AlbumView = memo(function AlbumView({
               ) : (
                 <Camera className="h-4 w-4" weight="bold" />
               )}
-              <span>{uploading ? 'Saving…' : 'Add photo'}</span>
+              <span>{uploading ? 'Uploading HD…' : 'Add photo'}</span>
             </Button>
 
             <button
@@ -354,20 +452,20 @@ const AlbumView = memo(function AlbumView({
         {toast && (
           <motion.div
             {...M3_TOAST_MOTION}
-            className="pointer-events-none fixed top-16 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[var(--accent)] px-4.5 py-2 text-[12.5px] font-semibold text-[var(--accent-ink)] shadow-[var(--shadow-strong)]"
+            className="pointer-events-none fixed top-16 left-1/2 z-[60] -translate-x-1/2 rounded-full bg-[var(--accent)] px-4.5 py-2 text-[12.5px] font-semibold text-[var(--accent-ink)] shadow-[var(--shadow-strong)]"
           >
             {toast}
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Scrollable Editorial Gallery (Offline Cached Photos + Pull-to-Refresh!) */}
+      {/* Scrollable Editorial Gallery */}
       <PullToRefresh
         onRefresh={() => new Promise((r) => setTimeout(r, 350))}
         className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+126px)] md:px-6 md:pt-5 md:pb-[128px]"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
-        <div className="mx-auto mb-6 w-full max-w-2xl">
+        <div className="mx-auto mb-5 w-full max-w-2xl">
           {loadingPortraits && !featuredPortrait ? (
             <SkeletonBlock className="aspect-[4/4.35] max-h-[430px] w-full rounded-[26px] border border-[var(--border-subtle)] md:min-h-[370px]" />
           ) : featuredPortrait ? (
@@ -454,17 +552,21 @@ const AlbumView = memo(function AlbumView({
           ) : null}
         </div>
 
-        {/* All Memories Header + Layout Switcher + Filter Chips */}
+        {/* Timeline Filter & Layout Bar */}
         <div className="app-card relative overflow-hidden mx-auto mb-4 w-full max-w-6xl p-3.5">
-          <CardArtwork src="/us-cards/bucket.webp" opacity={0.18} />
+          <CardArtwork src="/us-cards/bucket.webp" opacity={0.14} />
           <div className="relative z-10 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2">
-              <SparkStar3D className="h-7 w-7 shrink-0" />
-              <h2 className="font-editorial m-0 text-[19px] font-medium italic text-[var(--text-primary)]">
-                Timeline
+              <SparkStar3D className="h-6.5 w-6.5 shrink-0" />
+              <h2 className="font-editorial m-0 text-[18.5px] font-medium italic text-[var(--text-primary)]">
+                Shared Album
               </h2>
               <StatusBadge tone="muted">{filteredPhotos.length}</StatusBadge>
-              <div className="ml-1 inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] p-0.5" role="group" aria-label="Gallery layout">
+              <div
+                className="ml-1 inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] p-0.5"
+                role="group"
+                aria-label="Gallery layout"
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -524,7 +626,7 @@ const AlbumView = memo(function AlbumView({
             {['h-44', 'h-56', 'h-48', 'h-60', 'h-40', 'h-52'].map((hClass, idx) => (
               <SkeletonBlock
                 key={idx}
-                className={`mb-3 w-full break-inside-avoid rounded-[20px] border border-[var(--border-subtle)] md:mb-4 ${hClass}`}
+                className={`mb-3 w-full break-inside-avoid rounded-[18px] border border-[var(--border-subtle)] md:mb-4 ${hClass}`}
               />
             ))}
           </div>
@@ -532,11 +634,16 @@ const AlbumView = memo(function AlbumView({
           <div className="mx-auto max-w-md">
             <EmptyState
               icon={<Camera3D className="h-9 w-9" active />}
-              title="No memories in this filter"
-              description="Tap Add photo above — daily check-in photos also save here automatically."
-              actionLabel="Add a photo"
+              title={filter === 'favorites' ? 'No favorite memories yet' : 'No memories in this filter'}
+              description={
+                filter === 'favorites'
+                  ? 'Tap the heart on any album photo to pin your favorites here.'
+                  : 'Tap Add photo above to capture with beauty filters or pick HD photos from your gallery.'
+              }
+              actionLabel={filter === 'favorites' ? 'View all photos' : 'Add HD photo'}
               onAction={() => {
-                onOpenCamera('');
+                if (filter === 'favorites') setFilter('all');
+                else onOpenCamera('');
               }}
             />
           </div>
@@ -546,8 +653,7 @@ const AlbumView = memo(function AlbumView({
               items={filteredPhotos}
               onFavorite={(photo) => {
                 if (!photo.liked) onToggleLike?.(photo);
-                setToast('Marked favorite ❤️');
-                setTimeout(() => setToast(''), 1800);
+                showToast('Marked favorite ❤️');
               }}
               onOpenPhoto={(photo) => {
                 haptic?.(6);
@@ -562,11 +668,11 @@ const AlbumView = memo(function AlbumView({
               <div key={group.label}>
                 <div className="mb-3 flex items-center justify-between">
                   <span className="type-label text-[var(--text-muted)]">{group.label}</span>
-                  <span className="h-px flex-1 ml-3 bg-[var(--border-subtle)]" />
+                  <span className="ml-3 h-px flex-1 bg-[var(--border-subtle)]" />
                 </div>
                 <div className="columns-2 gap-3 sm:columns-3 md:gap-4 lg:columns-4">
                   {gIdx === 0 && uploading && (
-                    <SkeletonBlock className="mb-3 h-52 w-full break-inside-avoid rounded-[20px] border border-[var(--border-subtle)] md:mb-4" />
+                    <SkeletonBlock className="mb-3 h-52 w-full break-inside-avoid rounded-[18px] border border-[var(--border-subtle)] md:mb-4" />
                   )}
                   {group.items.map((photo, idx) => {
                     const safeSrc = sanitizeImageUrl(photo.src);
@@ -577,7 +683,11 @@ const AlbumView = memo(function AlbumView({
                         key={photo.id}
                         photo={photo}
                         safeSrc={safeSrc}
+                        uploaderName={getUploaderDisplayName(photo)}
                         index={idx}
+                        downloading={downloadingId === photo.id}
+                        onDownload={handleDownloadPhoto}
+                        onToggleLike={onToggleLike}
                         onClick={() => {
                           haptic?.(6);
                           setLightboxMetaVisible(true);
@@ -593,43 +703,49 @@ const AlbumView = memo(function AlbumView({
         )}
       </PullToRefresh>
 
-      {/* Editorial Pinch-to-Zoom & Swipe-to-Dismiss Lightbox */}
+      {/* Editorial Pinch-to-Zoom Lightbox with Detailed Photo Information & HD Download */}
       <AnimatePresence>
         {activePhoto && sanitizeImageUrl(activePhoto.src) && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex flex-col bg-[#0D0B0D]/96 text-[#F6F1EE]"
+            className="fixed inset-0 z-50 flex flex-col bg-[#0D0B0D]/97 text-[#F6F1EE]"
           >
             <div
-              className={`flex items-center justify-between gap-3 px-4 pb-2 transition-opacity duration-200 ${
-                lightboxMetaVisible ? 'opacity-100' : 'opacity-20'
+              className={`flex items-start justify-between gap-3 px-4 pb-2 transition-opacity duration-200 ${
+                lightboxMetaVisible ? 'opacity-100' : 'opacity-25'
               }`}
               style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 12px)' }}
             >
               <div className="min-w-0">
-                <div className="font-editorial truncate text-[17px] italic text-[#F6F1EE]">
+                <div className="font-editorial truncate text-[17.5px] italic text-[#F6F1EE]">
                   {activePhoto.caption || activePhoto.label || 'Saved Memory'}
                 </div>
-                <div className="text-[11px] text-[#A69CA0]">
-                  {activePhoto.uploadedBy === 'anuj'
-                    ? `Captured by ${anujName}`
-                    : activePhoto.uploadedBy === 'anvesha'
-                      ? `Captured by ${anveshaName}`
-                      : 'Curated Collection'}
+                <div className="mt-0.5 text-[11px] text-[#B7ADB1]">
+                  Uploaded by <span className="font-semibold text-white">{getUploaderDisplayName(activePhoto)}</span>
                   {activePhoto.createdAt ? ` · ${formatPhotoMetaTime(activePhoto)}` : ''}
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setLightboxId(null)}
-                aria-label="Close photo"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/12 text-white cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLightboxMetaVisible((v) => !v)}
+                  aria-label="Toggle photo details"
+                  className="inline-flex h-9.5 w-9.5 items-center justify-center rounded-full bg-white/10 text-white/85 cursor-pointer"
+                >
+                  <Info className="h-4.5 w-4.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLightboxId(null)}
+                  aria-label="Close photo"
+                  className="inline-flex h-9.5 w-9.5 items-center justify-center rounded-full bg-white/12 text-white cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
             </div>
 
             <div className="relative flex min-h-0 flex-1 items-center justify-center px-3 md:px-14">
@@ -685,44 +801,88 @@ const AlbumView = memo(function AlbumView({
               )}
             </div>
 
+            {/* Clean Info Strip & Actions Footer */}
             <div
-              className="mx-auto flex w-full max-w-xl flex-wrap items-center justify-center gap-2 px-4 pt-3"
+              className={`mx-auto flex w-full max-w-2xl flex-col items-center gap-2.5 px-4 pt-2 transition-opacity duration-200 ${
+                lightboxMetaVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
+              }`}
               style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 12px) + 18px)' }}
             >
-              <button
-                type="button"
-                onClick={() => {
-                  const id = activePhoto.id;
-                  setLightboxId(null);
-                  onPlayPortrait(id);
-                }}
-                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#D98A99] px-4 text-[12px] font-semibold text-[#180D11] cursor-pointer"
-              >
-                <Sparkle className="h-4 w-4" weight="fill" />
-                <span>Living Portrait</span>
-              </button>
+              {(activePhoto.width || activePhoto.bytes || activePhoto.filterLabel) && (
+                <div className="flex flex-wrap items-center justify-center gap-1.5 text-[10.5px] text-white/75">
+                  {activePhoto.width && activePhoto.height && (
+                    <span className="rounded-full border border-white/15 bg-white/8 px-2.5 py-0.5">
+                      {activePhoto.width} × {activePhoto.height}
+                    </span>
+                  )}
+                  {formatFileSize(activePhoto.bytes) && (
+                    <span className="rounded-full border border-white/15 bg-white/8 px-2.5 py-0.5">
+                      {formatFileSize(activePhoto.bytes)}
+                    </span>
+                  )}
+                  {activePhoto.filterLabel && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#D98A99]/40 bg-[#D98A99]/15 px-2.5 py-0.5 text-[#F6B2BE]">
+                      <Sparkle className="h-3 w-3" weight="fill" />
+                      <span>{activePhoto.filterLabel}</span>
+                    </span>
+                  )}
+                </div>
+              )}
 
-              <button
-                type="button"
-                onClick={() => handleDownloadPhoto(activePhoto)}
-                className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-4 text-[12px] font-semibold cursor-pointer"
-              >
-                <DownloadSimple className="h-4 w-4" />
-                <span>Save</span>
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onToggleLike?.(activePhoto)}
+                  className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-[12px] font-semibold cursor-pointer ${
+                    activePhoto.liked
+                      ? 'border-[#D98A99] bg-[#D98A99]/20 text-[#F6B2BE]'
+                      : 'border-white/20 bg-white/10 text-white'
+                  }`}
+                >
+                  <Heart className="h-4 w-4" weight={activePhoto.liked ? 'fill' : 'regular'} />
+                  <span>{activePhoto.liked ? 'Favorited' : 'Favorite'}</span>
+                </button>
 
-              {activePhoto.isCustom && (
+                <button
+                  type="button"
+                  disabled={downloadingId === activePhoto.id}
+                  onClick={() => handleDownloadPhoto(activePhoto)}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#D98A99] px-4 text-[12px] font-semibold text-[#180D11] disabled:opacity-60 cursor-pointer"
+                >
+                  {downloadingId === activePhoto.id ? (
+                    <CircleNotch className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <DownloadSimple className="h-4 w-4" weight="bold" />
+                  )}
+                  <span>{downloadingId === activePhoto.id ? 'Saving…' : 'Download HD'}</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
-                    setConfirmDeletePhoto(activePhoto);
+                    const id = activePhoto.id;
+                    setLightboxId(null);
+                    onPlayPortrait(id);
                   }}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-full border border-red-400/35 bg-red-500/20 px-4 text-[12px] font-semibold text-red-200 cursor-pointer"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-4 text-[12px] font-semibold text-white cursor-pointer"
                 >
-                  <Trash className="h-4 w-4" />
-                  <span>Delete</span>
+                  <Sparkle className="h-4 w-4" weight="fill" />
+                  <span>Living Portrait</span>
                 </button>
-              )}
+
+                {activePhoto.isCustom && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDeletePhoto(activePhoto);
+                    }}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-full border border-red-400/35 bg-red-500/20 px-4 text-[12px] font-semibold text-red-200 cursor-pointer"
+                  >
+                    <Trash className="h-4 w-4" />
+                    <span>Delete</span>
+                  </button>
+                )}
+              </div>
             </div>
           </motion.div>
         )}
