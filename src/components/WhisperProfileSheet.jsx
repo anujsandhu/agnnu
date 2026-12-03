@@ -78,10 +78,10 @@ export default function WhisperProfileSheet({
     <AnimatePresence>
       {open && (
         <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
+          initial={{ x: '100%', opacity: 0.45 }}
+          animate={{ x: 0, opacity: 1 }}
+          exit={{ x: '100%', opacity: 0.35 }}
+          transition={{ type: 'spring', stiffness: 370, damping: 35, mass: 0.85 }}
           className="fixed inset-0 z-[125] flex flex-col bg-[var(--surface-canvas)] text-[var(--text-primary)]"
           role="dialog"
           aria-modal="true"

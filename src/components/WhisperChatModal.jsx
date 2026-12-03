@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useMotionValue, useTransform } from 'framer-motion';
 import {
   ArrowBendUpLeft,
   CaretDown,
@@ -61,6 +61,107 @@ function getReactionsForMessage(msg, whisperReactionsMap = {}) {
   return entries;
 }
 
+const SwipeableBubble = memo(function SwipeableBubble({
+  msg,
+  isMine,
+  highlighted,
+  onSwipeReply,
+  onDoubleTapHeart,
+  onSingleTap,
+  haptic,
+  children
+}) {
+  const dragX = useMotionValue(0);
+  const replyOpacity = useTransform(dragX, [0, 38], [0, 1]);
+  const replyScale = useTransform(dragX, [0, 42], [0.6, 1.05]);
+  const triggeredReplyRef = useRef(false);
+  const tapTimerRef = useRef(null);
+  const lastTapAtRef = useRef(0);
+  const [heartBurst, setHeartBurst] = useState(false);
+
+  const handleTap = (e) => {
+    e.stopPropagation();
+    const now = Date.now();
+    if (now - lastTapAtRef.current < 270) {
+      if (tapTimerRef.current) {
+        clearTimeout(tapTimerRef.current);
+        tapTimerRef.current = null;
+      }
+      lastTapAtRef.current = 0;
+      haptic?.(12);
+      setHeartBurst(true);
+      setTimeout(() => setHeartBurst(false), 650);
+      onDoubleTapHeart?.(msg);
+      return;
+    }
+    lastTapAtRef.current = now;
+    if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+    tapTimerRef.current = setTimeout(() => {
+      tapTimerRef.current = null;
+      onSingleTap?.(msg);
+    }, 220);
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: highlighted ? 1.02 : 1 }}
+      transition={{ type: 'spring', stiffness: 460, damping: 32, mass: 0.7 }}
+      className={`relative flex w-full flex-col ${isMine ? 'items-end' : 'items-start'}`}
+    >
+      {/* Revealed Reply Indicator on Swipe Right */}
+      <motion.span
+        style={{ opacity: replyOpacity, scale: replyScale }}
+        className="pointer-events-none absolute top-1/2 left-1 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--accent-tint)] text-[var(--accent)]"
+        aria-hidden="true"
+      >
+        <ArrowBendUpLeft className="h-3.5 w-3.5" weight="bold" />
+      </motion.span>
+
+      <motion.div
+        drag="x"
+        dragDirectionLock
+        dragConstraints={{ left: 0, right: 66 }}
+        dragElastic={{ left: 0.04, right: 0.35 }}
+        dragSnapToOrigin
+        style={{ x: dragX, touchAction: 'pan-y' }}
+        onDrag={(_, info) => {
+          if (info.offset.x > 40 && !triggeredReplyRef.current) {
+            triggeredReplyRef.current = true;
+            haptic?.(10);
+          }
+        }}
+        onDragEnd={(_, info) => {
+          const didTrigger = triggeredReplyRef.current || info.offset.x > 40;
+          triggeredReplyRef.current = false;
+          if (didTrigger) {
+            onSwipeReply?.(msg);
+          }
+        }}
+        onClick={handleTap}
+        className={`relative flex w-full flex-col ${isMine ? 'items-end' : 'items-start'}`}
+      >
+        {children}
+
+        <AnimatePresence>
+          {heartBurst && (
+            <motion.span
+              initial={{ opacity: 0, scale: 0.3, y: 8 }}
+              animate={{ opacity: 1, scale: 1.35, y: -14 }}
+              exit={{ opacity: 0, scale: 0.8, y: -26 }}
+              transition={{ type: 'spring', stiffness: 500, damping: 20 }}
+              className="pointer-events-none absolute top-0 z-20 text-[22px]"
+              style={isMine ? { right: '24px' } : { left: '24px' }}
+            >
+              ❤️
+            </motion.span>
+          )}
+        </AnimatePresence>
+      </motion.div>
+    </motion.div>
+  );
+});
+
 const WhisperChatModal = memo(function WhisperChatModal({
   open,
   onClose,
@@ -117,6 +218,8 @@ const WhisperChatModal = memo(function WhisperChatModal({
   const [lightboxSrc, setLightboxSrc] = useState(null);
   const [localAttachPreviews, setLocalAttachPreviews] = useState({});
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [modalSwipeX, setModalSwipeX] = useState(0);
+  const modalEdgeSwipeRef = useRef({ active: false, startX: 0, startY: 0, locked: false });
 
   const retentionOpt = getRetentionOption(retentionDays);
   const isPartnerTypingHere = Boolean(partnerTyping && (!partnerTypingTarget || partnerTypingTarget === 'whisper'));
@@ -306,10 +409,53 @@ const WhisperChatModal = memo(function WhisperChatModal({
     <AnimatePresence>
       {open && (
         <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 18 }}
-          transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}
+          initial={{ x: '100%', opacity: 0.4 }}
+          animate={{ x: modalSwipeX, opacity: Math.max(0.45, 1 - modalSwipeX / 420) }}
+          exit={{ x: '100%', opacity: 0.25 }}
+          transition={
+            modalSwipeX > 0
+              ? { duration: 0 }
+              : { type: 'spring', stiffness: 370, damping: 35, mass: 0.85 }
+          }
+          onTouchStart={(e) => {
+            if (e.touches.length !== 1 || profileOpen || lightboxSrc) return;
+            const x = e.touches[0].clientX;
+            const y = e.touches[0].clientY;
+            if (x <= 34) {
+              modalEdgeSwipeRef.current = { active: true, startX: x, startY: y, locked: false };
+            } else {
+              modalEdgeSwipeRef.current.active = false;
+            }
+          }}
+          onTouchMove={(e) => {
+            const st = modalEdgeSwipeRef.current;
+            if (!st.active || e.touches.length !== 1) return;
+            const dx = e.touches[0].clientX - st.startX;
+            const dy = Math.abs(e.touches[0].clientY - st.startY);
+            if (!st.locked) {
+              if (dy > dx && dy > 10) {
+                st.active = false;
+                return;
+              }
+              if (dx > 10) st.locked = true;
+            }
+            if (st.locked && dx > 0) {
+              setModalSwipeX(Math.min(340, dx));
+            }
+          }}
+          onTouchEnd={() => {
+            const st = modalEdgeSwipeRef.current;
+            st.active = false;
+            st.locked = false;
+            if (modalSwipeX > 95) {
+              haptic?.(8);
+              whisperTyping?.stopTyping?.();
+              setModalSwipeX(0);
+              onClose?.();
+            } else if (modalSwipeX > 0) {
+              setModalSwipeX(0);
+            }
+          }}
           className="fixed inset-0 z-[110] flex flex-col bg-[var(--surface-canvas)] text-[var(--text-primary)]"
           role="dialog"
           aria-modal="true"
@@ -489,173 +635,198 @@ const WhisperChatModal = memo(function WhisperChatModal({
                     <div
                       key={entry.key}
                       data-msg-id={msg.id}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        haptic?.(5);
-                        setSelectedMsgId((cur) => (cur === msg.id ? null : msg.id));
-                      }}
-                      className={`relative flex flex-col transition-all ${
-                        isMine ? 'items-end' : 'items-start'
-                      } ${highlightedId === msg.id ? 'scale-[1.02]' : ''}`}
+                      className={`relative flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                     >
                       {/* Floating Reaction + Action Bar */}
-                      {isMenuOpen && (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className={`mb-1.5 flex flex-wrap items-center gap-1 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-card-strong)] px-2 py-1.5 shadow-[var(--shadow-strong)] ${
-                            isMine ? 'self-end' : 'self-start'
-                          }`}
-                        >
-                          {CHAT_QUICK_REACTIONS.map((emoji) => (
-                            <button
-                              key={emoji}
-                              type="button"
-                              onClick={() => {
-                                haptic?.(8);
-                                onReactMessage?.(msg.id, emoji);
-                                setSelectedMsgId(null);
-                              }}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[16px] hover:bg-[var(--surface-well)] active:scale-110 cursor-pointer"
-                            >
-                              {emoji}
-                            </button>
-                          ))}
-                          <span className="mx-0.5 h-4 w-[1px] bg-[var(--border-subtle)]" />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              haptic?.(6);
-                              setReplyTo(msg);
-                              setEditingMsg(null);
-                              setSelectedMsgId(null);
-                              inputRef.current?.focus();
-                            }}
-                            title="Reply"
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-primary)] hover:bg-[var(--surface-well)] cursor-pointer"
+                      <AnimatePresence>
+                        {isMenuOpen && (
+                          <motion.div
+                            initial={{ opacity: 0, scale: 0.88, y: 6 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.88, y: 4 }}
+                            transition={{ type: 'spring', stiffness: 520, damping: 32 }}
+                            onClick={(e) => e.stopPropagation()}
+                            className={`mb-1.5 flex flex-wrap items-center gap-1 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-card-strong)] px-2 py-1.5 shadow-[var(--shadow-strong)] ${
+                              isMine ? 'self-end' : 'self-start'
+                            }`}
                           >
-                            <ArrowBendUpLeft className="h-3.5 w-3.5" weight="bold" />
-                          </button>
-                          {msg.text && (
+                            {CHAT_QUICK_REACTIONS.map((emoji) => (
+                              <button
+                                key={emoji}
+                                type="button"
+                                onClick={() => {
+                                  haptic?.(8);
+                                  onReactMessage?.(msg.id, emoji);
+                                  setSelectedMsgId(null);
+                                }}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[16px] hover:bg-[var(--surface-well)] active:scale-110 cursor-pointer"
+                              >
+                                {emoji}
+                              </button>
+                            ))}
+                            <span className="mx-0.5 h-4 w-[1px] bg-[var(--border-subtle)]" />
                             <button
                               type="button"
                               onClick={() => {
                                 haptic?.(6);
-                                navigator.clipboard?.writeText?.(msg.text).catch(() => {});
-                                setSelectedMsgId(null);
-                              }}
-                              title="Copy"
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-primary)] hover:bg-[var(--surface-well)] cursor-pointer"
-                            >
-                              <Copy className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                          {isMine && msg.text && !hidePlaceholderText && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                haptic?.(6);
-                                setEditingMsg(msg);
-                                setReplyTo(null);
-                                setDraft(msg.text);
+                                setReplyTo(msg);
+                                setEditingMsg(null);
                                 setSelectedMsgId(null);
                                 inputRef.current?.focus();
                               }}
-                              title="Edit"
+                              title="Reply"
                               className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-primary)] hover:bg-[var(--surface-well)] cursor-pointer"
                             >
-                              <PencilSimple className="h-3.5 w-3.5" />
+                              <ArrowBendUpLeft className="h-3.5 w-3.5" weight="bold" />
                             </button>
-                          )}
-                          {isMine && (
+                            {msg.text && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  haptic?.(6);
+                                  navigator.clipboard?.writeText?.(msg.text).catch(() => {});
+                                  setSelectedMsgId(null);
+                                }}
+                                title="Copy"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-primary)] hover:bg-[var(--surface-well)] cursor-pointer"
+                              >
+                                <Copy className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {isMine && msg.text && !hidePlaceholderText && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  haptic?.(6);
+                                  setEditingMsg(msg);
+                                  setReplyTo(null);
+                                  setDraft(msg.text);
+                                  setSelectedMsgId(null);
+                                  inputRef.current?.focus();
+                                }}
+                                title="Edit"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-primary)] hover:bg-[var(--surface-well)] cursor-pointer"
+                              >
+                                <PencilSimple className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {isMine && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  haptic?.(10);
+                                  onDeleteMessage?.(msg.id);
+                                  setSelectedMsgId(null);
+                                }}
+                                title="Delete"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--status-danger)] hover:bg-rose-500/15 cursor-pointer"
+                              >
+                                <Trash className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+
+                      <SwipeableBubble
+                        msg={msg}
+                        isMine={isMine}
+                        highlighted={highlightedId === msg.id}
+                        haptic={haptic}
+                        onSwipeReply={(targetMsg) => {
+                          setReplyTo(targetMsg);
+                          setEditingMsg(null);
+                          setSelectedMsgId(null);
+                          inputRef.current?.focus();
+                        }}
+                        onDoubleTapHeart={(targetMsg) => {
+                          onReactMessage?.(targetMsg.id, '❤️');
+                          setSelectedMsgId(null);
+                        }}
+                        onSingleTap={(targetMsg) => {
+                          haptic?.(5);
+                          setSelectedMsgId((cur) => (cur === targetMsg.id ? null : targetMsg.id));
+                        }}
+                      >
+                        <div
+                          className={`max-w-[82%] rounded-2xl px-3.5 py-2 shadow-[var(--shadow-card)] transition-colors select-text ${
+                            isMine
+                              ? 'rounded-br-sm bg-[var(--accent)] text-[var(--accent-ink)]'
+                              : 'rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] text-[var(--text-primary)]'
+                          } ${highlightedId === msg.id ? 'ring-2 ring-[var(--accent)]' : ''}`}
+                        >
+                          {msg.replyPreview && (
                             <button
                               type="button"
-                              onClick={() => {
-                                haptic?.(10);
-                                onDeleteMessage?.(msg.id);
-                                setSelectedMsgId(null);
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                jumpToMessage(msg.replyToMessageId);
                               }}
-                              title="Delete"
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--status-danger)] hover:bg-rose-500/15 cursor-pointer"
+                              className={`mb-1.5 flex w-full flex-col rounded-lg border-l-2 px-2 py-1 text-left text-[11px] ${
+                                isMine
+                                  ? 'border-white/70 bg-black/15 text-white/90'
+                                  : 'border-[var(--accent)] bg-[var(--surface-well)] text-[var(--text-muted)]'
+                              }`}
                             >
-                              <Trash className="h-3.5 w-3.5" />
+                              <span className="line-clamp-2">{msg.replyPreview}</span>
                             </button>
                           )}
-                        </div>
-                      )}
 
-                      <div
-                        className={`max-w-[82%] rounded-2xl px-3.5 py-2 shadow-[var(--shadow-card)] transition-colors select-text ${
-                          isMine
-                            ? 'rounded-br-sm bg-[var(--accent)] text-[var(--accent-ink)]'
-                            : 'rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] text-[var(--text-primary)]'
-                        } ${highlightedId === msg.id ? 'ring-2 ring-[var(--accent)]' : ''}`}
-                      >
-                        {msg.replyPreview && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              jumpToMessage(msg.replyToMessageId);
-                            }}
-                            className={`mb-1.5 flex w-full flex-col rounded-lg border-l-2 px-2 py-1 text-left text-[11px] ${
-                              isMine
-                                ? 'border-white/70 bg-black/15 text-white/90'
-                                : 'border-[var(--accent)] bg-[var(--surface-well)] text-[var(--text-muted)]'
+                          {mediaList.length > 0 && (
+                            <div className="mb-1.5 space-y-1.5">
+                              {mediaList.map((src, idx) => (
+                                <button
+                                  key={`${msg.id}-img-${idx}`}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setLightboxSrc(src);
+                                  }}
+                                  className="block overflow-hidden rounded-xl"
+                                >
+                                  <img
+                                    src={src}
+                                    alt="Chat attachment"
+                                    className="max-h-64 w-full rounded-xl object-cover"
+                                    loading="lazy"
+                                  />
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {msg.text && !hidePlaceholderText && (
+                            <p className="m-0 whitespace-pre-wrap break-words text-[14.5px] leading-snug">
+                              {msg.text}
+                            </p>
+                          )}
+
+                          <div
+                            className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
+                              isMine ? 'opacity-85' : 'text-[var(--text-muted)]'
                             }`}
                           >
-                            <span className="line-clamp-2">{msg.replyPreview}</span>
-                          </button>
-                        )}
-
-                        {mediaList.length > 0 && (
-                          <div className="mb-1.5 space-y-1.5">
-                            {mediaList.map((src, idx) => (
-                              <button
-                                key={`${msg.id}-img-${idx}`}
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setLightboxSrc(src);
-                                }}
-                                className="block overflow-hidden rounded-xl"
-                              >
-                                <img
-                                  src={src}
-                                  alt="Chat attachment"
-                                  className="max-h-64 w-full rounded-xl object-cover"
-                                  loading="lazy"
-                                />
-                              </button>
-                            ))}
+                            <span>{formatChatClock(msgTs)}</span>
+                            {msg.editedAt && <span>· edited</span>}
+                            {isMine && <DeliveryTick status={msg.deliveryStatus} />}
                           </div>
-                        )}
-
-                        {msg.text && !hidePlaceholderText && (
-                          <p className="m-0 whitespace-pre-wrap break-words text-[14.5px] leading-snug">
-                            {msg.text}
-                          </p>
-                        )}
-
-                        <div
-                          className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
-                            isMine ? 'opacity-85' : 'text-[var(--text-muted)]'
-                          }`}
-                        >
-                          <span>{formatChatClock(msgTs)}</span>
-                          {msg.editedAt && <span>· edited</span>}
-                          {isMine && <DeliveryTick status={msg.deliveryStatus} />}
                         </div>
-                      </div>
 
-                      {reactions.length > 0 && (
-                        <div className={`mt-0.5 flex items-center gap-1 px-1 ${isMine ? 'justify-end' : 'justify-start'}`}>
-                          <span className="inline-flex items-center gap-0.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-2 py-0.5 text-[12px] shadow-sm">
-                            {reactions.map((r, i) => (
-                              <span key={`${r.who}-${i}`}>{r.emoji}</span>
-                            ))}
-                          </span>
-                        </div>
-                      )}
+                        {reactions.length > 0 && (
+                          <motion.div
+                            initial={{ scale: 0.7, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            transition={{ type: 'spring', stiffness: 500, damping: 25 }}
+                            className={`mt-0.5 flex items-center gap-1 px-1 ${isMine ? 'justify-end' : 'justify-start'}`}
+                          >
+                            <span className="inline-flex items-center gap-0.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-2 py-0.5 text-[12px] shadow-sm">
+                              {reactions.map((r, i) => (
+                                <span key={`${r.who}-${i}`}>{r.emoji}</span>
+                              ))}
+                            </span>
+                          </motion.div>
+                        )}
+                      </SwipeableBubble>
                     </div>
                   );
                 })
@@ -687,45 +858,59 @@ const WhisperChatModal = memo(function WhisperChatModal({
             </div>
           </div>
 
-          {showScrollBottom && (
-            <button
-              type="button"
-              onClick={() => scrollToBottom(true)}
-              aria-label="Scroll to latest message"
-              className="fixed right-4 bottom-28 z-20 inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] text-[var(--text-primary)] shadow-[var(--shadow-strong)] active:scale-95 cursor-pointer"
-            >
-              <CaretDown className="h-4.5 w-4.5" weight="bold" />
-            </button>
-          )}
+          <AnimatePresence>
+            {showScrollBottom && (
+              <motion.button
+                initial={{ opacity: 0, scale: 0.75, y: 10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.75, y: 10 }}
+                transition={{ type: 'spring', stiffness: 480, damping: 28 }}
+                type="button"
+                onClick={() => scrollToBottom(true)}
+                aria-label="Scroll to latest message"
+                className="fixed right-4 bottom-28 z-20 inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] text-[var(--text-primary)] shadow-[var(--shadow-strong)] active:scale-95 cursor-pointer"
+              >
+                <CaretDown className="h-4.5 w-4.5" weight="bold" />
+              </motion.button>
+            )}
+          </AnimatePresence>
 
           {/* Composer */}
           <div className="relative z-10 shrink-0 border-t border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-3 pt-2 pb-[calc(env(safe-area-inset-bottom,12px)+10px)]">
-            {(replyTo || editingMsg) && (
-              <div className="mb-2 flex items-center justify-between gap-2 rounded-2xl border-l-4 border-[var(--accent)] bg-[var(--surface-well)] px-3 py-1.5">
-                <div className="min-w-0">
-                  <div className="text-[11px] font-semibold text-[var(--accent)]">
-                    {editingMsg
-                      ? 'Editing message'
-                      : `Replying to ${replyTo.from === me ? 'yourself' : partnerName}`}
-                  </div>
-                  <div className="truncate text-[12px] text-[var(--text-muted)]">
-                    {editingMsg ? editingMsg.text : (replyTo.text || '📷 Photo')}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (editingMsg) setDraft('');
-                    setEditingMsg(null);
-                    setReplyTo(null);
-                  }}
-                  aria-label="Cancel"
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] cursor-pointer"
+            <AnimatePresence>
+              {(replyTo || editingMsg) && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0, y: 6 }}
+                  animate={{ opacity: 1, height: 'auto', y: 0 }}
+                  exit={{ opacity: 0, height: 0, y: 4 }}
+                  transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                  className="mb-2 flex items-center justify-between gap-2 overflow-hidden rounded-2xl border-l-4 border-[var(--accent)] bg-[var(--surface-well)] px-3 py-1.5"
                 >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            )}
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-semibold text-[var(--accent)]">
+                      {editingMsg
+                        ? 'Editing message'
+                        : `Replying to ${replyTo.from === me ? 'yourself' : partnerName}`}
+                    </div>
+                    <div className="truncate text-[12px] text-[var(--text-muted)]">
+                      {editingMsg ? editingMsg.text : (replyTo.text || '📷 Photo')}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (editingMsg) setDraft('');
+                      setEditingMsg(null);
+                      setReplyTo(null);
+                    }}
+                    aria-label="Cancel"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {!editingMsg && quickReplies.length > 0 && (
               <div className="no-scrollbar mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">

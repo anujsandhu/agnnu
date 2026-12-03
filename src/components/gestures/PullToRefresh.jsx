@@ -17,6 +17,12 @@ export function PullToRefresh({ onRefresh, className = '', style, children }) {
 
   const handleTouchStart = (e) => {
     if (refreshing || e.touches.length !== 1) return;
+    const target = e.target;
+    const nested = target?.closest?.('[data-nested-scroll], [data-no-pull-refresh]');
+    if (nested && (nested.hasAttribute('data-no-pull-refresh') || nested.scrollHeight > nested.clientHeight + 2)) {
+      startYRef.current = null;
+      return;
+    }
     const el = scrollRef.current;
     if (el && el.scrollTop <= 2) {
       startYRef.current = e.touches[0].clientY;

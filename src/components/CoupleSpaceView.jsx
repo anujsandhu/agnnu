@@ -442,6 +442,8 @@ export default function CoupleSpaceView({
   const [optimisticWhispers, setOptimisticWhispers] = useState([]);
   const [whisperSending, setWhisperSending] = useState(false);
   const [whisperFullOpen, setWhisperFullOpen] = useState(false);
+  const miniWhisperScrollRef = useRef(null);
+  const miniTouchRef = useRef({ x: 0, y: 0, moved: false });
   const [chatMuted, setChatMutedState] = useState(() => isChatMuted());
   const [localRetentionOverride, setLocalRetentionOverride] = useState(null);
   const [alarmMode, setAlarmMode] = useState(getSavedAlarmMode);
@@ -669,9 +671,19 @@ export default function CoupleSpaceView({
   }, [allWhisperMessages, activeRetentionDays]);
 
   const whisperMessages = useMemo(
-    () => (fullWhisperMessages.length > 0 ? fullWhisperMessages : allWhisperMessages).slice(-5),
+    () => (fullWhisperMessages.length > 0 ? fullWhisperMessages : allWhisperMessages).slice(-30),
     [fullWhisperMessages, allWhisperMessages]
   );
+
+  useEffect(() => {
+    const el = miniWhisperScrollRef.current;
+    if (!el) return;
+    requestAnimationFrame(() => {
+      if (miniWhisperScrollRef.current) {
+        miniWhisperScrollRef.current.scrollTop = miniWhisperScrollRef.current.scrollHeight;
+      }
+    });
+  }, [whisperMessages.length, partnerTyping]);
 
   useEffect(() => {
     if (whisperFullOpen && isOnline) {
@@ -1947,23 +1959,23 @@ export default function CoupleSpaceView({
 
             if (tileId === 'whisper') return wrapTile(
               <UsCard tileId="whisper">
-                <div
-                  role={editingLayout ? undefined : 'button'}
-                  tabIndex={editingLayout ? undefined : 0}
-                  onClick={() => {
-                    if (editingLayout) return;
-                    haptic?.(6);
-                    setWhisperFullOpen(true);
-                  }}
-                  onKeyDown={(e) => {
-                    if (!editingLayout && (e.key === 'Enter' || e.key === ' ')) {
-                      e.preventDefault();
+                <div>
+                  <div
+                    role={editingLayout ? undefined : 'button'}
+                    tabIndex={editingLayout ? undefined : 0}
+                    onClick={() => {
+                      if (editingLayout) return;
+                      haptic?.(6);
                       setWhisperFullOpen(true);
-                    }
-                  }}
-                  className={!editingLayout ? 'cursor-pointer' : undefined}
-                >
-                  <div className="mb-2.5 flex items-center justify-between gap-2">
+                    }}
+                    onKeyDown={(e) => {
+                      if (!editingLayout && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        setWhisperFullOpen(true);
+                      }
+                    }}
+                    className={`mb-2.5 flex items-center justify-between gap-2 ${!editingLayout ? 'cursor-pointer' : ''}`}
+                  >
                     <div className="flex items-center gap-2.5">
                       <ChatBubble3D className="h-7 w-7 shrink-0" />
                       <h2 className="m-0 text-[14.5px] font-semibold tracking-tight text-[var(--text-primary)]">
@@ -1977,7 +1989,40 @@ export default function CoupleSpaceView({
                   </div>
 
                   {whisperMessages.length > 0 ? (
-                    <div className="mb-2.5 max-h-60 overflow-y-auto pr-0.5">
+                    <div
+                      ref={miniWhisperScrollRef}
+                      data-nested-scroll
+                      data-no-pull-refresh
+                      data-no-tab-swipe
+                      onTouchStart={(e) => {
+                        if (e.touches.length === 1) {
+                          miniTouchRef.current = {
+                            x: e.touches[0].clientX,
+                            y: e.touches[0].clientY,
+                            moved: false
+                          };
+                        }
+                      }}
+                      onTouchMove={(e) => {
+                        if (e.touches.length !== 1) return;
+                        const dx = Math.abs(e.touches[0].clientX - miniTouchRef.current.x);
+                        const dy = Math.abs(e.touches[0].clientY - miniTouchRef.current.y);
+                        if (dx > 8 || dy > 8) {
+                          miniTouchRef.current.moved = true;
+                        }
+                      }}
+                      onClick={(e) => {
+                        if (editingLayout || miniTouchRef.current.moved) {
+                          miniTouchRef.current.moved = false;
+                          return;
+                        }
+                        if (e.target.closest('button, a, input')) return;
+                        haptic?.(6);
+                        setWhisperFullOpen(true);
+                      }}
+                      style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
+                      className="mb-2.5 max-h-56 overflow-y-auto overscroll-contain pr-1"
+                    >
                       <WhisperThread
                         messages={whisperMessages}
                         me={me}
@@ -1986,7 +2031,14 @@ export default function CoupleSpaceView({
                       />
                     </div>
                   ) : (
-                    <p className="m-0 mb-2.5 text-[12px] italic text-[var(--text-muted)]">
+                    <p
+                      onClick={() => {
+                        if (editingLayout) return;
+                        haptic?.(6);
+                        setWhisperFullOpen(true);
+                      }}
+                      className={`m-0 mb-2.5 text-[12px] italic text-[var(--text-muted)] ${!editingLayout ? 'cursor-pointer' : ''}`}
+                    >
                       Tap to open chat between {myDisplayName} &amp; {partnerName}.
                     </p>
                   )}
