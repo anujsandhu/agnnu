@@ -43,6 +43,20 @@ public final class AgnnuFirebaseAuthClient {
         ed.apply();
     }
 
+    /**
+     * Removes persisted Firebase credentials after the web session signs out.
+     * Background workers must not continue using a previous user's refresh token.
+     */
+    public static void clearTokens(Context ctx) {
+        if (ctx == null) return;
+        SharedPreferences prefs = AgnnuSecurePrefs.open(ctx, PartnerSyncService.PREFS_NAME);
+        prefs.edit()
+            .remove(KEY_ID_TOKEN)
+            .remove(KEY_REFRESH_TOKEN)
+            .remove(KEY_EXPIRES_AT)
+            .apply();
+    }
+
     public static boolean isTokenExpired(long expiresAtMs, long nowMs) {
         if (expiresAtMs <= 0L) return false;
         return (nowMs + REFRESH_WINDOW_MS) >= expiresAtMs;
