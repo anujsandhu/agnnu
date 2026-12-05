@@ -25,6 +25,7 @@ export function setHapticsEnabled(enabled) {
 
 function fallbackVibrate(ms) {
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
     try {
       navigator.vibrate(ms);
     } catch {

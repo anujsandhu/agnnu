@@ -21,7 +21,7 @@ export function isPermanentSyncError(error) {
   if (PERMANENT_ERROR_CODES.has(code)) return true;
   if (error?.permanent === true) return true;
   const status = Number(error?.status || 0);
-  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+  return status >= 400 && status < 500 && status !== 401 && status !== 403 && status !== 408 && status !== 429;
 }
 
 export function evaluateFailure(error, currentAttempts = 0, opts = {}) {

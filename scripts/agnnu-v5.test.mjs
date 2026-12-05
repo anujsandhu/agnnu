@@ -466,3 +466,36 @@ test('Scenario 22: V5 StudyRepo persists offline study workspace, coalesces prog
   assert.equal(/collection\(db,\s*CHECKINS_COL\),\s*orderBy\('dateKey',\s*'desc'\),\s*limit\(limitCount\)/.test(fsSrc), true);
   assert.equal(/doc\(db,\s*DAILY_ANSWERS_COL,\s*dayKey\)/.test(fsSrc), true);
 });
+
+test('unconfigured cloud leaves local changes pending without consuming retries', async () => {
+  resetOfflineEnv();
+  const previousSyncAt = SyncStatusManager.getSnapshot().lastSyncAt;
+  const message = await MessagingEngine.sendMessage({ senderId: 'anuj', text: 'Keep this draft until cloud sync is available' });
+  await SyncEngine.drainQueue();
+  const queued = (await SyncQueue.getAll()).find((op) => op.entityId === message.messageId);
+  assert.equal(queued.status, QUEUE_STATUS.LOCAL_PENDING);
+  assert.equal(queued.attempts, 0);
+  assert.equal((await LocalDatabase.get('messages', message.messageId)).deliveryStatus, DELIVERY_STATUS.LOCAL_PENDING);
+  assert.equal((await SyncStatusManager.refresh()).lastSyncAt, previousSyncAt);
+});
+
+test('a connectivity probe cannot restore online state after the connection drops', async () => {
+  resetOfflineEnv();
+  const oldNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let online = true;
+  let finishProbe;
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { get onLine() { return online; } } });
+  try {
+    NetworkMonitor.setProbeFn(() => new Promise((resolve) => { finishProbe = resolve; }));
+    const verify = NetworkMonitor.verifyConnectivity();
+    online = false;
+    NetworkMonitor.setState(CONNECTION_STATE.OFFLINE);
+    finishProbe(true);
+    assert.equal(await verify, false);
+    assert.equal(NetworkMonitor.getSnapshot().state, CONNECTION_STATE.OFFLINE);
+  } finally {
+    if (oldNavigator) Object.defineProperty(globalThis, 'navigator', oldNavigator);
+    else delete globalThis.navigator;
+    NetworkMonitor.setProbeFn();
+  }
+});

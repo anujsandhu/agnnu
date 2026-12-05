@@ -10,13 +10,15 @@ const LS_FALLBACK_KEY = 'living_portrait_cache_fallback_v1';
 
 const blobUrlCache = new Map();
 const inflightMediaCache = new Map();
+const inflightMediaReads = new Map();
 
-function setCachedBlobUrl(url, objectUrl) {
-  if (!url || !objectUrl) return;
+function setCachedBlobUrl(url, blob) {
+  if (!url || !blob) return null;
+  const entry = { blob, url: URL.createObjectURL(blob) };
   const prev = blobUrlCache.get(url);
-  if (prev && prev !== objectUrl) {
+  if (prev) {
     try {
-      URL.revokeObjectURL?.(prev);
+      URL.revokeObjectURL?.(prev.url);
     } catch {
       // Ignore revoke error
     }
@@ -28,13 +30,14 @@ function setCachedBlobUrl(url, objectUrl) {
     blobUrlCache.delete(oldestKey);
     if (oldestVal) {
       try {
-        URL.revokeObjectURL?.(oldestVal);
+        URL.revokeObjectURL?.(oldestVal.url);
       } catch {
         // Ignore
       }
     }
   }
-  blobUrlCache.set(url, objectUrl);
+  blobUrlCache.set(url, entry);
+  return entry;
 }
 
 export function revokeCachedMediaUrl(url) {
@@ -42,7 +45,7 @@ export function revokeCachedMediaUrl(url) {
   if (!existing) return;
   blobUrlCache.delete(url);
   try {
-    URL.revokeObjectURL?.(existing);
+    URL.revokeObjectURL?.(existing.url);
   } catch {
     // Ignore
   }
@@ -51,7 +54,7 @@ export function revokeCachedMediaUrl(url) {
 export function clearBlobUrlCache() {
   for (const val of blobUrlCache.values()) {
     try {
-      URL.revokeObjectURL?.(val);
+      URL.revokeObjectURL?.(val.url);
     } catch {
       // Ignore
     }
@@ -104,40 +107,46 @@ function openCacheDb() {
   return cachedDbPromise;
 }
 
-export async function getCachedMediaUrl(url) {
-  if (!isRemoteHttpUrl(url)) return url || null;
+async function readCachedMedia(url) {
   if (blobUrlCache.has(url)) {
-    // Refresh LRU order on hit
-    const val = blobUrlCache.get(url);
+    const entry = blobUrlCache.get(url);
     blobUrlCache.delete(url);
-    blobUrlCache.set(url, val);
+    blobUrlCache.set(url, entry);
     recordImageCacheEvent({ hit: true });
-    return val;
+    return entry;
   }
+  if (inflightMediaReads.has(url)) return inflightMediaReads.get(url);
 
-  try {
-    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const db = await openCacheDb();
-    const record = await new Promise((resolve, reject) => {
-      const tx = db.transaction(MEDIA_STORE_NAME, 'readonly');
-      const req = tx.objectStore(MEDIA_STORE_NAME).get(url);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => reject(req.error);
-    });
-    if (record?.blob) {
-      const objectUrl = URL.createObjectURL(record.blob);
-      setCachedBlobUrl(url, objectUrl);
-      recordImageCacheEvent({
-        hit: true,
-        durationMs: (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0
+  const read = (async () => {
+    try {
+      const db = await openCacheDb();
+      const record = await new Promise((resolve, reject) => {
+        const tx = db.transaction(MEDIA_STORE_NAME, 'readonly');
+        const req = tx.objectStore(MEDIA_STORE_NAME).get(url);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
       });
-      return objectUrl;
+      if (record?.blob) {
+        recordImageCacheEvent({ hit: true });
+        return blobUrlCache.get(url) || setCachedBlobUrl(url, record.blob);
+      }
+    } catch {
+      // Use the original photo when IndexedDB is unavailable.
     }
-  } catch {
-    // Ignore IndexedDB errors
-  }
-  recordImageCacheEvent({ hit: false });
-  return null;
+    recordImageCacheEvent({ hit: false });
+    return null;
+  })().finally(() => { inflightMediaReads.delete(url); });
+  inflightMediaReads.set(url, read);
+  return read;
+}
+
+export async function acquireCachedMediaUrl(src) {
+  if (!isRemoteHttpUrl(src)) return null;
+  const entry = await readCachedMedia(src);
+  if (!entry) return null;
+  // Each mounted consumer owns its URL. Cache eviction cannot invalidate a displayed image.
+  const url = URL.createObjectURL(entry.blob);
+  return { url, release: () => URL.revokeObjectURL(url) };
 }
 
 export async function cacheRemoteMedia(url, { signal = null } = {}) {
@@ -145,14 +154,14 @@ export async function cacheRemoteMedia(url, { signal = null } = {}) {
   if (signal?.aborted) return null;
   if (blobUrlCache.has(url)) {
     recordImageCacheEvent({ hit: true });
-    return blobUrlCache.get(url);
+    return blobUrlCache.get(url).url;
   }
   if (inflightMediaCache.has(url)) return inflightMediaCache.get(url);
 
   const task = (async () => {
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const existing = await getCachedMediaUrl(url);
-    if (existing) return existing;
+    const existing = await readCachedMedia(url);
+    if (existing) return existing.url;
     if (signal?.aborted || (typeof navigator !== 'undefined' && navigator.onLine === false)) return null;
 
     try {
@@ -186,19 +195,16 @@ export async function cacheRemoteMedia(url, { signal = null } = {}) {
         tx.onerror = () => reject(tx.error);
       }).catch(() => {});
 
-      const objectUrl = URL.createObjectURL(blob);
-      setCachedBlobUrl(url, objectUrl);
+      const entry = setCachedBlobUrl(url, blob);
       recordImageCacheEvent({
         hit: false,
         durationMs: (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0
       });
-      return objectUrl;
+      return entry?.url || null;
     } catch {
       return null;
-    } finally {
-      inflightMediaCache.delete(url);
     }
-  })();
+  })().finally(() => { inflightMediaCache.delete(url); });
 
   inflightMediaCache.set(url, task);
   return task;
@@ -207,23 +213,22 @@ export async function cacheRemoteMedia(url, { signal = null } = {}) {
 export function loadImage(src) {
   return new Promise((resolve, reject) => {
     const run = async () => {
-      let resolvedSrc = src;
-      if (isRemoteHttpUrl(src)) {
-        const cachedUrl = await getCachedMediaUrl(src);
-        if (cachedUrl) resolvedSrc = cachedUrl;
-      }
+      const cached = await acquireCachedMediaUrl(src);
+      const resolvedSrc = cached?.url || src;
 
       const img = new Image();
       if (isRemoteHttpUrl(resolvedSrc)) {
         img.crossOrigin = 'anonymous';
       }
       img.onload = () => {
+        cached?.release();
         if (isRemoteHttpUrl(src) && !blobUrlCache.has(src)) {
           cacheRemoteMedia(src).catch(() => {});
         }
         resolve(img);
       };
       img.onerror = (err) => {
+        cached?.release();
         if (resolvedSrc !== src) {
           // Retry original URL if object URL failed
           const fallbackImg = new Image();

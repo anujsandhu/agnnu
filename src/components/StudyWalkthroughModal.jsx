@@ -2,16 +2,10 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Check, X } from '@phosphor-icons/react';
-import {
-  StudyCap3D,
-  StudyFlame3D,
-  StudyQuizBrain3D,
-  StudyTimer3D,
-  StudyTrophy3D
-} from './Icons3D.jsx';
+import StudyIcon from './study/StudyIcon.jsx';
 
 /**
- * Interactive one-time step-by-step guided walkthrough shown once per major release.
+ * On-demand walkthrough for the Study workspace.
  * Switches the active Study section behind the modal as the user steps through features.
  */
 export default function StudyWalkthroughModal({
@@ -28,35 +22,37 @@ export default function StudyWalkthroughModal({
   const steps = [
     {
       section: 'focus',
-      Icon: StudyCap3D,
+      icon: 'subjects',
       badge: `Step 1 · Your ${streamLabel} Subjects`,
       title: `${myName}'s Personal Workspace`,
-      body: `Only your ${streamLabel} subjects appear here — clean and distraction-free. Manage them anytime in the top strip to tailor your timer, tasks, and quizzes.`
+      body: `Open Subjects in Focus to choose which ${streamLabel} subjects appear in your timer, tasks, and quizzes.`
     },
     {
       section: 'focus',
-      Icon: StudyTimer3D,
+      icon: 'timer',
       badge: 'Step 2 · Focus Time & Audio Music',
       title: 'Stay in Flow With Study Music',
       body: 'Use Focus Timer or Stopwatch while listening to audio-only YouTube study music (zero video distraction). Every completed session saves automatically.'
     },
     {
-      section: 'quiz',
-      Icon: StudyQuizBrain3D,
+      section: 'practice',
+      icon: 'quiz',
       badge: 'Step 3 · Groq AI Quiz + Recommendations',
       title: 'Practice at Your Level',
       body: `Pick from your ${streamLabel} recommendations or any of your subjects, set Easy / Medium / Hard difficulty, and generate fresh Groq MCQs instantly.`
     },
     {
-      section: 'streak',
-      Icon: StudyFlame3D,
+      section: 'dashboard',
+      target: 'study-activity',
+      icon: 'activity',
       badge: 'Step 4 · Green Streak Chart',
       title: 'LeetCode-Style Consistency',
       body: 'Every focus session, completed task, and quiz lights up your daily green grid and pushes your current & max streak higher.'
     },
     {
-      section: 'partner',
-      Icon: StudyTrophy3D,
+      section: 'practice',
+      target: 'study-shared-tests',
+      icon: 'trophy',
       badge: `Step 5 · Check Scores & Test ${partnerName}`,
       title: 'Challenge Each Other',
       body: `Check ${partnerName}'s latest scores anytime, or build a custom or AI-assisted quiz to send to ${partnerName} without mixing your subject lists.`
@@ -73,14 +69,13 @@ export default function StudyWalkthroughModal({
   if (!open || typeof document === 'undefined') return null;
 
   const current = steps[stepIndex] || steps[0];
-  const StepIcon = current.Icon;
   const isLast = stepIndex === steps.length - 1;
 
   const goTo = (nextIdx) => {
     haptic?.(6);
     setStepIndex(nextIdx);
-    const targetSection = steps[nextIdx]?.section;
-    if (targetSection) onNavigateSection?.(targetSection);
+    const nextStep = steps[nextIdx];
+    if (nextStep) onNavigateSection?.(nextStep.section, nextStep.target);
   };
 
   return createPortal(
@@ -121,7 +116,7 @@ export default function StudyWalkthroughModal({
 
           <div className="mb-4 flex items-start gap-3.5">
             <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent-tint)] shadow-inner">
-              <StepIcon className="h-9 w-9" active />
+              <StudyIcon name={current.icon} className="h-9 w-9" active />
             </span>
             <div>
               <h3 className="m-0 text-[16px] font-semibold text-[var(--text-primary)]">

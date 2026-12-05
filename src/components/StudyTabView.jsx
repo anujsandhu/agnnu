@@ -1,24 +1,20 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import './editorial.css';
+import './study.css';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Check,
   CheckCircle,
+  CaretDown,
   Clock,
   Plus,
-  Question,
   Sparkle,
   Trash,
   X
 } from '@phosphor-icons/react';
 import AvatarChip from './AvatarChip.jsx';
-import {
-  StudyBell3D,
-  StudyBook3D,
-  StudyCap3D,
-  StudyChecklist3D,
-  StudyFlame3D,
-  StudyQuizBrain3D
-} from './Icons3D.jsx';
+import StudyIcon from './study/StudyIcon.jsx';
+import { useSectionSwipe } from './gestures/GesturePrimitives.jsx';
 import { PullToRefresh } from './gestures/PullToRefresh.jsx';
 import { CardArtwork } from './ui/CardArtwork.jsx';
 import { InAppDatePicker } from './ui/InAppDatePicker.jsx';
@@ -28,9 +24,11 @@ import StudyHeatmap from './StudyHeatmap.jsx';
 import StudyMusicPlayer from './StudyMusicPlayer.jsx';
 import StudyWalkthroughModal from './StudyWalkthroughModal.jsx';
 import { FocusTimerCard } from './study/FocusTimerCard.jsx';
+import StudyDashboard from './study/StudyDashboard.jsx';
 import { m3CardProps, M3_TOAST_MOTION } from '../utils/androidMotion.js';
 import { launchConfetti } from '../utils/confetti.js';
 import { getIstDateKey } from '../utils/istTime.js';
+import { useNotificationHighlight } from '../utils/useNotificationHighlight.js';
 import { scheduleStudyReminders } from '../utils/notifications.js';
 import { generateStudyQuickQuiz } from '../services/groq.js';
 import {
@@ -42,9 +40,7 @@ import {
   computeStudyStats,
   getBackgroundMeta,
   getRecommendedQuizzesForPerson,
-  hasSeenStudyFeatureTour,
   loadStudyData,
-  markStudyFeatureTourSeen,
   sanitizeSubjectList,
   saveStudyData
 } from '../utils/studyStorage.js';
@@ -71,18 +67,58 @@ const MIN_OPTIONS = [0, 15, 30, 45].map((m) => ({
   label: `:${String(m).padStart(2, '0')}`
 }));
 
+const STUDY_SECTIONS = [
+  { id: 'dashboard', label: 'Dashboard', icon: 'journal' },
+  { id: 'focus', label: 'Focus', icon: 'timer' },
+  { id: 'practice', label: 'Practice', icon: 'quiz' }
+];
+
+const QUIZ_DIFFICULTIES = [
+  { id: 'easy', label: 'Easy' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'hard', label: 'Hard' }
+];
+
+const QUIZ_COUNTS = [
+  { id: '5', label: '5 questions' },
+  { id: '8', label: '8 questions' }
+];
+
+function StudyDisclosure({ title, icon, detail, onOpen, notificationAnchor, children }) {
+  return (
+    <details className="study-card study-disclosure" data-notification-anchor={notificationAnchor} onToggle={(event) => {
+      if (event.currentTarget.open) onOpen?.();
+    }}>
+      <summary>
+        <StudyIcon name={icon} className="study-disclosure-icon" />
+        <span>{title}</span>
+        {detail && <small>{detail}</small>}
+        <CaretDown size={16} aria-hidden="true" />
+      </summary>
+      <div className="study-disclosure-content">{children}</div>
+    </details>
+  );
+}
+
 const StudyTabView = memo(function StudyTabView({
   me,
+  notificationFocus,
   coupleState,
   onOpenSettings,
   isOnline = true,
   haptic
 }) {
   const [studyData, setStudyData] = useState(() => loadStudyData(me));
-  const [sectionFilter, setSectionFilter] = useState('focus'); // 'focus' | 'quiz' | 'tasks' | 'streak' | 'partner'
+  const [navigation, setNavigation] = useState({ section: 'dashboard' });
+  const workspaceRef = useRef(null);
+  const studyNotice = ['study', 'study-reminder', 'study-tests'].includes(notificationFocus?.target) ? notificationFocus : null;
+  useEffect(() => {
+    if (studyNotice) setNavigation({ section: studyNotice.target === 'study-tests' ? 'practice' : 'focus' });
+  }, [studyNotice]);
+  useNotificationHighlight(studyNotice, studyNotice?.target, workspaceRef);
   const [toast, setToast] = useState('');
-  const [tourOpen, setTourOpen] = useState(() => !hasSeenStudyFeatureTour(me));
-  const [managingSubjects, setManagingSubjects] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [musicOpened, setMusicOpened] = useState(false);
 
   // Synced Focus Timer summary (actual tick interval isolated inside FocusTimerCard)
   const [focusStatus, setFocusStatus] = useState({ running: false, subject: 'DSA' });
@@ -131,7 +167,8 @@ const StudyTabView = memo(function StudyTabView({
 
   useEffect(() => {
     setStudyData(loadStudyData(me));
-    setTourOpen(!hasSeenStudyFeatureTour(me));
+    setTourOpen(false);
+    setMusicOpened(false);
     let alive = true;
     StudyRepo.getByRole(me)
       .then((stored) => {
@@ -454,91 +491,64 @@ const StudyTabView = memo(function StudyTabView({
     return entries.map(([subj, mins]) => ({ subj, mins, pct: Math.round((mins / maxVal) * 100) }));
   }, [stats.bySubject]);
 
-  const showSection = (name) => sectionFilter === name;
+  const showSection = (name) => navigation.section === name;
+  const navigateStudy = (section, target) => setNavigation({ section, target });
+
+  const sectionSwipe = useSectionSwipe((direction) => {
+    const index = STUDY_SECTIONS.findIndex(({ id }) => id === navigation.section);
+    const next = STUDY_SECTIONS[index + direction];
+    if (next) {
+      haptic?.(5);
+      navigateStudy(next.id);
+    }
+  });
+
+  useEffect(() => {
+    const workspace = workspaceRef.current;
+    if (!workspace) return;
+    const target = navigation.target && workspace.querySelector(`#${navigation.target}`);
+    if (!target) {
+      workspace.parentElement?.scrollTo(0, 0);
+      return;
+    }
+    if (navigation.target === 'study-tasks') target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'start' });
+  }, [navigation]);
 
   return (
-    <section className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)]">
-      {/* Header */}
-      <header
-        className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 10px)' }}
-      >
-        <div className="mx-auto flex min-h-[40px] w-full max-w-6xl items-center justify-between gap-2.5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <StudyBook3D className="h-9 w-9 shrink-0" active />
-            <h1 className="font-editorial m-0 truncate text-[22px] font-medium italic tracking-tight text-[var(--text-primary)]">
-              Study
-            </h1>
-            <span className="font-mono-num inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/25 bg-[var(--accent-tint)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
-              <StudyFlame3D className="h-5 w-5" active={stats.streakDays > 0} />
-              <span>{stats.streakDays}d · {stats.todayMinutes}m</span>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                haptic?.(6);
-                setTourOpen(true);
-              }}
-              aria-label="Study feature walkthrough"
-              title="Feature guide"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-muted)] hover:text-[var(--text-primary)] active:scale-95 cursor-pointer"
-            >
-              <Question className="h-4.5 w-4.5" weight="bold" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                haptic?.(6);
-                onOpenSettings?.();
-              }}
-              aria-label="Open profile and settings"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] p-0 text-[12px] font-semibold text-[var(--text-primary)] shadow-sm active:scale-95 cursor-pointer sm:w-auto sm:gap-2 sm:py-1 sm:pr-3 sm:pl-1.5"
-            >
-              <AvatarChip
-                src={myProfile.avatarUrl}
-                name={myName}
-                size="h-7 w-7"
-                textSize="text-[10px]"
-                isPartner={me === 'anvesha'}
-              />
-              <span className="hidden sm:inline">{myName}</span>
-            </button>
-          </div>
+    <section className="study-experience relative z-10 flex h-full min-w-0 w-full flex-col text-[var(--text-primary)]">
+      <header className="study-topbar">
+        <div className="study-topbar-inner">
+          <h1 className="study-topbar-title">Study</h1>
+          <button
+            type="button"
+            onClick={() => {
+              haptic?.(6);
+              onOpenSettings?.();
+            }}
+            aria-label="Open profile and settings"
+            className="study-profile-button"
+          >
+            <AvatarChip src={myProfile.avatarUrl} name={myName} size="size-9" isPartner={me === 'anvesha'} />
+          </button>
         </div>
 
-        {/* Clean 5-Section Workspace Switcher */}
-        <div className="no-scrollbar mx-auto mt-2.5 flex w-full max-w-6xl items-center gap-1.5 overflow-x-auto pb-0.5">
-          {[
-            { id: 'focus', label: 'Focus' },
-            { id: 'quiz', label: 'Quick Quiz' },
-            { id: 'tasks', label: 'Tasks' },
-            { id: 'streak', label: 'Streak' },
-            { id: 'partner', label: 'Scores & Tests' }
-          ].map((pill) => {
-            const active = sectionFilter === pill.id;
-            return (
-              <button
-                key={pill.id}
-                type="button"
-                onClick={() => {
-                  haptic?.(5);
-                  setSectionFilter(pill.id);
-                }}
-                className={`shrink-0 rounded-full px-3 py-1 text-[11.5px] font-semibold transition cursor-pointer ${
-                  active
-                    ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                    : 'border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-muted)]'
-                }`}
-              >
-                {pill.label}
-              </button>
-            );
-          })}
-        </div>
+        <nav className="study-section-nav" aria-label="Study sections" data-no-tab-swipe {...sectionSwipe}>
+          {STUDY_SECTIONS.map(({ id, label, icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={showSection(id)}
+              onClick={() => {
+                haptic?.(5);
+                navigateStudy(id);
+              }}
+            >
+              <StudyIcon name={icon} className="study-nav-icon" active={showSection(id)} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
       </header>
 
       {/* Floating Toast */}
@@ -546,6 +556,7 @@ const StudyTabView = memo(function StudyTabView({
         {toast && (
           <motion.div
             {...M3_TOAST_MOTION}
+            role="status"
             className="pointer-events-none fixed left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-card-strong)] px-4 py-2 text-[12.5px] font-semibold text-[var(--text-primary)] shadow-[0_14px_34px_rgba(0,0,0,0.45)]"
             style={{ top: 'calc(env(safe-area-inset-top, 10px) + 56px)' }}
           >
@@ -560,449 +571,51 @@ const StudyTabView = memo(function StudyTabView({
       {/* Scrollable Content */}
       <PullToRefresh
         onRefresh={() => new Promise((r) => setTimeout(r, 300))}
-        className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+106px)] md:px-6 md:pt-5 md:pb-[112px]"
+        className="min-h-0 flex-1 overflow-y-auto px-3.5 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+106px)] md:px-6 md:pb-[112px]"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
-        <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-4 md:grid-cols-2 md:items-start">
-          {/* 0. Clean Personal Subjects Strip (Strictly active user's subjects only) */}
-          {(showSection('focus') || showSection('quiz')) && (
-            <motion.div {...m3CardProps(0)} className="app-card relative overflow-hidden p-4 sm:p-5 md:col-span-2">
-              <CardArtwork src="/us-cards/mood.webp" opacity={0.14} />
-              <div className="relative z-10">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-3">
-                  <StudyCap3D className="h-10 w-10 shrink-0" active />
-                  <div>
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                      {myBgMeta.label} Syllabus
-                    </div>
-                    <h2 className="m-0 text-[14px] font-semibold">
-                      {myName}&apos;s Subjects
-                    </h2>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptic?.(5);
-                    setManagingSubjects((v) => !v);
-                  }}
-                  className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 py-1 text-[11px] font-semibold text-[var(--accent)] cursor-pointer active:scale-95"
-                >
-                  {managingSubjects ? 'Done' : '+ Edit Subjects'}
-                </button>
-              </div>
-
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {mySubjects.length > 0 ? (
-                  mySubjects.map((subj) => (
-                    <span
-                      key={subj}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/30 bg-[var(--accent-tint)] px-3 py-1 text-[11.5px] font-semibold text-[var(--accent)]"
-                    >
-                      <span>{subj}</span>
-                      {managingSubjects && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveSubject(subj)}
-                          aria-label={`Remove ${subj}`}
-                          className="inline-flex h-4 w-4 items-center justify-center rounded-full hover:bg-black/10 cursor-pointer"
-                        >
-                          <X className="h-3 w-3" weight="bold" />
-                        </button>
-                      )}
-                    </span>
-                  ))
-                ) : (
-                  <p className="m-0 text-[12px] text-[var(--text-muted)]">
-                    No subjects yet — tap &ldquo;+ Edit Subjects&rdquo; to add your {myBgMeta.label} topics.
-                  </p>
-                )}
-              </div>
-
-              {managingSubjects && (
-                <div className="mt-3 space-y-2 border-t border-[var(--border-subtle)] pt-3">
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      handleAddSubject(newSubjectInput);
-                    }}
-                    className="flex items-center gap-2"
-                  >
-                    <input
-                      type="text"
-                      value={newSubjectInput}
-                      onChange={(e) => setNewSubjectInput(e.target.value)}
-                      placeholder={`Add your ${myBgMeta.label} subject…`}
-                      className="app-input h-9 min-w-0 flex-1 px-3 text-[12px] focus:outline-none select-text"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!newSubjectInput.trim()}
-                      className="inline-flex h-9 shrink-0 items-center gap-1 rounded-2xl bg-[var(--accent)] px-3.5 text-[12px] font-semibold text-[var(--accent-ink)] disabled:opacity-45 cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" weight="bold" />
-                      <span>Add</span>
-                    </button>
-                  </form>
-
-                  {(() => {
-                    const remainingSuggestions = myBgMeta.suggestions.filter(
-                      (s) => !mySubjects.some((x) => x.toLowerCase() === s.toLowerCase())
-                    );
-                    if (remainingSuggestions.length === 0) return null;
-                    return (
-                      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pt-0.5">
-                        <span className="shrink-0 text-[10.5px] font-medium text-[var(--text-muted)]">
-                          {myBgMeta.label} picks:
-                        </span>
-                        {remainingSuggestions.slice(0, 8).map((sug) => (
-                          <button
-                            key={sug}
-                            type="button"
-                            onClick={() => handleAddSubject(sug)}
-                            className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                          >
-                            + {sug}
-                          </button>
-                        ))}
-                      </div>
-                    );
-                  })()}
-                </div>
-              )}
-              </div>
-            </motion.div>
+        <div className="study-workspace" ref={workspaceRef}>
+          {showSection('dashboard') && (
+            <StudyDashboard
+              stats={stats}
+              focusStatus={focusStatus}
+              nextTask={studyData.tasks?.find((task) => !task.done)}
+              onOpenFocus={() => {
+                haptic?.(5);
+                navigateStudy('focus');
+              }}
+              onOpenTasks={() => {
+                haptic?.(5);
+                setTaskFilter('pending');
+                navigateStudy('focus', 'study-tasks');
+              }}
+            />
           )}
-
-          {/* 0a. Partner Scoreboard, Scores Comparison & Shared Tests */}
-          {showSection('partner') && (
-            <motion.div {...m3CardProps(0)} className="md:col-span-2">
-              <PartnerQuizHub
-                me={me}
-                myName={myName}
-                partnerName={partnerName}
-                myAvatar={myProfile.avatarUrl}
-                partnerAvatar={partnerProfile.avatarUrl}
-                myStats={stats}
-                myQuizzes={studyData.quizResults || []}
-                partnerStudy={partnerStudy}
-                challenges={coupleState?.studyChallenges || []}
-                onCompleteChallengeLocal={({ challenge, score, total, pct }) => {
-                  const entry = {
-                    id: `quiz-${Date.now()}`,
-                    subject: challenge.subject || 'General',
-                    topic: challenge.title || challenge.subject,
-                    difficulty: challenge.difficulty || 'medium',
-                    score,
-                    total,
-                    pct,
-                    dateKey: getIstDateKey(),
-                    at: Date.now()
-                  };
-                  updateStudyData((prev) => ({
-                    ...prev,
-                    quizResults: [entry, ...(prev.quizResults || [])].slice(0, 60)
-                  }));
-                  logLearningEntry(
-                    challenge.subject || 'General',
-                    10,
-                    `Partner Test (${challenge.fromName}): ${score}/${total} (${pct}%)`,
-                    'quiz'
-                  );
-                }}
-                onToast={showToast}
-                haptic={haptic}
-              />
-            </motion.div>
-          )}
-
-          {/* 0b. LeetCode-Style Green Study Streak Heatmap */}
-          {showSection('streak') && (
-            <motion.div {...m3CardProps(0)} className="md:col-span-2">
-              <StudyHeatmap
-                myName={myName}
-                partnerName={partnerName}
-                myDailyActivity={stats.dailyActivity}
-                partnerDailyActivity={partnerStudy?.dailyActivity || null}
-                haptic={haptic}
-              />
-            </motion.div>
-          )}
-
-          {/* 1. Audio-Only YouTube Study Music Player */}
-          {showSection('focus') && (
-            <motion.div {...m3CardProps(1)} className="md:col-span-2">
-              <StudyMusicPlayer
-                tracks={studyData.tracks}
-                isOnline={isOnline}
-                haptic={haptic}
-                onAddTrack={(trk) => {
-                  updateStudyData((prev) => ({ ...prev, tracks: [...(prev.tracks || []), trk] }));
-                  showToast(`Added "${trk.title}" 🎵`);
-                }}
-                onDeleteTrack={(id) => {
-                  updateStudyData((prev) => ({
-                    ...prev,
-                    tracks: (prev.tracks || []).filter((t) => t.id !== id)
-                  }));
-                }}
-              />
-            </motion.div>
-          )}
-
-          {/* 2. Study Time (Focus Timer + Stopwatch) — isolated for 60 FPS ticks */}
-          {showSection('focus') && (
+          <div hidden={!showSection('focus')} data-notification-anchor="study">
             <FocusTimerCard
               defaultSubject={mySubjects[0] || myBgMeta.suggestions[0] || 'DSA'}
               selectSubjectOptions={selectSubjectOptions}
               partnerName={partnerName}
               partnerStudy={partnerStudy}
+              todayMinutes={stats.todayMinutes}
+              streakDays={stats.streakDays}
               haptic={haptic}
               onLogLearningEntry={logLearningEntry}
               onShowToast={showToast}
               onFocusStatusChange={setFocusStatus}
             />
-          )}
-
-          {/* 3. Quick Quiz (Strictly active user's background & subjects) */}
-          {showSection('quiz') && (
-            <motion.div {...m3CardProps(1)} className="app-card relative overflow-hidden p-4 sm:p-5 md:col-span-2">
-              <CardArtwork src="/us-cards/question.webp" opacity={0.14} />
-              <div className="relative z-10">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <StudyQuizBrain3D className="h-10 w-10 shrink-0" active={quizLoading || Boolean(activeQuiz)} />
-                    <div>
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                        Groq AI Practice · {myBgMeta.label}
-                      </div>
-                      <h2 className="m-0 text-[15px] font-semibold">Quick Quiz</h2>
-                    </div>
-                  </div>
-                  <span className="font-mono-num rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--accent)]">
-                    Avg {stats.avgQuizPct}%
-                  </span>
-                </div>
-
-                {!activeQuiz ? (
-                  <div className="space-y-3">
-                    {/* User's Own Stream Recommendations */}
-                    <div className="app-well space-y-2 p-2.5">
-                      <div className="flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wide text-[var(--accent)]">
-                        <span>Recommended for {myName} ({myBgMeta.label})</span>
-                        <span className="text-[var(--text-muted)]">Tap to apply</span>
-                      </div>
-                      <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
-                        {myRecommendations.map((rec) => (
-                          <button
-                            key={`rec-me-${rec.subject}-${rec.topic}`}
-                            type="button"
-                            onClick={() => {
-                              haptic?.(6);
-                              setQuizSubject(rec.subject);
-                              setCustomQuizTopic(rec.topic);
-                              setQuizDifficulty(rec.difficulty || 'medium');
-                            }}
-                            className="shrink-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 py-1.5 text-left transition active:scale-95 cursor-pointer"
-                          >
-                            <div className="text-[11px] font-semibold text-[var(--text-primary)]">{rec.subject}</div>
-                            <div className="max-w-[140px] truncate text-[10px] text-[var(--text-muted)]">{rec.topic}</div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* User's Own Subjects Picker Only */}
-                    <div className="space-y-1.5">
-                      <div className="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                        {myName}&apos;s subjects
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {(mySubjects.length > 0 ? mySubjects : myBgMeta.suggestions.slice(0, 6)).map((subj) => (
-                          <button
-                            key={`my-${subj}`}
-                            type="button"
-                            onClick={() => {
-                              haptic?.(5);
-                              setQuizSubject(subj);
-                            }}
-                            className={`rounded-full px-3 py-1 text-[11.5px] font-medium cursor-pointer ${
-                              quizSubject === subj
-                                ? 'bg-[var(--accent)] text-[var(--accent-ink)] font-semibold'
-                                : 'border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-primary)]'
-                            }`}
-                          >
-                            {subj}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Difficulty & Question Count */}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] p-0.5">
-                        {[
-                          { id: 'easy', label: 'Easy' },
-                          { id: 'medium', label: 'Medium' },
-                          { id: 'hard', label: 'Hard' }
-                        ].map((d) => (
-                          <button
-                            key={d.id}
-                            type="button"
-                            onClick={() => {
-                              haptic?.(5);
-                              setQuizDifficulty(d.id);
-                            }}
-                            className={`rounded-full px-3 py-1 text-[11px] font-semibold transition cursor-pointer ${
-                              quizDifficulty === d.id
-                                ? d.id === 'hard'
-                                  ? 'bg-rose-500 text-white'
-                                  : d.id === 'easy'
-                                    ? 'bg-emerald-600 text-white'
-                                    : 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                                : 'text-[var(--text-muted)]'
-                            }`}
-                          >
-                            {d.label}
-                          </button>
-                        ))}
-                      </div>
-
-                      <div className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] p-0.5">
-                        {['5', '8'].map((cnt) => (
-                          <button
-                            key={cnt}
-                            type="button"
-                            onClick={() => {
-                              haptic?.(4);
-                              setQuizCount(cnt);
-                            }}
-                            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
-                              quizCount === cnt
-                                ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                                : 'text-[var(--text-muted)]'
-                            }`}
-                          >
-                            {cnt} Qs
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={customQuizTopic}
-                        onChange={(e) => setCustomQuizTopic(e.target.value)}
-                        placeholder={`Optional chapter in ${quizSubject || 'subject'}…`}
-                        className="app-input h-10 min-w-0 flex-1 px-3 text-[12.5px] focus:outline-none select-text"
-                      />
-                      <button
-                        type="button"
-                        disabled={quizLoading}
-                        onClick={handleStartQuiz}
-                        className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-2xl bg-[var(--accent)] px-4 text-[12.5px] font-semibold text-[var(--accent-ink)] shadow-sm active:scale-95 cursor-pointer disabled:opacity-60"
-                      >
-                        <Sparkle className={`h-4 w-4 ${quizLoading ? 'animate-spin' : ''}`} weight="fill" />
-                        <span>{quizLoading ? 'Generating…' : 'Groq Quiz'}</span>
-                      </button>
-                    </div>
-                  </div>
-                ) : quizFinished ? (
-                  <div className="app-well space-y-3 p-4 text-center">
-                    <div className="text-[28px] font-semibold text-[var(--accent)]">
-                      {quizScore} / {activeQuiz.questions.length}
-                    </div>
-                    <p className="m-0 text-[12.5px] text-[var(--text-muted)]">
-                      {activeQuiz.topic} · {(activeQuiz.difficulty || 'medium').toUpperCase()} ({activeQuiz.source === 'groq' ? 'Groq AI' : 'Offline'}) · Saved!
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setActiveQuiz(null)}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-[12px] font-semibold text-[var(--accent-ink)] cursor-pointer"
-                    >
-                      Play another quiz
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[var(--text-muted)]">
-                      <span>
-                        {activeQuiz.topic} ·{' '}
-                        <span className="uppercase text-[var(--accent)]">
-                          {activeQuiz.difficulty || 'medium'}
-                        </span>
-                        {' · '}Q{quizIdx + 1}/{activeQuiz.questions.length}
-                      </span>
-                      <span className="rounded-full bg-[var(--surface-well)] px-2 py-0.5 text-[10px]">
-                        {activeQuiz.source === 'groq' ? 'Groq AI' : 'Offline'} · {quizScore} pts
-                      </span>
-                    </div>
-                    <div className="app-well p-3.5 text-[13.5px] font-medium leading-snug text-[var(--text-primary)]">
-                      {activeQuiz.questions[quizIdx].question}
-                    </div>
-                    <div className="space-y-1.5">
-                      {activeQuiz.questions[quizIdx].options.map((opt, idx) => {
-                        const isPicked = selectedOpt === idx;
-                        const isCorrect = idx === activeQuiz.questions[quizIdx].correctIndex;
-                        const revealed = selectedOpt !== null;
-                        let styleClass = 'border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-primary)]';
-                        if (revealed && isCorrect) {
-                          styleClass = 'border-emerald-500/60 bg-emerald-500/15 text-[var(--status-success)] font-semibold';
-                        } else if (revealed && isPicked && !isCorrect) {
-                          styleClass = 'border-rose-500/60 bg-rose-500/15 text-[var(--status-danger)]';
-                        }
-                        return (
-                          <button
-                            key={idx}
-                            type="button"
-                            disabled={revealed}
-                            onClick={() => handleAnswerQuiz(idx)}
-                            className={`flex w-full items-center justify-between rounded-2xl border px-3.5 py-2.5 text-left text-[12.5px] transition cursor-pointer ${styleClass}`}
-                          >
-                            <span>{opt}</span>
-                            {revealed && isCorrect && <Check className="h-4 w-4 shrink-0" weight="bold" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {selectedOpt !== null && (
-                      <div className="space-y-2">
-                        {activeQuiz.questions[quizIdx].explanation && (
-                          <p className="m-0 rounded-xl bg-[var(--surface-well)] px-3 py-2 text-[11.5px] text-[var(--text-muted)]">
-                            💡 {activeQuiz.questions[quizIdx].explanation}
-                          </p>
-                        )}
-                        <button
-                          type="button"
-                          onClick={handleNextQuizQuestion}
-                          className="h-10 w-full rounded-2xl bg-[var(--accent)] text-[12.5px] font-semibold text-[var(--accent-ink)] cursor-pointer"
-                        >
-                          {quizIdx + 1 >= activeQuiz.questions.length ? 'Finish & Save Score' : 'Next Question →'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          )}
+          </div>
 
           {/* 4. Study Tasks */}
-          {showSection('tasks') && (
-            <motion.div {...m3CardProps(3)} className="app-card relative overflow-hidden p-4 sm:p-5">
-              <CardArtwork src="/us-cards/bucket.webp" opacity={0.18} />
+          {showSection('focus') && (
+            <motion.div {...m3CardProps(3)} className="study-card study-panel relative overflow-hidden">
+              <CardArtwork src="/us-cards/bucket.webp" opacity={0.07} />
               <div className="relative z-10">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-3">
-                    <StudyChecklist3D className="h-10 w-10 shrink-0" active />
+                    <StudyIcon name="tasks" className="h-10 w-10 shrink-0" active />
                     <div>
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                        Study checklist
-                      </div>
-                      <h2 className="m-0 text-[15px] font-semibold">Study Tasks</h2>
+                      <h2 id="study-tasks" tabIndex={-1} className="m-0 text-[15px] font-semibold">Tasks</h2>
                     </div>
                   </div>
                   <span className="font-mono-num text-[11px] font-semibold text-[var(--text-muted)]">
@@ -1073,7 +686,7 @@ const StudyTabView = memo(function StudyTabView({
                     ))
                   ) : (
                     <p className="m-0 py-3 text-center text-[12px] text-[var(--text-muted)]">
-                      No tasks in this view. Add a study goal below!
+                      No tasks in this view.
                     </p>
                   )}
                 </div>
@@ -1119,26 +732,35 @@ const StudyTabView = memo(function StudyTabView({
             </motion.div>
           )}
 
+          {showSection('focus') && (
+            <StudyDisclosure title="Study music" icon="music" onOpen={() => setMusicOpened(true)}>
+              {musicOpened && <StudyMusicPlayer
+                tracks={studyData.tracks}
+                isOnline={isOnline}
+                haptic={haptic}
+                onAddTrack={(track) => {
+                  updateStudyData((prev) => ({ ...prev, tracks: [...(prev.tracks || []), track] }));
+                  showToast(`Added "${track.title}"`);
+                }}
+                onDeleteTrack={(id) => {
+                  updateStudyData((prev) => ({
+                    ...prev,
+                    tracks: (prev.tracks || []).filter((track) => track.id !== id)
+                  }));
+                }}
+              />}
+            </StudyDisclosure>
+          )}
+
           {/* 5. Study Reminders */}
-          {showSection('tasks') && (
-            <motion.div {...m3CardProps(4)} className="app-card relative overflow-hidden p-4 sm:p-5">
-              <CardArtwork src="/us-cards/alarm.webp" opacity={0.18} />
-              <div className="relative z-10">
+          {showSection('focus') && (
+            <StudyDisclosure title="Reminders" icon="reminder" notificationAnchor="study-reminder">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <StudyBell3D className="h-10 w-10 shrink-0" active />
-                    <div>
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                        Schedule &amp; alerts
-                      </div>
-                      <h2 className="m-0 text-[15px] font-semibold">Study Reminders</h2>
-                    </div>
-                  </div>
                   <button
                     type="button"
                     onClick={async () => {
                       haptic?.(10);
-                      await sendCouplePing(me, `Study check-in time 📚 Let's focus together!`).catch(() => {});
+                      await sendCouplePing(me, `Study check-in time 📚 Let's focus together!`, { target: 'study' }).catch(() => {});
                       showToast(`Reminded ${partnerName} to study 📚`);
                     }}
                     className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--accent)] cursor-pointer active:scale-95"
@@ -1152,6 +774,7 @@ const StudyTabView = memo(function StudyTabView({
                     studyData.reminders.map((rem) => (
                       <div
                         key={rem.id}
+                        data-notification-id={rem.id}
                         className="app-well flex items-center justify-between gap-2 px-3 py-2.5"
                       >
                         <div className="min-w-0 flex-1">
@@ -1186,7 +809,7 @@ const StudyTabView = memo(function StudyTabView({
                     ))
                   ) : (
                     <p className="m-0 py-3 text-center text-[12px] text-[var(--text-muted)]">
-                      No study reminders yet. Schedule one below!
+                      No reminders scheduled.
                     </p>
                   )}
                 </div>
@@ -1257,26 +880,255 @@ const StudyTabView = memo(function StudyTabView({
                     )}
                   </div>
                 </form>
+            </StudyDisclosure>
+          )}
+
+          {showSection('focus') && (
+            <StudyDisclosure title="Subjects" icon="subjects" detail={mySubjects.length ? String(mySubjects.length) : undefined}>
+              <div className="study-subjects-list">
+                {mySubjects.map((subject) => (
+                  <button key={subject} type="button" aria-label={`Remove ${subject}`}
+                    onClick={() => handleRemoveSubject(subject)}>
+                    {subject}<X size={14} weight="bold" aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+              <form onSubmit={(event) => {
+                event.preventDefault();
+                handleAddSubject(newSubjectInput);
+              }} className="study-add-row">
+                <input type="text" value={newSubjectInput} onChange={(event) => setNewSubjectInput(event.target.value)}
+                  aria-label="New study subject" placeholder="Add a subject" maxLength={36}
+                  className="app-input h-11 min-w-0 px-3 text-base select-text" />
+                <button type="submit" className="study-primary" disabled={!newSubjectInput.trim()}>Add</button>
+              </form>
+              <div className="study-subjects-list">
+                {myBgMeta.suggestions.filter((subject) => !mySubjects.some((saved) => saved.toLowerCase() === subject.toLowerCase()))
+                  .slice(0, 8).map((subject) => (
+                    <button key={subject} type="button" onClick={() => handleAddSubject(subject)}>
+                      <Plus size={14} weight="bold" aria-hidden="true" />{subject}
+                    </button>
+                  ))}
+              </div>
+            </StudyDisclosure>
+          )}
+
+          {/* 3. Quick Quiz (Strictly active user's background & subjects) */}
+          {showSection('practice') && (
+            <motion.div {...m3CardProps(1)} className="study-card study-panel relative overflow-hidden">
+              <CardArtwork src="/us-cards/question.webp" opacity={0.07} />
+              <div className="relative z-10">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <StudyIcon name="quiz" className="h-10 w-10 shrink-0" active={quizLoading || Boolean(activeQuiz)} />
+                    <div>
+                      <h2 className="m-0 text-[15px] font-semibold">Quick Quiz</h2>
+                    </div>
+                  </div>
+                  <span className="font-mono-num rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--accent)]">
+                    Avg {stats.avgQuizPct}%
+                  </span>
+                </div>
+
+                {!activeQuiz ? (
+                  <div className="study-quiz-setup">
+                    <div className="study-fields">
+                      <div className="study-field">
+                        <span>Subject</span>
+                        <InAppSelect
+                          value={quizSubject}
+                          options={[...new Set([quizSubject, ...quizSubjectPool].filter(Boolean))].map((subject) => ({ id: subject, label: subject }))}
+                          onChange={setQuizSubject}
+                          title="Quiz subject"
+                          onHaptic={haptic}
+                          className="h-11 px-3 text-[12.5px]"
+                        />
+                      </div>
+                      <label className="study-field">
+                        <span>Chapter</span>
+                        <input
+                          type="text"
+                          value={customQuizTopic}
+                          onChange={(event) => setCustomQuizTopic(event.target.value)}
+                          placeholder="Optional"
+                          className="app-input h-11 min-w-0 px-3 text-base select-text"
+                        />
+                      </label>
+                      <div className="study-field">
+                        <span>Difficulty</span>
+                        <InAppSelect value={quizDifficulty} options={QUIZ_DIFFICULTIES} onChange={setQuizDifficulty}
+                          title="Quiz difficulty" onHaptic={haptic} className="h-11 px-3 text-[12.5px]" />
+                      </div>
+                      <div className="study-field">
+                        <span>Length</span>
+                        <InAppSelect value={quizCount} options={QUIZ_COUNTS} onChange={setQuizCount}
+                          title="Number of questions" onHaptic={haptic} className="h-11 px-3 text-[12.5px]" />
+                      </div>
+                    </div>
+                    <button type="button" disabled={quizLoading} onClick={handleStartQuiz} className="study-primary">
+                      <Sparkle size={16} weight="fill" className={quizLoading ? 'animate-spin' : undefined} aria-hidden="true" />
+                      {quizLoading ? 'Preparing quiz…' : 'Start quiz'}
+                    </button>
+                    {myRecommendations.length > 0 && (
+                      <StudyDisclosure title="Suggested topics" icon="quiz">
+                        <div className="study-suggestions">
+                          {myRecommendations.map((rec) => (
+                            <button
+                              key={`${rec.subject}-${rec.topic}`}
+                              type="button"
+                              onClick={() => {
+                                haptic?.(6);
+                                setQuizSubject(rec.subject);
+                                setCustomQuizTopic(rec.topic);
+                                setQuizDifficulty(rec.difficulty || 'medium');
+                              }}
+                            >
+                              <strong>{rec.subject}</strong>
+                              <small>{rec.topic}</small>
+                            </button>
+                          ))}
+                        </div>
+                      </StudyDisclosure>
+                    )}
+                  </div>
+                ) : quizFinished ? (
+                  <div className="app-well space-y-3 p-4 text-center">
+                    <div className="text-[28px] font-semibold text-[var(--accent)]">
+                      {quizScore} / {activeQuiz.questions.length}
+                    </div>
+                    <p className="m-0 text-[12.5px] text-[var(--text-muted)]">
+                      {activeQuiz.topic} · {(activeQuiz.difficulty || 'medium').toUpperCase()} ({activeQuiz.source === 'groq' ? 'Groq AI' : 'Offline'}) · Saved!
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveQuiz(null)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-[12px] font-semibold text-[var(--accent-ink)] cursor-pointer"
+                    >
+                      Play another quiz
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[var(--text-muted)]">
+                      <span>
+                        {activeQuiz.topic} ·{' '}
+                        <span className="uppercase text-[var(--accent)]">
+                          {activeQuiz.difficulty || 'medium'}
+                        </span>
+                        {' · '}Q{quizIdx + 1}/{activeQuiz.questions.length}
+                      </span>
+                      <span className="rounded-full bg-[var(--surface-well)] px-2 py-0.5 text-[10px]">
+                        {activeQuiz.source === 'groq' ? 'Groq AI' : 'Offline'} · {quizScore} pts
+                      </span>
+                    </div>
+                    <div className="app-well p-3.5 text-[13.5px] font-medium leading-snug text-[var(--text-primary)]">
+                      {activeQuiz.questions[quizIdx].question}
+                    </div>
+                    <div className="study-quiz-options space-y-1.5" role="group" aria-label="Quiz answers">
+                      {activeQuiz.questions[quizIdx].options.map((opt, idx) => {
+                        const isPicked = selectedOpt === idx;
+                        const isCorrect = idx === activeQuiz.questions[quizIdx].correctIndex;
+                        const revealed = selectedOpt !== null;
+                        let styleClass = 'border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-primary)]';
+                        if (revealed && isCorrect) {
+                          styleClass = 'border-emerald-500/60 bg-emerald-500/15 text-[var(--status-success)] font-semibold';
+                        } else if (revealed && isPicked && !isCorrect) {
+                          styleClass = 'border-rose-500/60 bg-rose-500/15 text-[var(--status-danger)]';
+                        }
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            disabled={revealed}
+                            onClick={() => handleAnswerQuiz(idx)}
+                            className={`flex w-full items-center justify-between rounded-2xl border px-3.5 py-2.5 text-left text-[12.5px] transition cursor-pointer ${styleClass}`}
+                          >
+                            <span>{opt}</span>
+                            {revealed && isCorrect && <Check className="h-4 w-4 shrink-0" weight="bold" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {selectedOpt !== null && (
+                      <div className="space-y-2">
+                        {activeQuiz.questions[quizIdx].explanation && (
+                          <p className="m-0 rounded-xl bg-[var(--surface-well)] px-3 py-2 text-[11.5px] text-[var(--text-muted)]">
+                            💡 {activeQuiz.questions[quizIdx].explanation}
+                          </p>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleNextQuizQuestion}
+                          className="h-10 w-full rounded-2xl bg-[var(--accent)] text-[12.5px] font-semibold text-[var(--accent-ink)] cursor-pointer"
+                        >
+                          {quizIdx + 1 >= activeQuiz.questions.length ? 'Finish & Save Score' : 'Next Question →'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </motion.div>
           )}
 
-          {/* 6. Learning Progress Tracker */}
-          {showSection('streak') && (
-            <motion.div {...m3CardProps(5)} className="app-card relative overflow-hidden p-4 sm:p-5 md:col-span-2">
-              <CardArtwork src="/us-cards/lovenotes.webp" opacity={0.16} />
-              <div className="relative z-10">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <StudyBook3D className="h-10 w-10 shrink-0" active />
-                    <div>
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                        Saved progress
-                      </div>
-                      <h2 className="m-0 text-[15px] font-semibold">Learning Tracker</h2>
-                    </div>
-                  </div>
+          {/* 0a. Partner Scoreboard, Scores Comparison & Shared Tests */}
+          {showSection('practice') && (
+            <PartnerQuizHub
+              id="study-shared-tests"
+              notificationFocus={studyNotice?.target === 'study-tests' ? studyNotice : null}
+              me={me}
+              myName={myName}
+              partnerName={partnerName}
+              myAvatar={myProfile.avatarUrl}
+              partnerAvatar={partnerProfile.avatarUrl}
+              myStats={stats}
+              myQuizzes={studyData.quizResults || []}
+              partnerStudy={partnerStudy}
+              challenges={coupleState?.studyChallenges || []}
+              onCompleteChallengeLocal={({ challenge, score, total, pct }) => {
+                const entry = {
+                  id: `quiz-${Date.now()}`,
+                  subject: challenge.subject || 'General',
+                  topic: challenge.title || challenge.subject,
+                  difficulty: challenge.difficulty || 'medium',
+                  score,
+                  total,
+                  pct,
+                  dateKey: getIstDateKey(),
+                  at: Date.now()
+                };
+                updateStudyData((prev) => ({
+                  ...prev,
+                  quizResults: [entry, ...(prev.quizResults || [])].slice(0, 60)
+                }));
+                logLearningEntry(
+                  challenge.subject || 'General',
+                  10,
+                  `Partner Test (${challenge.fromName}): ${score}/${total} (${pct}%)`,
+                  'quiz'
+                );
+              }}
+              onToast={showToast}
+              haptic={haptic}
+            />
+          )}
 
+          {/* 0b. LeetCode-Style Green Study Streak Heatmap */}
+          {showSection('dashboard') && (
+            <StudyHeatmap
+              id="study-activity"
+              myName={myName}
+              partnerName={partnerName}
+              myDailyActivity={stats.dailyActivity}
+              partnerDailyActivity={partnerStudy?.dailyActivity || null}
+              haptic={haptic}
+            />
+          )}
+
+          {/* 6. Learning Progress Tracker */}
+          {showSection('dashboard') && (
+            <StudyDisclosure title="Learning log" icon="journal">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="font-mono-num flex flex-wrap gap-2 text-[11px] font-semibold">
                     <span className="rounded-full bg-[var(--surface-well)] px-2.5 py-1 text-[var(--accent)]">
                       Total: {stats.totalMinutes}m
@@ -1366,27 +1218,26 @@ const StudyTabView = memo(function StudyTabView({
                     ))
                   ) : (
                     <p className="m-0 py-3 text-center text-[12px] text-[var(--text-muted)]">
-                      Complete a Focus Timer, Task, Quick Quiz, or save a note above to build your learning track!
+                      No study sessions logged yet.
                     </p>
                   )}
                 </div>
-              </div>
-            </motion.div>
+            </StudyDisclosure>
           )}
+          <button type="button" className="study-guide-button" onClick={() => setTourOpen(true)}>
+            <StudyIcon name="subjects" className="size-6 shrink-0" /> Study guide
+          </button>
         </div>
       </PullToRefresh>
 
-      {/* One-Time Step-by-Step Guided Feature Tour (Triggered once per major release) */}
+      {/* Optional guided feature tour */}
       <StudyWalkthroughModal
         open={tourOpen}
         myName={myName}
         partnerName={partnerName}
         streamLabel={myBgMeta.label}
-        onNavigateSection={(sec) => setSectionFilter(sec)}
-        onComplete={() => {
-          markStudyFeatureTourSeen(me);
-          setTourOpen(false);
-        }}
+        onNavigateSection={navigateStudy}
+        onComplete={() => setTourOpen(false)}
         haptic={haptic}
       />
     </section>

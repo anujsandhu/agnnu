@@ -1,11 +1,10 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useMotionValue, useTransform } from 'framer-motion';
 import {
   ArrowBendUpLeft,
   CaretDown,
   CaretLeft,
-  ClockCounterClockwise,
   Copy,
   Image as ImageIcon,
   Info,
@@ -16,8 +15,11 @@ import {
   Trash,
   X
 } from '@phosphor-icons/react';
+import { BottomSheet, hasHigherTray, TrayExpandButton } from './ui/BottomSheet.jsx';
+import { useNotificationHighlight } from '../utils/useNotificationHighlight.js';
+import './whisper.css';
 import AvatarChip from './AvatarChip.jsx';
-import { ChatBubble3D } from './Icons3D.jsx';
+import Premium3DIcon from './Premium3DIcon.jsx';
 import { CardArtwork } from './ui/CardArtwork.jsx';
 import WhisperProfileSheet from './WhisperProfileSheet.jsx';
 import {
@@ -36,7 +38,7 @@ import {
 
 function DeliveryTick({ status }) {
   if (status === DELIVERY_STATUS.READ) {
-    return <span className="ml-1 font-semibold text-sky-400" title="Read">✓✓</span>;
+    return <span className="ml-1 font-semibold text-[var(--accent)]" title="Read">✓✓</span>;
   }
   if (status === DELIVERY_STATUS.DELIVERED) {
     return <span className="ml-1 font-semibold" title="Delivered">✓✓</span>;
@@ -175,7 +177,9 @@ const SwipeableBubble = memo(function SwipeableBubble({
 });
 
 const WhisperChatModal = memo(function WhisperChatModal({
+  sharedPhoto,
   open,
+  notificationFocus,
   onClose,
   me,
   partnerKey,
@@ -210,15 +214,19 @@ const WhisperChatModal = memo(function WhisperChatModal({
   onEditMessage,
   onDeleteMessage,
   onReactMessage,
-  onMarkRead,
   formatRelative,
   haptic,
   artSrc
 }) {
   const scrollRef = useRef(null);
+  const roomRef = useRef(null);
+  const revealedNotification = useRef(null);
+  const onNotificationShown = useCallback((route) => { revealedNotification.current = route; }, []);
+  useNotificationHighlight(open ? notificationFocus : null, 'chat', roomRef, onNotificationShown);
   const inputRef = useRef(null);
   const fileInputRef = useRef(null);
 
+  const [expanded, setExpanded] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -226,6 +234,7 @@ const WhisperChatModal = memo(function WhisperChatModal({
   const [replyTo, setReplyTo] = useState(null);
   const [editingMsg, setEditingMsg] = useState(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const showScrollBottomRef = useRef(false);
   const [highlightedId, setHighlightedId] = useState(null);
   const [lightboxSrc, setLightboxSrc] = useState(null);
   const [localAttachPreviews, setLocalAttachPreviews] = useState({});
@@ -278,17 +287,33 @@ const WhisperChatModal = memo(function WhisperChatModal({
     return messages.filter((m) => (m.text || '').toLowerCase().includes(q));
   }, [messages, searchQuery]);
 
+  const notificationIndex = notificationFocus?.itemId
+    ? filteredMessages.findIndex((message) => message.id === notificationFocus.itemId)
+    : -1;
+  const effectiveLimit = notificationIndex < 0
+    ? visibleLimit
+    : Math.max(visibleLimit, filteredMessages.length - notificationIndex);
+
+  useEffect(() => {
+    if (!notificationFocus) return;
+    setSearchOpen(false);
+    setSearchQuery('');
+    setProfileOpen(false);
+    setSelectedMsgId(null);
+    setLightboxSrc(null);
+  }, [notificationFocus]);
+
   const hiddenOlderCount = useMemo(() => {
     if (searchQuery.trim()) return 0;
-    return Math.max(0, filteredMessages.length - visibleLimit);
-  }, [filteredMessages.length, searchQuery, visibleLimit]);
+    return Math.max(0, filteredMessages.length - effectiveLimit);
+  }, [filteredMessages.length, searchQuery, effectiveLimit]);
 
   const windowedMessages = useMemo(() => {
-    if (searchQuery.trim() || filteredMessages.length <= visibleLimit) {
+    if (searchQuery.trim() || filteredMessages.length <= effectiveLimit) {
       return filteredMessages;
     }
-    return filteredMessages.slice(-visibleLimit);
-  }, [filteredMessages, searchQuery, visibleLimit]);
+    return filteredMessages.slice(-effectiveLimit);
+  }, [filteredMessages, searchQuery, effectiveLimit]);
 
   const groupedTimeline = useMemo(() => {
     const items = [];
@@ -316,36 +341,40 @@ const WhisperChatModal = memo(function WhisperChatModal({
       setVisibleLimit(80);
       return undefined;
     }
-    onMarkRead?.();
+    if (notificationFocus?.itemId && revealedNotification.current !== notificationFocus) return undefined;
+    if (showScrollBottomRef.current) return undefined;
     const raf = requestAnimationFrame(() => {
       if (scrollRef.current) {
         scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
       }
     });
     return () => cancelAnimationFrame(raf);
-  }, [open, messages.length, isPartnerTypingHere]);
+  }, [open, messages.length, isPartnerTypingHere, notificationFocus]);
+
+  const closeChat = useCallback(() => {
+    whisperTyping?.stopTyping?.();
+    onClose?.();
+  }, [onClose, whisperTyping]);
+
+  const closeLayer = useCallback(() => {
+    if (lightboxSrc) setLightboxSrc(null);
+    else if (profileOpen) setProfileOpen(false);
+    else if (selectedMsgId) setSelectedMsgId(null);
+    else if (searchOpen) {
+      setSearchOpen(false);
+      setSearchQuery('');
+    } else closeChat();
+  }, [lightboxSrc, profileOpen, selectedMsgId, searchOpen, closeChat]);
 
   useEffect(() => {
     if (!open) return undefined;
-    const onBack = (e) => {
-      e.preventDefault();
-      if (lightboxSrc) {
-        setLightboxSrc(null);
-      } else if (profileOpen) {
-        setProfileOpen(false);
-      } else if (selectedMsgId) {
-        setSelectedMsgId(null);
-      } else {
-        onClose?.();
-      }
+    const onBack = (event) => {
+      if (event.defaultPrevented || hasHigherTray(110) || (event.detail?.fromHistory && !lightboxSrc && !profileOpen && !selectedMsgId && !searchOpen)) return;
+      event.preventDefault();
+      closeLayer();
     };
-    const onKey = (e) => {
-      if (e.key === 'Escape') {
-        if (lightboxSrc) setLightboxSrc(null);
-        else if (profileOpen) setProfileOpen(false);
-        else if (selectedMsgId) setSelectedMsgId(null);
-        else onClose?.();
-      }
+    const onKey = (event) => {
+      if (event.key === 'Escape' && !event.defaultPrevented && !hasHigherTray(110)) closeLayer();
     };
     window.addEventListener('agnnu:back', onBack);
     window.addEventListener('keydown', onKey);
@@ -353,13 +382,29 @@ const WhisperChatModal = memo(function WhisperChatModal({
       window.removeEventListener('agnnu:back', onBack);
       window.removeEventListener('keydown', onKey);
     };
-  }, [open, lightboxSrc, profileOpen, selectedMsgId, onClose]);
+  }, [open, lightboxSrc, profileOpen, selectedMsgId, searchOpen, closeLayer]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const conversation = scrollRef.current;
+    if (!conversation) return undefined;
+    let lastHeight = conversation.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (lastHeight === conversation.clientHeight) return;
+      lastHeight = conversation.clientHeight;
+      if (notificationFocus?.itemId && revealedNotification.current !== notificationFocus) return;
+      if (!showScrollBottomRef.current) conversation.scrollTop = conversation.scrollHeight;
+    });
+    observer.observe(conversation);
+    return () => observer.disconnect();
+  }, [open, notificationFocus]);
 
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
     const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    setShowScrollBottom(distFromBottom > 180);
+    showScrollBottomRef.current = distFromBottom > 180;
+    setShowScrollBottom(showScrollBottomRef.current);
   };
 
   const scrollToBottom = (smooth = true) => {
@@ -401,13 +446,15 @@ const WhisperChatModal = memo(function WhisperChatModal({
     });
   };
 
-  const handlePickPhoto = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+  const [sentPhoto, setSentPhoto] = useState(null);
+  const [shareError, setShareError] = useState('');
+  const handlePickPhoto = async (e, sharedFile) => {
+    const file = sharedFile || e.target.files?.[0];
+    if (!sharedFile) e.target.value = '';
     if (!file || photoBusy) return;
     setPhotoBusy(true);
     try {
-      const compressed = await compressImageForCache(file, 1080, 0.82);
+      const { src: compressed } = await compressImageForCache(file, { maxDim: 1080, quality: 0.82 });
       const attachment = await AttachmentQueue.saveLocalAttachment({
         localDataUrl: compressed,
         entityType: 'message',
@@ -425,7 +472,11 @@ const WhisperChatModal = memo(function WhisperChatModal({
         replyPreview: activeReply ? `${activeReply.from === me ? 'You' : partnerName}: ${activeReply.text || '📷 Photo'}` : null
       });
       if (draft.trim()) setDraft('');
+      if (sharedFile) setSentPhoto(sharedFile);
+      setShareError('');
       scrollToBottom(true);
+    } catch {
+      setShareError('Could not send the photo. Try again.');
     } finally {
       setPhotoBusy(false);
     }
@@ -433,18 +484,16 @@ const WhisperChatModal = memo(function WhisperChatModal({
 
   if (typeof document === 'undefined') return null;
 
-  return createPortal(
-    <AnimatePresence>
-      {open && (
+  return (
+    <BottomSheet open={open} label="Whisper chat" align="bottom" layer={110}
+      className="whisper-tray" bodyClassName="whisper-tray-body" onBack={false}
+      expanded={expanded} onExpandedChange={setExpanded} onClose={closeLayer}>
+      {sharedPhoto && sharedPhoto !== sentPhoto && <button className="app-input p-3" disabled={photoBusy || sending} onClick={() => handlePickPhoto(null, sharedPhoto)}>Send shared photo</button>}
+      {shareError && <p role="alert">{shareError}</p>}
+
         <motion.div
-          initial={{ x: '100%', opacity: 0.4 }}
-          animate={{ x: modalSwipeX, opacity: Math.max(0.45, 1 - modalSwipeX / 420) }}
-          exit={{ x: '100%', opacity: 0.25 }}
-          transition={
-            modalSwipeX > 0
-              ? { duration: 0 }
-              : { type: 'spring', stiffness: 370, damping: 35, mass: 0.85 }
-          }
+          animate={{ x: modalSwipeX }}
+          transition={modalSwipeX > 0 ? { duration: 0 } : { type: 'spring', stiffness: 370, damping: 34 }}
           onTouchStart={(e) => {
             if (e.touches.length !== 1 || profileOpen || lightboxSrc) return;
             const x = e.touches[0].clientX;
@@ -477,33 +526,29 @@ const WhisperChatModal = memo(function WhisperChatModal({
             st.locked = false;
             if (modalSwipeX > 95) {
               haptic?.(8);
-              whisperTyping?.stopTyping?.();
               setModalSwipeX(0);
-              onClose?.();
+              closeChat();
             } else if (modalSwipeX > 0) {
               setModalSwipeX(0);
             }
           }}
-          className="fixed inset-0 z-[110] flex flex-col bg-[var(--surface-canvas)] text-[var(--text-primary)]"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Whisper chat"
+          ref={roomRef}
+          className="whisper-room"
         >
-          <CardArtwork src={artSrc} opacity={0.14} />
+          <CardArtwork src={artSrc} opacity={0.07} />
 
           {/* Header with clickable Profile Photo + Name */}
-          <header className="relative z-10 flex shrink-0 flex-col border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-3 pb-2.5 pt-[calc(env(safe-area-inset-top,12px)+10px)]">
-            <div className="flex items-center justify-between gap-2">
+          <header className="whisper-header" data-notification-anchor="chat">
+            <div className="whisper-toolbar">
               <div className="flex min-w-0 flex-1 items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     haptic?.(6);
-                    whisperTyping?.stopTyping?.();
-                    onClose?.();
+                    closeChat();
                   }}
                   aria-label="Back to Us"
-                  className="app-well inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-primary)] cursor-pointer"
+                  className="tray-close"
                 >
                   <CaretLeft className="h-4.5 w-4.5" weight="bold" />
                 </button>
@@ -515,7 +560,7 @@ const WhisperChatModal = memo(function WhisperChatModal({
                     setProfileOpen(true);
                   }}
                   aria-label={`Open ${partnerName} chat profile & storage settings`}
-                  className="flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-1.5 py-1 text-left transition active:scale-[0.985] hover:bg-[var(--surface-well)]/70 cursor-pointer"
+                  className="whisper-profile-trigger flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-1.5 py-1 text-left transition active:scale-[0.985] hover:bg-[var(--surface-well)]/70 cursor-pointer"
                 >
                   <div className="relative shrink-0">
                     <AvatarChip
@@ -531,7 +576,7 @@ const WhisperChatModal = memo(function WhisperChatModal({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <h2 className="m-0 truncate text-[15px] font-semibold leading-tight text-[var(--text-primary)]">
+                      <h2 className="whisper-partner-name">
                         {partnerName}
                       </h2>
                       <Info className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] opacity-75" />
@@ -540,10 +585,10 @@ const WhisperChatModal = memo(function WhisperChatModal({
                       {isPartnerTypingHere
                         ? 'typing a whisper…'
                         : partnerOnline
-                          ? `Online · Tap photo for ${retentionOpt.label.toLowerCase()} storage`
+                          ? 'Online now'
                           : partnerStatusUpdatedAt > 0
-                            ? `Last seen ${formatRelative(partnerStatusUpdatedAt)} · ${partnerMood}`
-                            : `Tap photo for chat settings · ${partnerMood}`}
+                            ? `Last seen ${formatRelative(partnerStatusUpdatedAt)}`
+                            : partnerMood || 'Private conversation'}
                     </div>
                   </div>
                 </button>
@@ -558,31 +603,17 @@ const WhisperChatModal = memo(function WhisperChatModal({
                     setSearchQuery('');
                   }}
                   aria-label="Search chat"
-                  className={`inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border transition cursor-pointer ${
-                    searchOpen
-                      ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-muted)]'
-                  }`}
+                  aria-pressed={searchOpen}
+                  className="tray-close whisper-search-toggle"
                 >
                   <MagnifyingGlass className="h-4 w-4" weight="bold" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptic?.(6);
-                    setProfileOpen(true);
-                  }}
-                  title="Chat storage settings"
-                  className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-muted)] active:scale-95 cursor-pointer"
-                >
-                  <ClockCounterClockwise className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
-                  <span>{retentionOpt.shortLabel} · {messages.length}</span>
-                </button>
+                <TrayExpandButton expanded={expanded} onChange={setExpanded} label="Whisper chat" />
               </div>
             </div>
 
             {searchOpen && (
-              <div className="mt-2 flex items-center gap-2">
+              <div className="whisper-search mt-2 flex items-center gap-2">
                 <div className="app-input flex h-9 flex-1 items-center gap-2 rounded-full px-3">
                   <MagnifyingGlass className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                   <input
@@ -590,6 +621,7 @@ const WhisperChatModal = memo(function WhisperChatModal({
                     autoFocus
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
+                    aria-label="Search whispers"
                     placeholder="Search whispers…"
                     className="h-full min-w-0 flex-1 bg-transparent text-[13px] focus:outline-none"
                   />
@@ -615,33 +647,16 @@ const WhisperChatModal = memo(function WhisperChatModal({
             ref={scrollRef}
             onScroll={handleScroll}
             onClick={() => setSelectedMsgId(null)}
-            className="relative z-10 flex flex-1 flex-col overflow-y-auto px-3.5 pt-3 pb-3"
+            className="whisper-messages"
           >
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                haptic?.(6);
-                setProfileOpen(true);
-              }}
-              className="mx-auto mb-3.5 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-3 py-1 text-[10.5px] text-[var(--text-muted)] shadow-sm cursor-pointer"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-              <span>
-                {retentionOpt.days === 0
-                  ? 'Messages saved forever · Tap to change'
-                  : `Messages stored for ${retentionOpt.label} · Tap to change`}
-              </span>
-            </button>
-
-            <div className="mt-auto flex flex-col gap-2">
+            <div className="whisper-stream" data-empty={groupedTimeline.length === 0}>
               {hiddenOlderCount > 0 && (
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     haptic?.(6);
-                    setVisibleLimit((n) => n + 80);
+                    setVisibleLimit(effectiveLimit + 80);
                   }}
                   className="mx-auto my-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 py-1 text-[11px] font-medium text-[var(--accent)] shadow-xs cursor-pointer"
                 >
@@ -676,6 +691,7 @@ const WhisperChatModal = memo(function WhisperChatModal({
                     <div
                       key={entry.key}
                       data-msg-id={msg.id}
+                      data-notification-id={msg.id}
                       className={`relative flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                     >
                       {/* Floating Reaction + Action Bar */}
@@ -790,11 +806,9 @@ const WhisperChatModal = memo(function WhisperChatModal({
                         }}
                       >
                         <div
-                          className={`max-w-[82%] rounded-2xl px-3.5 py-2 shadow-[var(--shadow-card)] transition-colors select-text ${
-                            isMine
-                              ? 'rounded-br-sm bg-[var(--accent)] text-[var(--accent-ink)]'
-                              : 'rounded-bl-sm border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] text-[var(--text-primary)]'
-                          } ${highlightedId === msg.id ? 'ring-2 ring-[var(--accent)]' : ''}`}
+                          className="whisper-bubble"
+                          data-own={isMine}
+                          data-highlighted={highlightedId === msg.id}
                         >
                           {msg.replyPreview && (
                             <button
@@ -805,7 +819,7 @@ const WhisperChatModal = memo(function WhisperChatModal({
                               }}
                               className={`mb-1.5 flex w-full flex-col rounded-lg border-l-2 px-2 py-1 text-left text-[11px] ${
                                 isMine
-                                  ? 'border-white/70 bg-black/15 text-white/90'
+                                  ? 'border-[var(--accent)] bg-[var(--accent-tint)] text-[var(--text-primary)]'
                                   : 'border-[var(--accent)] bg-[var(--surface-well)] text-[var(--text-muted)]'
                               }`}
                             >
@@ -838,7 +852,8 @@ const WhisperChatModal = memo(function WhisperChatModal({
 
                           {msg.text && !hidePlaceholderText && (
                             <p className="m-0 whitespace-pre-wrap break-words text-[14.5px] leading-snug">
-                              {msg.text}
+                              {msg.text.split(/(https?:\/\/[^\s]+)/gi).map((part, index) =>
+                                /^https?:\/\//i.test(part) ? <a key={index} href={part} target="_blank" rel="noopener noreferrer" className="underline">{part}</a> : part)}
                             </p>
                           )}
 
@@ -872,8 +887,8 @@ const WhisperChatModal = memo(function WhisperChatModal({
                   );
                 })
               ) : (
-                <div className="py-12 text-center">
-                  <ChatBubble3D className="mx-auto mb-2.5 h-10 w-10" />
+                <div className="whisper-empty">
+                  <Premium3DIcon name="whisper" size={48} />
                   <p className="m-0 text-[14px] font-medium text-[var(--text-primary)]">
                     {searchQuery ? 'No matching whispers found' : `Start chatting with ${partnerName}`}
                   </p>
@@ -909,7 +924,7 @@ const WhisperChatModal = memo(function WhisperChatModal({
                 type="button"
                 onClick={() => scrollToBottom(true)}
                 aria-label="Scroll to latest message"
-                className="fixed right-4 bottom-28 z-20 inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] text-[var(--text-primary)] shadow-[var(--shadow-strong)] active:scale-95 cursor-pointer"
+                className="whisper-latest z-20 inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] text-[var(--text-primary)] shadow-[var(--shadow-strong)] active:scale-95 cursor-pointer"
               >
                 <CaretDown className="h-4.5 w-4.5" weight="bold" />
               </motion.button>
@@ -917,7 +932,7 @@ const WhisperChatModal = memo(function WhisperChatModal({
           </AnimatePresence>
 
           {/* Composer */}
-          <div className="relative z-10 shrink-0 border-t border-[var(--border-subtle)] bg-[var(--surface-card-strong)] px-3 pt-2 pb-[calc(env(safe-area-inset-bottom,12px)+10px)]">
+          <div className="whisper-composer">
             <AnimatePresence>
               {(replyTo || editingMsg) && (
                 <motion.div
@@ -954,7 +969,7 @@ const WhisperChatModal = memo(function WhisperChatModal({
             </AnimatePresence>
 
             {!editingMsg && quickReplies.length > 0 && (
-              <div className="no-scrollbar mb-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              <div className="whisper-presets no-scrollbar">
                 {quickReplies.map((preset) => (
                   <button
                     key={preset}
@@ -964,7 +979,7 @@ const WhisperChatModal = memo(function WhisperChatModal({
                       setReplyTo(null);
                       onSendMessage?.(preset);
                     }}
-                    className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-primary)] active:scale-95 cursor-pointer disabled:opacity-50"
+                    className="whisper-preset"
                   >
                     {preset}
                   </button>
@@ -995,7 +1010,7 @@ const WhisperChatModal = memo(function WhisperChatModal({
                 <ImageIcon className="h-5 w-5 text-[var(--accent)]" weight="duotone" />
               </button>
 
-              <div className="app-input flex h-11 min-w-0 flex-1 items-center gap-1 rounded-full pr-1.5 pl-4">
+              <div className="app-input whisper-input">
                 <input
                   ref={inputRef}
                   type="text"
@@ -1007,8 +1022,9 @@ const WhisperChatModal = memo(function WhisperChatModal({
                     else whisperTyping?.stopTyping?.();
                   }}
                   onBlur={() => whisperTyping?.stopTyping?.()}
+                  aria-label={editingMsg ? 'Edit your message' : `Message ${partnerName}`}
                   placeholder={editingMsg ? 'Edit your message…' : `Message ${partnerName}…`}
-                  className="h-full min-w-0 flex-1 bg-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
+                  className="h-full min-w-0 flex-1 bg-transparent text-[16px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
                 />
                 {!editingMsg && (
                   <button
@@ -1036,7 +1052,7 @@ const WhisperChatModal = memo(function WhisperChatModal({
           </div>
 
           {/* Photo Lightbox */}
-          {lightboxSrc && (
+          {lightboxSrc && createPortal(
             <div
               onClick={() => setLightboxSrc(null)}
               className="fixed inset-0 z-[140] flex items-center justify-center bg-black/95 p-4"
@@ -1054,7 +1070,8 @@ const WhisperChatModal = memo(function WhisperChatModal({
                 alt="Expanded chat photo"
                 className="max-h-full max-w-full rounded-2xl object-contain"
               />
-            </div>
+            </div>,
+            document.body
           )}
 
           {/* Profile Photo Click -> Chat Profile & Retention Sheet */}
@@ -1083,9 +1100,7 @@ const WhisperChatModal = memo(function WhisperChatModal({
             haptic={haptic}
           />
         </motion.div>
-      )}
-    </AnimatePresence>,
-    document.body
+    </BottomSheet>
   );
 });
 

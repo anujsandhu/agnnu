@@ -31,11 +31,7 @@ export const useAppStore = create((set) => ({
     memoryWarning: false
   },
 
-  setSyncStatus: (syncStatus) =>
-    set((state) => ({
-      syncStatus,
-      lastSyncAt: syncStatus === 'synced' ? Date.now() : state.lastSyncAt
-    })),
+  setSyncStatus: (syncStatus) => set({ syncStatus }),
 
   setPendingActionsCount: (count) => set({ pendingActionsCount: Math.max(0, Number(count) || 0) }),
 

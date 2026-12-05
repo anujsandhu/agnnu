@@ -5,7 +5,7 @@ export function getNavigatorOnline() {
 
 /**
  * Probes active internet connectivity via navigator.onLine and a lightweight
- * no-store request to Firestore's public endpoint (CSP-allowed & bypasses local Capacitor assets).
+ * no-store request to a dedicated connectivity endpoint outside the app cache.
  */
 export async function probeInternetConnection() {
   if (!getNavigatorOnline()) return false;
@@ -21,13 +21,13 @@ export async function probeInternetConnection() {
   const timeout = controller ? setTimeout(() => controller.abort(), 3500) : null;
   try {
     // mode: 'no-cors' resolves (type === 'opaque') only when real DNS + TLS internet succeeds
-    await fetch(`https://firestore.googleapis.com/?_p=${Date.now()}`, {
-      method: 'HEAD',
+    const response = await fetch('https://www.gstatic.com/generate_204', {
+      method: 'GET',
       mode: 'no-cors',
       cache: 'no-store',
       signal: controller?.signal
     });
-    return true;
+    return response.type === 'opaque' || response.status === 204;
   } catch {
     return false;
   } finally {

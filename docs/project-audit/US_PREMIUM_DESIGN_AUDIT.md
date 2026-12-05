@@ -1,0 +1,10 @@
+# Us premium design audit
+
+The visual reference pairs a compact editorial header with a centered couple hero, a quick-action row, short daily summaries, and one bottom dock. The hero groups four shortcuts with a Connection section for both moods, location and device information, and pings. A stitched line connects the two moods and a thread bubble shows the latest ping. Four clay illustrations identify the touch actions. The header’s bell opens the Notifications control. Today’s check-ins and the inline editors follow the hero. The main cards and shortcut cards share the same corner radius. Whisper Chat and Soundtrack use their existing shortcuts, and upcoming events appear in Plans & Memories.
+
+- The existing light, dark and romance themes are defined as semantic surface, text, border and accent tokens in src/index.css. The new Us light palette uses the same token names, and dark and romance retain their existing theme selection and contrast.
+- Icons3D.jsx supplies older SVG illustrations with varied palettes and highlights. The new prominent Us and global tab icons use one local clay-rendered family. Small chevrons and app controls continue to use their existing semantic glyphs.
+- AvatarChip already uses sanitized image sources and a shared bounded cache. The fallback now responds to load errors and can retry the source if the cached URL fails. The dashboard uses the application’s profile records.
+- App already owns check-in, presence, theme, location sharing and bottom dock state. The new summaries use that state and the existing couple document. No additional listener is needed.
+- The original dock is fixed and safe-area-aware. Its compact selected state and four existing destinations can be refined in place. The reference’s theme selection area supplies visual context, and theme settings remain at their existing entry point.
+- Reuse focused screens, native back callbacks and offline repositories. Check the compact layout at all eight required widths and compare the before and after at 390 × 844.

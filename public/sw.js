@@ -18,6 +18,44 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+function deliverNotification(client, target) {
+  const channel = new MessageChannel();
+  return new Promise((resolve) => {
+    const finish = (delivered) => {
+      clearTimeout(timer);
+      channel.port1.close();
+      resolve(delivered);
+    };
+    const timer = setTimeout(() => finish(false), 800);
+    channel.port1.onmessage = () => finish(true);
+    try {
+      client.postMessage({ type: 'agnnu:notification-action', target }, [channel.port2]);
+    } catch {
+      channel.port2.close();
+      finish(false);
+    }
+  });
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = event.notification.data || { target: 'connection' };
+  event.waitUntil((async () => {
+    const scope = self.registration.scope;
+    const openWindows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const appWindow = openWindows.find((client) => client.url.startsWith(scope));
+    const url = new URL(scope);
+    url.searchParams.set('agnnuNotice', JSON.stringify(target));
+    if (!appWindow) {
+      await self.clients.openWindow(url.href);
+      return;
+    }
+    await appWindow.focus().catch(() => {});
+    if (await deliverNotification(appWindow, target)) return;
+    await appWindow.navigate(url.href);
+  })());
+});
+
 async function fetchAndCache(request) {
   const res = await fetch(request);
   if (res && res.ok) {
@@ -58,8 +96,8 @@ self.addEventListener('fetch', (event) => {
   if (event.request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
     event.respondWith(
       fetchAndCache(event.request).catch(async () => {
-        const cached = await caches.match(event.request);
-        return cached || caches.match('/index.html');
+        const cached = await caches.match(event.request) || await caches.match(url.pathname);
+        return cached || await caches.match(event.request, { ignoreSearch: true }) || caches.match('/index.html');
       })
     );
     return;

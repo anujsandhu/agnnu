@@ -30,6 +30,7 @@ export default function AlarmOverlayModal({
           <motion.div
             animate={{ scale: [1, 1.025, 1] }}
             transition={{ repeat: Infinity, duration: 1.5, ease: 'easeInOut' }}
+            data-notification-id={alarm.id}
             className="w-full max-w-sm rounded-3xl border border-[#D98A99]/35 bg-[linear-gradient(160deg,#27151D_0%,#140B0F_100%)] p-6 text-center shadow-[0_24px_60px_rgba(10,4,7,0.72)]"
           >
             <div className="mb-4 flex flex-col items-center">

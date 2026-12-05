@@ -19,6 +19,8 @@ import com.google.android.play.core.install.model.AppUpdateType;
 import com.google.android.play.core.install.model.UpdateAvailability;
 
 public class MainActivity extends BridgeActivity {
+    static final java.util.concurrent.atomic.AtomicReference<com.getcapacitor.JSObject> pendingNotification =
+        new java.util.concurrent.atomic.AtomicReference<>();
 
     public static volatile boolean appInForeground = false;
     public static volatile String pendingWidgetTarget = null;
@@ -29,10 +31,12 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(IncomingSharePlugin.class);
         registerPlugin(AppPermissionsPlugin.class);
         registerPlugin(AgnnuSqlitePlugin.class);
         super.onCreate(savedInstanceState);
         appUpdateManager = AppUpdateManagerFactory.create(this);
+        dispatchNotificationIntent(getIntent());
 
         try {
             AgnnuSyncWorker.schedulePeriodicSync(this);
@@ -129,7 +133,37 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (Intent.ACTION_SEND.equals(intent.getAction()) && getBridge() != null) {
+            getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(
+                "window.dispatchEvent(new Event('agnnu:incoming-share'))", null));
+        }
         dispatchWidgetTargetIntent(intent);
+        dispatchNotificationIntent(intent);
+    }
+
+    private void dispatchNotificationIntent(Intent intent) {
+        if (intent == null) return;
+        String target = intent.getStringExtra("agnnu_notification_target");
+        if (target == null) return;
+        String itemId = intent.getStringExtra("agnnu_notification_item");
+        String slot = intent.getStringExtra("agnnu_notification_slot");
+        String dateKey = intent.getStringExtra("agnnu_notification_date");
+        intent.removeExtra("agnnu_notification_target");
+        intent.removeExtra("agnnu_notification_item");
+        intent.removeExtra("agnnu_notification_slot");
+        intent.removeExtra("agnnu_notification_date");
+
+        com.getcapacitor.JSObject notice = new com.getcapacitor.JSObject();
+        notice.put("target", target);
+        if (itemId != null && !itemId.isEmpty()) notice.put("itemId", itemId);
+        if (slot != null && !slot.isEmpty()) notice.put("slot", slot);
+        if (dateKey != null && !dateKey.isEmpty()) notice.put("dateKey", dateKey);
+        pendingNotification.set(notice);
+        WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+        if (webView != null) {
+            webView.post(() -> webView.evaluateJavascript(
+                "window.dispatchEvent(new Event('agnnu:native-notification'));", null));
+        }
     }
 
     private void dispatchWidgetTargetIntent(Intent intent) {

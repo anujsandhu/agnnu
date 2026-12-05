@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Heart, MagnifyingGlassMinus, MagnifyingGlassPlus } from '@phosphor-icons/react';
 import { GESTURE_THRESHOLDS, SPRING_CONFIGS } from '../../config/designTokens.js';
+import { getGestureAxis } from '../../utils/gestureDirection.js';
 import { M3_LIGHTBOX_MOTION } from '../../utils/androidMotion.js';
 import { hapticLight, hapticMedium, hapticSuccess } from '../../utils/haptics.js';
 
@@ -40,10 +41,13 @@ export function PinchZoomViewer({
   const panStartRef = useRef({ x: 0, y: 0, originX: 0, originY: 0, dragging: false });
   const lastTapRef = useRef(0);
   const longPressTimerRef = useRef(null);
+  const consumedPress = useRef(false);
 
   useEffect(() => {
     setScale(1);
     setPan({ x: 0, y: 0 });
+    lastTapRef.current = 0;
+    return () => clearTimeout(longPressTimerRef.current);
   }, [itemKey]);
 
   const clearLongPress = () => {
@@ -60,6 +64,7 @@ export function PinchZoomViewer({
 
   const handleTouchStart = (e) => {
     clearLongPress();
+    consumedPress.current = e.touches.length > 1;
     if (e.touches.length === 2) {
       pinchStartRef.current = {
         dist: getPinchDistance(e.touches),
@@ -76,10 +81,13 @@ export function PinchZoomViewer({
         originY: pan.y,
         dragging: scale > 1
       };
-      longPressTimerRef.current = setTimeout(() => {
-        hapticMedium();
-        onLongPressAction?.();
-      }, GESTURE_THRESHOLDS.longPressMs);
+      if (onLongPressAction) {
+        longPressTimerRef.current = setTimeout(() => {
+          consumedPress.current = true;
+          hapticMedium();
+          onLongPressAction();
+        }, GESTURE_THRESHOLDS.longPressMs);
+      }
     }
   };
 
@@ -114,6 +122,11 @@ export function PinchZoomViewer({
   };
 
   const handleDoubleTapCheck = () => {
+    if (consumedPress.current) {
+      consumedPress.current = false;
+      lastTapRef.current = 0;
+      return;
+    }
     const now = Date.now();
     if (now - lastTapRef.current < GESTURE_THRESHOLDS.doubleTapMs) {
       lastTapRef.current = 0;
@@ -138,6 +151,7 @@ export function PinchZoomViewer({
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={clearLongPress}
       onClick={handleDoubleTapCheck}
     >
       <motion.div
@@ -146,15 +160,15 @@ export function PinchZoomViewer({
         dragElastic={0.6}
         onDragEnd={(_, info) => {
           if (scale > 1.02) return;
-          if (info.offset.y > 110 || info.velocity.y > 480) {
+          const { offset, velocity } = info;
+          const axis = getGestureAxis(offset.x, offset.y, 16);
+          if (axis === 'y' && offset.y > 0 && (offset.y > 110 || velocity.y > 480)) {
             hapticLight();
             onDismiss?.();
-          } else if (info.offset.x < -75 || info.velocity.x < -420) {
+          } else if (axis === 'x' && (Math.abs(offset.x) > 75 || Math.abs(velocity.x) > 420)) {
             hapticLight();
-            onNext?.();
-          } else if (info.offset.x > 75 || info.velocity.x > 420) {
-            hapticLight();
-            onPrev?.();
+            if (offset.x < 0) onNext?.();
+            else onPrev?.();
           }
         }}
         animate={{ scale, x: pan.x, y: pan.y }}

@@ -1,0 +1,107 @@
+main[data-sky] :is(.us-hero-banner,.daily-hero-banner) {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(to top, var(--surface-card), transparent 80%), url('/us-cards/editorial-sky.webp'), var(--sky-background);
+  background-blend-mode: normal, soft-light, normal;
+  background-size: cover;
+  background-position: center 38%;
+}
+[data-sky-period="dark"] :is(.us-hero-banner,.daily-hero-banner)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(circle at 14% 18%, #fff 1px, transparent 1.8px) 0 0 / 63px 49px,
+              radial-gradient(circle at 70% 54%, #dce6ff 1px, transparent 1.6px) 0 0 / 89px 73px;
+  mask-image: linear-gradient(black, transparent 90%);
+  animation: sky-stars 5s ease-in-out infinite alternate;
+}
+[data-sky-period="dark"] :is(.us-hero-banner,.daily-hero-banner)::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  right: 12%;
+  top: 12%;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 50%;
+  box-shadow: inset -.65rem -.22rem 0 #fff1ce;
+  transform: rotate(18deg);
+}
+@keyframes sky-stars { from { opacity: .48; } to { opacity: .95; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-sky-period] :is(.us-hero-banner,.daily-hero-banner)::before { animation: none; }
+}
+
+:is(.us-hero-banner, .daily-hero-banner) {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.hero-cloud-movie {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  overflow: hidden;
+}
+.hero-cloud-movie video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 44%;
+  opacity: var(--cloud-density, .92);
+}
+.hero-cloud-movie::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 5%, color-mix(in srgb, var(--surface-card) 36%, transparent) 39%, var(--surface-card) 99%);
+}
+.weather-movie-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.weather-movie-backdrop video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+[data-sky-period="dark"]:not([data-sky="clear"]) .weather-movie-backdrop video,
+[data-sky-period="dark"] .hero-cloud-movie video,
+[data-theme="romance"] .hero-cloud-movie video,
+[data-theme="dark"] .hero-cloud-movie video { filter: brightness(.38) saturate(.65); }
+
+main[data-sky="clear"][data-sky-period="dark"] .hero-cloud-movie video { filter: none; }
+
+.sky-reading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .65rem;
+  padding: .75rem .85rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: .85rem;
+  background: linear-gradient(110deg, var(--accent-tint), var(--surface-card));
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.sky-reading-now, .sky-reading-hours, .sky-reading-hours span { display: flex; align-items: center; gap: .4rem; }
+.sky-reading-now > svg, .sky-reading-hours svg { color: var(--accent); }
+.sky-reading small { display: block; font-size: .65rem; color: var(--text-muted); }
+.sky-reading strong, .sky-reading-hours span { font-size: .79rem; font-weight: 650; }
+.sky-reading-hours { gap: .75rem; }
+.sky-reading-hours small { margin-bottom: .15rem; }
+.weather-movie-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(170deg, transparent 25%, color-mix(in srgb, var(--surface-canvas) 30%, transparent) 70%, var(--surface-canvas));
+}

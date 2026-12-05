@@ -154,7 +154,8 @@ public class AgnnuSqlitePlugin extends Plugin {
     public void bulkPut(PluginCall call) {
         String table = call.getString("table", "");
         JSArray entries = call.getArray("entries");
-        if (table.isEmpty() || entries == null) {
+        boolean multiTable = Boolean.TRUE.equals(call.getBoolean("multiTable", false));
+        if ((!multiTable && table.isEmpty()) || entries == null) {
             call.resolve(new JSObject().put("count", 0));
             return;
         }
@@ -163,26 +164,30 @@ public class AgnnuSqlitePlugin extends Plugin {
                 SQLiteDatabase db = getHelper(getContext()).getWritableDatabase();
                 db.beginTransaction();
                 int count = 0;
+                boolean queued = false;
                 try {
                     for (int i = 0; i < entries.length(); i++) {
                         JSONObject item = entries.optJSONObject(i);
-                        if (item == null) continue;
+                        if (item == null) throw new IllegalArgumentException("Missing entry");
                         String key = item.optString("key", "");
                         JSONObject rec = item.optJSONObject("record");
                         long updatedAt = item.optLong("updatedAt", System.currentTimeMillis());
-                        if (key.isEmpty() || rec == null) continue;
+                        String targetTable = multiTable ? item.getString("table") : table;
+                        if (key.isEmpty() || targetTable.isEmpty() || rec == null) throw new IllegalArgumentException("Invalid entry");
                         ContentValues cv = new ContentValues();
-                        cv.put("table_name", table);
+                        cv.put("table_name", targetTable);
                         cv.put("record_key", key);
                         cv.put("payload_json", rec.toString());
                         cv.put("updated_at", updatedAt);
-                        db.insertWithOnConflict("kv_records", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+                        if (db.insertWithOnConflict("kv_records", null, cv, SQLiteDatabase.CONFLICT_REPLACE) < 0) throw new IllegalStateException("SQLite write failed");
+                        queued |= "syncQueue".equals(targetTable) && "LOCAL_PENDING".equals(rec.optString("status"));
                         count++;
                     }
                     db.setTransactionSuccessful();
                 } finally {
                     db.endTransaction();
                 }
+                if (queued) AgnnuSyncWorker.enqueueImmediateWhenConnected(getContext());
                 call.resolve(new JSObject().put("count", count));
             } catch (Throwable t) {
                 call.reject("SQLite bulkPut failed: " + t.getMessage());

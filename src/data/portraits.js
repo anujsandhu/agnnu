@@ -1,32 +1,38 @@
+function portraitPath(url) {
+  return url.origin === globalThis.location?.origin && url.protocol !== 'file:'
+    ? url.pathname + url.search + url.hash
+    : url.href;
+}
+
 export const BUILT_IN_PORTRAITS = [
   {
     id: 'golden-hour',
     label: 'Golden Hour',
-    file: new URL('../assets/portraits/6BC0A6C9-0A2F-4EED-B668-CC75C9598CC9_1_105_c.jpeg', import.meta.url).href,
+    file: portraitPath(new URL('../assets/portraits/6BC0A6C9-0A2F-4EED-B668-CC75C9598CC9_1_105_c.jpeg', import.meta.url)),
     focal: { x: 0.47, y: 0.48, zoom: 1.0, portraitAspect: 0.88, vignette: 0.88 }
   },
   {
     id: 'starlight',
     label: 'Starlight',
-    file: new URL('../assets/portraits/F6CD9F51-7338-4FD8-9527-DC07C913098D_1_105_c.jpeg', import.meta.url).href,
+    file: portraitPath(new URL('../assets/portraits/F6CD9F51-7338-4FD8-9527-DC07C913098D_1_105_c.jpeg', import.meta.url)),
     focal: { x: 0.48, y: 0.47, zoom: 1.0, portraitAspect: 0.84, vignette: 0.88 }
   },
   {
     id: 'braids',
     label: 'Braids',
-    file: new URL('../assets/portraits/4316140A-7135-4D72-A9FE-65826D973A9C_1_105_c.jpeg', import.meta.url).href,
+    file: portraitPath(new URL('../assets/portraits/4316140A-7135-4D72-A9FE-65826D973A9C_1_105_c.jpeg', import.meta.url)),
     focal: { x: 0.53, y: 0.49, zoom: 1.04, portraitAspect: 0.82, vignette: 0.72 }
   },
   {
     id: 'warm-glow',
     label: 'Warm Glow',
-    file: new URL('../assets/portraits/E3C859BE-38D0-4CAA-8F1E-9C3F960698A3_1_105_c.jpeg', import.meta.url).href,
+    file: portraitPath(new URL('../assets/portraits/E3C859BE-38D0-4CAA-8F1E-9C3F960698A3_1_105_c.jpeg', import.meta.url)),
     focal: { x: 0.50, y: 0.48, zoom: 1.04, portraitAspect: 0.82, vignette: 0.72 }
   },
   {
     id: 'daydream',
     label: 'Daydream',
-    file: new URL('../assets/portraits/9FA1FFF1-75A8-406F-BD5C-2A57695A122A_1_105_c.jpeg', import.meta.url).href,
+    file: portraitPath(new URL('../assets/portraits/9FA1FFF1-75A8-406F-BD5C-2A57695A122A_1_105_c.jpeg', import.meta.url)),
     thumbPos: '66% 42%',
     focal: { x: 0.575, y: 0.49, zoom: 1.0, portraitAspect: 0.86, vignette: 0.78 }
   }

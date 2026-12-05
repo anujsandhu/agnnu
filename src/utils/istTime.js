@@ -291,6 +291,7 @@ export function getIstStatus(nowMs = Date.now()) {
   const milestone = getIstMilestone(nowMs);
 
   return {
+    dateKey: getIstDateKey(nowMs),
     days,
     dayLabel: milestone ? `Day ${formatOrdinal(days)} · ${milestone.badge}` : `Day ${formatOrdinal(days)}`,
     liveText: `${days} ${dayWord} · ${pad(hours)}h ${pad(mins)}m ${pad(secs)}s IST`,

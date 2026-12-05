@@ -28,23 +28,10 @@ export class SQLiteAdapter extends DatabaseAdapter {
     return this;
   }
 
-  async _ensureFallback() {
-    if (!this.fallback) {
-      this.fallback = new DexieAdapter();
-      await this.fallback.init();
-    }
-    return this.fallback;
-  }
-
   async _withFallback(nativeCall, fallbackCall) {
     await this.init();
-    if (this.fallback) return fallbackCall(this.fallback);
-    try {
-      return await nativeCall();
-    } catch {
-      const fb = await this._ensureFallback();
-      return fallbackCall(fb);
-    }
+    // Once SQLite is open, switching stores on a write error would strand pending work.
+    return this.fallback ? fallbackCall(this.fallback) : nativeCall();
   }
 
   async get(table, key) {
@@ -83,6 +70,16 @@ export class SQLiteAdapter extends DatabaseAdapter {
       },
       (fb) => fb.put(table, record)
     );
+  }
+
+  async putTogether(entries) {
+    await this.init();
+    if (this.fallback) return this.fallback.putTogether(entries);
+    const rows = entries.map(({ table, record }) => ({
+      table, record, key: String(record[TABLE_PRIMARY_KEYS[table]]),
+      updatedAt: Number(record.updatedAt || record.clientCreatedAt || record.createdAt || Date.now())
+    }));
+    await AgnnuSqlite.bulkPut({ multiTable: true, entries: rows });
   }
 
   async bulkPut(table, records = []) {

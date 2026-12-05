@@ -1,8 +1,13 @@
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { AppPermissions } from './appPermissionsPlugin.js';
+import {
+  normalizeNotificationTarget, NOTIFICATION_ACTION, NOTIFICATION_QUERY, targetForLocalNotification
+} from './notificationTargets.js';
 
 const NOTIF_PREF_KEY = 'anvesha_notifications_enabled_v1';
 const TYPING_NOTIF_ID = 4001;
+const AGNNU_CHIME = 'agnnu_chime.wav';
+const AGNNU_ALERTS_CHANNEL = 'agnnu_alerts_chime_v1';
 
 const isCapacitorNative = () => Boolean(window.Capacitor?.isNativePlatform?.());
 
@@ -262,6 +267,8 @@ export async function syncNativeBackgroundService({
   projectId,
   apiKey,
   me,
+  ownerRole = '',
+  deviceId = '',
   partnerId,
   partnerName,
   sharingLocation = true,
@@ -276,6 +283,8 @@ export async function syncNativeBackgroundService({
       projectId,
       apiKey,
       me,
+      ownerRole,
+      deviceId,
       partnerId,
       partnerName,
       sharingLocation,
@@ -402,17 +411,81 @@ export async function getNativeCurrentLocation(forceRefresh = false) {
   });
 }
 
-export async function showInstantNotification(title, body) {
+export function subscribeToNotificationTaps(onTarget) {
+  let active = true;
+  let nativeListener;
+  const receive = (value) => {
+    const target = normalizeNotificationTarget(value);
+    if (active && target) onTarget(target);
+  };
+  const onAction = (event) => receive(event.detail);
+  const onWorkerMessage = (event) => {
+    if (event.data?.type !== NOTIFICATION_ACTION) return;
+    receive(event.data.target);
+    event.ports?.[0]?.postMessage(true);
+    event.ports?.[0]?.close();
+  };
+  const readNativeTarget = () => {
+    AppPermissions.consumePendingNotificationTarget().then(receive).catch(() => {});
+  };
+  window.addEventListener(NOTIFICATION_ACTION, onAction);
+  navigator.serviceWorker?.addEventListener('message', onWorkerMessage);
+  if (isCapacitorNative()) {
+    window.addEventListener('agnnu:native-notification', readNativeTarget);
+    readNativeTarget();
+    LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
+      receive(targetForLocalNotification(event.notification));
+    }).then((handle) => {
+      if (active) nativeListener = handle;
+      else handle.remove();
+    }).catch(() => {});
+  }
+  const url = new URL(window.location.href);
+  const pending = url.searchParams.get(NOTIFICATION_QUERY);
+  if (pending) {
+    url.searchParams.delete(NOTIFICATION_QUERY);
+    window.history.replaceState(window.history.state, '', url);
+    try { receive(JSON.parse(pending)); } catch { /* Invalid notification link */ }
+  }
+  return () => {
+    active = false;
+    nativeListener?.remove();
+    window.removeEventListener(NOTIFICATION_ACTION, onAction);
+    window.removeEventListener('agnnu:native-notification', readNativeTarget);
+    navigator.serviceWorker?.removeEventListener('message', onWorkerMessage);
+  };
+}
+
+function wireBrowserNotification(notification, extra) {
+  notification.onclick = () => {
+    window.focus();
+    window.dispatchEvent(new CustomEvent(NOTIFICATION_ACTION, { detail: extra }));
+    notification.close();
+  };
+}
+
+export async function showInstantNotification(title, body, destination) {
+  const extra = normalizeNotificationTarget(destination) || { target: 'connection' };
   if (isCapacitorNative()) {
     try {
       const perm = await LocalNotifications.checkPermissions();
       if (perm.display !== 'granted') return;
+      await LocalNotifications.createChannel({
+        id: AGNNU_ALERTS_CHANNEL,
+        name: 'Agnnu Notifications',
+        importance: 4,
+        sound: AGNNU_CHIME,
+        vibration: true
+      });
       await LocalNotifications.schedule({
         notifications: [
           {
             id: Math.floor(Date.now() % 2147483000),
             title,
             body,
+            extra,
+            channelId: AGNNU_ALERTS_CHANNEL,
+            sound: AGNNU_CHIME,
             schedule: { at: new Date(Date.now() + 200) }
           }
         ]
@@ -430,19 +503,21 @@ export async function showInstantNotification(title, body) {
     if (reg?.showNotification) {
       await reg.showNotification(title, {
         body,
+        data: extra,
         icon: '/icon-192.png',
         badge: '/icon-192.png',
         tag: `anvesha-${Date.now()}`
       });
       return;
     }
-    new Notification(title, { body, icon: '/icon-192.png' });
+    wireBrowserNotification(new Notification(title, { body, icon: '/icon-192.png' }), extra);
   } catch {
     // Ignore browser notification blocks
   }
 }
 
-export async function showTypingNotification(senderName, contextLabel = 'Typing a message…') {
+export async function showTypingNotification(senderName, contextLabel = 'Typing a message…', destination) {
+  const extra = normalizeNotificationTarget(destination) || { target: 'chat' };
   const title = `${senderName} is typing…`;
   if (isCapacitorNative()) {
     try {
@@ -462,6 +537,7 @@ export async function showTypingNotification(senderName, contextLabel = 'Typing 
             id: TYPING_NOTIF_ID,
             title,
             body: contextLabel,
+            extra,
             channelId: 'anvesha_typing_live',
             autoCancel: true,
             schedule: { at: new Date(Date.now() + 120) }
@@ -480,6 +556,7 @@ export async function showTypingNotification(senderName, contextLabel = 'Typing 
     if (reg?.showNotification) {
       await reg.showNotification(title, {
         body: contextLabel,
+        data: extra,
         icon: '/icon-192.png',
         badge: '/icon-192.png',
         tag: 'anvesha-typing',
@@ -488,12 +565,12 @@ export async function showTypingNotification(senderName, contextLabel = 'Typing 
       });
       return;
     }
-    new Notification(title, {
+    wireBrowserNotification(new Notification(title, {
       body: contextLabel,
       icon: '/icon-192.png',
       tag: 'anvesha-typing',
       silent: true
-    });
+    }), extra);
   } catch {
     // Ignore browser notification blocks
   }
@@ -517,7 +594,7 @@ export async function clearTypingNotification() {
   }
 }
 
-export async function showAlarmNotification(title, body, mode = 'both') {
+export async function showAlarmNotification(title, body, mode = 'both', itemId) {
   const shouldVibrate = mode === 'both' || mode === 'vibrate';
   const shouldRing = mode === 'both' || mode === 'ring';
 
@@ -541,6 +618,7 @@ export async function showAlarmNotification(title, body, mode = 'both') {
             title,
             body,
             channelId,
+            extra: { target: 'signal', itemId },
             sound: shouldRing ? 'default' : undefined,
             schedule: { at: new Date(Date.now() + 100), allowWhileIdle: true }
           }
@@ -552,7 +630,7 @@ export async function showAlarmNotification(title, body, mode = 'both') {
     return;
   }
 
-  await showInstantNotification(title, body);
+  await showInstantNotification(title, body, { target: 'signal', itemId });
 }
 
 /**
@@ -565,37 +643,43 @@ export async function syncScheduledReminders(occasions = []) {
   if (isCapacitorNative()) {
     try {
       const pending = await LocalNotifications.getPending();
-      if (pending?.notifications?.length) {
-        await LocalNotifications.cancel({ notifications: pending.notifications });
-      }
+      const dailyReminders = (pending?.notifications || []).filter(({ id }) =>
+        (id >= 1001 && id <= 1005) || (id >= 2000 && id < 2100)
+      );
+      if (dailyReminders.length) await LocalNotifications.cancel({ notifications: dailyReminders });
 
       const items = [
         {
           id: 1001,
+          extra: { target: 'checkin', slot: 'morning' },
           title: 'Morning photo check-in',
           body: 'Mandatory daily task: click & send your morning photo',
           schedule: { on: { hour: 9, minute: 0 }, repeats: true, allowWhileIdle: true }
         },
         {
           id: 1003,
+          extra: { target: 'checkin', slot: 'morning' },
           title: 'Morning photo reminder',
           body: 'Send your morning photo before 4 PM so your streak stays unbroken',
           schedule: { on: { hour: 12, minute: 30 }, repeats: true, allowWhileIdle: true }
         },
         {
           id: 1002,
+          extra: { target: 'checkin', slot: 'evening' },
           title: 'Evening photo check-in',
           body: 'Mandatory daily task: click & send your evening photo',
           schedule: { on: { hour: 18, minute: 30 }, repeats: true, allowWhileIdle: true }
         },
         {
           id: 1004,
+          extra: { target: 'checkin', slot: 'evening' },
           title: 'Final evening photo alert',
           body: 'Click your evening photo before midnight tonight',
           schedule: { on: { hour: 21, minute: 30 }, repeats: true, allowWhileIdle: true }
         },
         {
           id: 1005,
+          extra: { target: 'reflection' },
           title: 'Tasks & Daily Question left 💭',
           body: 'Check your Daily photo, today’s reflection question & shared bucket list!',
           schedule: { on: { hour: 20, minute: 0 }, repeats: true, allowWhileIdle: true }
@@ -610,6 +694,7 @@ export async function syncScheduledReminders(occasions = []) {
         if (triggerAt > now) {
           items.push({
             id: 2000 + idx,
+            extra: { target: 'plans', itemId: occ.id },
             title: `${occ.emoji || '❤️'} ${occ.title}`,
             body: occ.line || 'Special day together!',
             schedule: { at: new Date(triggerAt), allowWhileIdle: true }
@@ -637,18 +722,21 @@ export async function showAppUpdateNotification(version, build, notes = '') {
       const perm = await LocalNotifications.checkPermissions();
       if (perm.display !== 'granted') return false;
       await LocalNotifications.createChannel({
-        id: 'agnnu_app_updates_v1',
+        id: 'agnnu_app_updates_v2',
         name: 'App Updates',
         description: 'Alerts when a new version of Agnnu is available on Google Play',
+        sound: AGNNU_CHIME,
         importance: 4
       }).catch(() => {});
       await LocalNotifications.schedule({
         notifications: [
           {
             id: 7201,
+            extra: { target: 'update' },
             title,
             body,
-            channelId: 'agnnu_app_updates_v1',
+            channelId: 'agnnu_app_updates_v2',
+            sound: AGNNU_CHIME,
             autoCancel: true,
             schedule: { at: new Date(Date.now() + 120) }
           }
@@ -660,7 +748,7 @@ export async function showAppUpdateNotification(version, build, notes = '') {
     }
   }
 
-  await showInstantNotification(title, body);
+  await showInstantNotification(title, body, { target: 'update' });
   return true;
 }
 
@@ -679,9 +767,10 @@ export async function scheduleStudyReminders(reminders = []) {
     if (active.length === 0) return true;
 
     await LocalNotifications.createChannel({
-      id: 'agnnu_study_reminders_v1',
+      id: 'agnnu_study_reminders_v2',
       name: 'Study Reminders',
       description: 'Reminders for your scheduled study sessions & revision tasks',
+      sound: AGNNU_CHIME,
       importance: 4,
       vibration: true
     }).catch(() => {});
@@ -697,9 +786,11 @@ export async function scheduleStudyReminders(reminders = []) {
       if (rem.repeatDaily !== false) {
         toSchedule.push({
           id: 5100 + idx,
+          extra: { target: 'study-reminder', itemId: rem.id },
           title,
           body,
-          channelId: 'agnnu_study_reminders_v1',
+          channelId: 'agnnu_study_reminders_v2',
+          sound: AGNNU_CHIME,
           schedule: { on: { hour, minute }, repeats: true, allowWhileIdle: true }
         });
       } else if (rem.dateIso && /^\d{4}-\d{2}-\d{2}$/.test(rem.dateIso)) {
@@ -708,9 +799,11 @@ export async function scheduleStudyReminders(reminders = []) {
         if (dt.getTime() > now) {
           toSchedule.push({
             id: 5100 + idx,
+            extra: { target: 'study-reminder', itemId: rem.id },
             title,
             body,
-            channelId: 'agnnu_study_reminders_v1',
+            channelId: 'agnnu_study_reminders_v2',
+          sound: AGNNU_CHIME,
             schedule: { at: dt, allowWhileIdle: true }
           });
         }

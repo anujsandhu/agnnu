@@ -149,9 +149,17 @@ public final class AgnnuWidgetStore {
         }
     }
 
+    public static void clearDistanceOnIdentityChange(Context ctx) {
+        if (ctx == null) return;
+        SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE);
+        sp.edit().putString("distanceLabel", "").apply();
+    }
+
     public static void updateFromFirestoreFields(Context ctx, JSONObject fields, String me, String partnerId, String defaultPartnerName) {
         if (ctx == null || fields == null) return;
         long now = System.currentTimeMillis();
+        SharedPreferences bgPrefs = AgnnuSecurePrefs.open(ctx, PartnerSyncService.PREFS_NAME);
+        String myDeviceId = bgPrefs.getString("deviceId", "");
         SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE);
         SharedPreferences.Editor ed = sp.edit();
 
@@ -166,9 +174,10 @@ public final class AgnnuWidgetStore {
         ed.putString("partnerName", partnerName);
 
         JSONObject pPres = getMapFields(getMapFields(fields, "presence"), partnerId);
+        boolean pPresPoisoned = isPoisonedEntry(pPres, me, myDeviceId);
         boolean pOnline = false;
         long pLastSeen = 0;
-        if (pPres != null) {
+        if (pPres != null && !pPresPoisoned) {
             pOnline = optBool(pPres, "online");
             pLastSeen = optLong(pPres, "lastSeenAt");
         }
@@ -182,7 +191,7 @@ public final class AgnnuWidgetStore {
         }
 
         JSONObject dev = getMapFields(getMapFields(fields, "deviceStatus"), partnerId);
-        if (dev != null) {
+        if (dev != null && !isPoisonedEntry(dev, me, myDeviceId)) {
             int pct = (int) optLong(dev, "batteryPct");
             if (pct > 0) ed.putInt("batteryPct", pct);
             ed.putBoolean("charging", optBool(dev, "charging"));
@@ -191,11 +200,12 @@ public final class AgnnuWidgetStore {
             if (!ringer.isEmpty()) ed.putString("ringerMode", ringer);
         }
 
+        String nextDistanceLabel = "";
         JSONObject locs = getMapFields(fields, "locations");
         if (locs != null) {
             JSONObject myLoc = getMapFields(locs, me);
             JSONObject pLoc = getMapFields(locs, partnerId);
-            if (myLoc != null && pLoc != null) {
+            if (myLoc != null && pLoc != null && !isPoisonedEntry(pLoc, me, myDeviceId)) {
                 double lat1 = optDouble(myLoc, "lat");
                 double lng1 = optDouble(myLoc, "lng");
                 double lat2 = optDouble(pLoc, "lat");
@@ -204,15 +214,14 @@ public final class AgnnuWidgetStore {
                     float[] res = new float[1];
                     Location.distanceBetween(lat1, lng1, lat2, lng2, res);
                     double km = res[0] / 1000.0;
-                    String distLabel;
-                    if (km < 0.08) distLabel = "Right beside you 🤍";
-                    else if (km < 1.0) distLabel = Math.round(km * 1000.0) + " m";
-                    else if (km < 10.0) distLabel = String.format(Locale.US, "%.1f km", km);
-                    else distLabel = Math.round(km) + " km";
-                    ed.putString("distanceLabel", distLabel);
+                    if (km < 0.08) nextDistanceLabel = "Right beside you 🤍";
+                    else if (km < 1.0) nextDistanceLabel = Math.round(km * 1000.0) + " m";
+                    else if (km < 10.0) nextDistanceLabel = String.format(Locale.US, "%.1f km", km);
+                    else nextDistanceLabel = Math.round(km) + " km";
                 }
             }
         }
+        ed.putString("distanceLabel", nextDistanceLabel);
 
         JSONObject sw = getMapFields(fields, "secretWhisper");
         if (sw != null) {
@@ -507,6 +516,16 @@ public final class AgnnuWidgetStore {
         long hrs = mins / 60;
         if (hrs < 24) return hrs + "h ago";
         return (hrs / 24) + "d ago";
+    }
+
+    private static boolean isPoisonedEntry(JSONObject entry, String myRole, String myDeviceId) {
+        if (entry == null) return false;
+        String entryDeviceId = optString(entry, "deviceId");
+        if (myDeviceId != null && !myDeviceId.isEmpty() && myDeviceId.equals(entryDeviceId)) {
+            return true;
+        }
+        String entryOwner = optString(entry, "ownerRole");
+        return myRole != null && !myRole.isEmpty() && myRole.equals(entryOwner);
     }
 
     private static JSONObject getMapFields(JSONObject parentFields, String key) {

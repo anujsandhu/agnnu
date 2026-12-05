@@ -18,6 +18,7 @@ self.onmessage = (event) => {
     return;
   }
 
+  const vignette = clamp(Number(vignetteStrength) || 0, 0, 1);
   const imgData = new Uint8ClampedArray(rgbaBuffer);
   const total = boxCols * boxRows;
   const rawLum = new Float32Array(total);
@@ -66,8 +67,7 @@ self.onmessage = (event) => {
 
       const nx = boxCols > 1 ? (bx / (boxCols - 1)) * 2 - 1 : 0;
       const dist = Math.hypot(nx * 1.02, (ny + 0.04) * 0.92);
-      const edgeStart = 1.04 - vignetteStrength * 0.42;
-      const mask = 1 - smoothstep((dist - edgeStart) / (1.06 - edgeStart));
+      const mask = 1 - vignette * smoothstep((dist - 0.55) / 0.82);
       lum *= mask;
 
       const avg = (r + g + b) / 3;

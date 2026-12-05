@@ -1,9 +1,11 @@
+import HeroCloudMovie from './HeroCloudMovie.jsx';
+import './editorial.css';
+import './daily.css';
 import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   BellRinging,
-  CalendarBlank,
   CalendarPlus,
   Camera,
   CaretLeft,
@@ -12,23 +14,25 @@ import {
   CircleNotch,
   X
 } from '@phosphor-icons/react';
-import { Camera3D, Flame3D, MoonEvening3D, SunMorning3D } from './Icons3D.jsx';
 import { launchConfetti } from '../utils/confetti.js';
 import { M3_LIGHTBOX_MOTION, M3_TOAST_MOTION, m3CardProps } from '../utils/androidMotion.js';
 import AvatarChip from './AvatarChip.jsx';
 import { SkeletonBlock } from './Skeletons.jsx';
 import { PullToRefresh } from './gestures/PullToRefresh.jsx';
-import { CardArtwork } from './ui/CardArtwork.jsx';
+import Premium3DIcon from './Premium3DIcon.jsx';
 
 const CameraCaptureModal = lazy(() => import('./CameraCaptureModal.jsx'));
 import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
 import { sendCouplePing, submitDailyCheckin } from '../services/firestore.js';
 import { CheckinsRepo, LocalDatabase } from '../services/offline/index.js';
 import { compressImageForCache } from '../utils/imageCache.js';
-import { getCurrentCheckinSlot, getIstDateKey, getUpcomingOccasions } from '../utils/istTime.js';
+import { getIstParts, getIstDateKey, getUpcomingOccasions } from '../utils/istTime.js';
 import { addToPhoneCalendar, openGoogleCalendar } from '../utils/calendarIntegration.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
+import { useNotificationHighlight } from '../utils/useNotificationHighlight.js';
 import { useTypingReporter } from '../utils/typingIndicator.js';
+import { getDailyPhoto } from '../utils/dailyPhoto.js';
+import DailyWeatherCard from './DailyWeatherCard.jsx';
 
 function formatClockIst(ts) {
   if (!ts) return '';
@@ -55,8 +59,21 @@ function formatDayShort(dateKey) {
   }
 }
 
+function getPhotoArchive(record) {
+  return ['anuj', 'anvesha'].flatMap((role) => {
+    const name = role === 'anuj' ? 'Anuj' : 'Anvesha';
+    const photos = ['morning', 'evening'].flatMap((slot) => {
+      const entry = record?.[slot]?.[role];
+      const src = sanitizeImageUrl(entry?.imageUrl);
+      return src ? [{ entry, src, label: `${name} ${slot === 'morning' ? 'Morning' : 'Evening'}` }] : [];
+    });
+    return photos.length === 1 ? [{ ...photos[0], label: name }] : photos;
+  });
+}
+
 const DailyCheckinView = memo(function DailyCheckinView({
   me,
+  notificationFocus,
   profiles,
   onOpenSettings,
   onSwitchMe,
@@ -67,9 +84,14 @@ const DailyCheckinView = memo(function DailyCheckinView({
   onRequireInternet,
   onTrackActivity,
   onSaveDailyToAlbum,
+  myLocation,
+  partnerLocation,
   haptic
 }) {
   const [noteDraft, setNoteDraft] = useState('');
+  useEffect(() => {
+    if (notificationFocus?.share) setNoteDraft(notificationFocus.share.text);
+  }, [notificationFocus]);
   const [uploadingSlot, setUploadingSlot] = useState(null); // 'morning' | 'evening' | null
   const [cameraSlot, setCameraSlot] = useState(null); // 'morning' | 'evening' | null
   const [lightboxPhoto, setLightboxPhoto] = useState(null);
@@ -77,11 +99,34 @@ const DailyCheckinView = memo(function DailyCheckinView({
   const [localTodayEntries, setLocalTodayEntries] = useState([]);
   const { notifyTyping, stopTyping } = useTypingReporter(me, 'daily');
 
-  const todayKey = getIstDateKey();
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    const refresh = () => setClock(Date.now());
+    const interval = setInterval(refresh, 60_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
+  const todayKey = getIstDateKey(clock);
+  const { hour } = getIstParts(clock);
+  const dayIcon = hour >= 6 && hour < 18 ? 'morning' : 'evening';
   const [calYear, setCalYear] = useState(() => Number(todayKey.slice(0, 4)) || new Date().getFullYear());
   const [calMonth, setCalMonth] = useState(() => (Number(todayKey.slice(5, 7)) || 1) - 1);
   const [selectedCalDay, setSelectedCalDay] = useState(todayKey);
-  const activeSlot = getCurrentCheckinSlot();
+  const dailyNotice = notificationFocus?.target === 'checkin' ? notificationFocus : null;
+  const isPastNotice = dailyNotice?.dateKey && dailyNotice.dateKey !== todayKey;
+  useEffect(() => {
+    if (!dailyNotice) return;
+    setLightboxPhoto(null);
+    if (isPastNotice) {
+      setCalYear(Number(dailyNotice.dateKey.slice(0, 4)));
+      setCalMonth(Number(dailyNotice.dateKey.slice(5, 7)) - 1);
+      setSelectedCalDay(dailyNotice.dateKey);
+    }
+  }, [dailyNotice, isPastNotice]);
+  useNotificationHighlight(dailyNotice, isPastNotice ? 'daily-calendar' : 'daily');
   const partnerKey = me === 'anuj' ? 'anvesha' : 'anuj';
   const myProfile = profiles?.[me] || {};
   const partnerProfile = profiles?.[partnerKey] || {};
@@ -89,13 +134,20 @@ const DailyCheckinView = memo(function DailyCheckinView({
   const partnerName = partnerProfile.displayName || (me === 'anuj' ? 'Anvesha' : 'Anuj');
 
   useEffect(() => {
+    let current = true;
     const refresh = () => {
       CheckinsRepo.listByDate(todayKey)
-        .then((rows) => setLocalTodayEntries(rows || []))
+        .then((rows) => {
+          if (current) setLocalTodayEntries(rows || []);
+        })
         .catch(() => {});
     };
     refresh();
-    return LocalDatabase.subscribe('checkins', refresh);
+    const unsubscribe = LocalDatabase.subscribe('checkins', refresh);
+    return () => {
+      current = false;
+      unsubscribe();
+    };
   }, [todayKey]);
 
   const todayRecord = useMemo(() => {
@@ -106,7 +158,7 @@ const DailyCheckinView = memo(function DailyCheckinView({
       evening: { ...(remote.evening || {}) }
     };
     for (const row of localTodayEntries) {
-      if (!row?.slot || !row?.who || !row?.imageUrl) continue;
+      if (row?.dateKey !== todayKey || !merged[row.slot] || !row.who || !row.imageUrl) continue;
       if (!merged[row.slot]?.[row.who]?.imageUrl) {
         merged[row.slot][row.who] = { imageUrl: row.imageUrl, note: row.note || '', at: row.at || row.clientCreatedAt };
       }
@@ -173,20 +225,20 @@ const DailyCheckinView = memo(function DailyCheckinView({
     };
   }, [photoCalendarCells, selectedCalDay, todayKey, checkinsByDateKey, occasionsByMonthDay]);
 
-  // Consecutive days where at least both morning OR both evening completed together
+  // A day is complete when both people have a photo in either legacy slot.
   const streakCount = useMemo(() => {
     let count = 0;
     for (const day of checkins) {
-      const mDone = Boolean(day.morning?.anuj?.imageUrl && day.morning?.anvesha?.imageUrl);
-      const eDone = Boolean(day.evening?.anuj?.imageUrl && day.evening?.anvesha?.imageUrl);
-      if (mDone && eDone) count += 1;
+      if (getDailyPhoto(day, 'anuj') && getDailyPhoto(day, 'anvesha')) count += 1;
       else if (day.dateKey !== todayKey) break;
     }
     return count;
   }, [checkins, todayKey]);
 
-  const mySlotDone = Boolean(todayRecord?.[activeSlot]?.[me]?.imageUrl);
-  const partnerSlotDone = Boolean(todayRecord?.[activeSlot]?.[partnerKey]?.imageUrl);
+  const myPhoto = getDailyPhoto(todayRecord, me);
+  const partnerPhoto = getDailyPhoto(todayRecord, partnerKey);
+  // Legacy storage key only. The display icon changes independently.
+  const photoSlot = 'morning';
 
   const showToast = (msg) => {
     setToast(msg);
@@ -204,7 +256,7 @@ const DailyCheckinView = memo(function DailyCheckinView({
   }, [lightboxPhoto]);
 
   const handleUploadPhoto = async (slot, file) => {
-    if (!file || uploadingSlot) return;
+    if (!file || uploadingSlot || myPhoto) return;
     haptic?.(12);
     setUploadingSlot(slot);
     try {
@@ -222,9 +274,8 @@ const DailyCheckinView = memo(function DailyCheckinView({
       }
 
       const note = noteDraft.trim();
-      setNoteDraft('');
       let syncedRemote = false;
-      if (isOnline) {
+      if (isOnline && finalUrl !== src) {
         try {
           await submitDailyCheckin({
             dateKey: todayKey,
@@ -238,26 +289,21 @@ const DailyCheckinView = memo(function DailyCheckinView({
           syncedRemote = false;
         }
       }
-      await Promise.all([
-        CheckinsRepo.submit({
-          dateKey: todayKey,
-          slot,
-          who: me,
-          localDataUrl: src,
-          note,
-          remoteUrl: finalUrl !== src ? finalUrl : null,
-          cloudinaryPublicId,
-          alreadySynced: syncedRemote
-        }).catch(() => {}),
-        onSaveDailyToAlbum?.({
-          localDataUrl: src,
-          finalUrl,
-          img,
-          cloudinaryPublicId,
-          slot,
-          dateKey: todayKey
-        })
-      ]);
+      await CheckinsRepo.submit({
+        dateKey: todayKey,
+        slot,
+        who: me,
+        localDataUrl: src,
+        note,
+        remoteUrl: finalUrl !== src ? finalUrl : null,
+        cloudinaryPublicId,
+        alreadySynced: syncedRemote
+      });
+      setNoteDraft('');
+      if (onSaveDailyToAlbum) {
+        onSaveDailyToAlbum({ localDataUrl: src, finalUrl, img, cloudinaryPublicId, slot, dateKey: todayKey })
+          .catch(() => {});
+      }
 
       launchConfetti({
         particleCount: 32,
@@ -265,14 +311,19 @@ const DailyCheckinView = memo(function DailyCheckinView({
         origin: { y: 0.35 },
         colors: ['#eab6aa', '#ffffff', '#e47d99']
       });
-      onTrackActivity?.('sent_photo', `${slot === 'morning' ? 'Morning' : 'Evening'} photo 📸`);
-      showToast(`${slot === 'morning' ? 'Morning' : 'Evening'} photo checked in`);
+      if (syncedRemote) {
+        onTrackActivity?.('sent_photo', 'Daily photo 📸', { target: 'checkin', dateKey: todayKey });
+      }
+      showToast(syncedRemote ? 'Daily photo shared' : 'Photo saved · Waiting to sync');
+    } catch {
+      showToast('Could not save the photo. Try again.');
     } finally {
       setUploadingSlot(null);
     }
   };
 
   const openCameraForSlot = (slot) => {
+    if (myPhoto || uploadingSlot) return;
     haptic?.(8);
     setCameraSlot(slot);
   };
@@ -283,48 +334,22 @@ const DailyCheckinView = memo(function DailyCheckinView({
       return;
     }
     haptic?.(12);
-    const label = activeSlot === 'morning'
-      ? 'Mandatory Morning photo reminder 📸'
-      : 'Mandatory Evening photo reminder 📸';
-    await sendCouplePing(me, label);
-    showToast(`Alert sent to ${partnerName}`);
+    try {
+      await sendCouplePing(me, 'Daily photo reminder 📸', { target: 'checkin', dateKey: todayKey });
+      showToast(`Alert sent to ${partnerName}`);
+    } catch {
+      showToast('Could not send the reminder. Try again.');
+    }
   };
 
-  const slots = [
-    {
-      id: 'morning',
-      title: 'Morning check-in',
-      windowText: 'Mandatory · 5 AM – 4 PM IST',
-      Icon: SunMorning3D,
-      artSrc: '/us-cards/quicknotes.webp'
-    },
-    {
-      id: 'evening',
-      title: 'Evening check-in',
-      windowText: 'Mandatory · 4 PM – Midnight',
-      Icon: MoonEvening3D,
-      artSrc: '/us-cards/whisper.webp'
-    }
-  ];
+  const selectedPhotos = getPhotoArchive(selectedCalInfo.record);
+
 
   return (
-    <section className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)]">
-      {/* Solid Flagship Top Navbar */}
-      <header
-        className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 10px)' }}
-      >
-        <div className="mx-auto flex min-h-[40px] w-full max-w-6xl items-center justify-between gap-2.5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <h1 className="font-editorial m-0 truncate text-[22px] font-medium italic tracking-tight text-[var(--text-primary)]">
-              Daily
-            </h1>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/25 bg-[var(--accent-tint)] px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--accent)]">
-              <Flame3D className="h-4 w-4" />
-              <span>{streakCount}d streak</span>
-            </span>
-          </div>
-
+    <section className="daily-experience relative z-10 flex h-full min-w-0 w-full flex-col text-[var(--text-primary)]">
+      <header className="daily-topbar">
+        <div className="daily-topbar-inner">
+          <h1 className="daily-topbar-title">Daily</h1>
           <button
             type="button"
             onClick={() => {
@@ -332,16 +357,9 @@ const DailyCheckinView = memo(function DailyCheckinView({
               (onOpenSettings || onSwitchMe)?.();
             }}
             aria-label="Open profile and settings"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] p-0 text-[12px] font-semibold text-[var(--text-primary)] shadow-sm active:scale-95 cursor-pointer sm:w-auto sm:gap-2 sm:py-1 sm:pr-3 sm:pl-1.5"
+            className="daily-profile-button"
           >
-            <AvatarChip
-              src={myProfile.avatarUrl}
-              name={myName}
-              size="h-7 w-7"
-              textSize="text-[10px]"
-              isPartner={me === 'anvesha'}
-            />
-            <span className="hidden sm:inline">{myName}</span>
+            <AvatarChip src={myProfile.avatarUrl} name={myName} size="size-9" isPartner={me === 'anvesha'} />
           </button>
         </div>
       </header>
@@ -361,150 +379,101 @@ const DailyCheckinView = memo(function DailyCheckinView({
       {/* Scrollable Content with Pull-to-Refresh */}
       <PullToRefresh
         onRefresh={() => new Promise((r) => setTimeout(r, 350))}
-        className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+104px)] md:px-6 md:pt-5 md:pb-[112px]"
+        className="min-h-0 flex-1 overflow-y-auto px-3.5 pb-[calc(env(safe-area-inset-bottom,0px)+104px)] md:px-6 md:pb-[112px]"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
-        <div className="mx-auto w-full max-w-5xl space-y-4">
-          {/* Today's Mandatory Task Hero Card */}
-          <motion.div {...m3CardProps(0)} className="app-card-strong relative overflow-hidden p-4 sm:p-5">
-            <CardArtwork src="/us-cards/hero.webp" opacity={0.22} />
-            <div className="relative z-10">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <Camera3D className="h-9 w-9 shrink-0" active />
-                <div>
-                  <h2 className="font-editorial m-0 text-[20px] font-medium italic text-[var(--text-primary)]">
-                    {activeSlot === 'morning' ? 'Morning photo task' : 'Evening photo task'}
-                  </h2>
-                  <p className="m-0 mt-0.5 text-[12.5px] text-[var(--text-muted)]">
-                    {mySlotDone
-                      ? `Your ${activeSlot} photo is submitted`
-                      : `Required before ${activeSlot === 'morning' ? '4:00 PM' : 'midnight'}`}
-                  </p>
-                </div>
+        <div className="daily-dashboard">
+          <motion.section {...m3CardProps(0)} className="daily-card daily-hero" data-notification-anchor="daily" aria-labelledby="daily-current-checkin">
+            <div className="daily-hero-banner">
+            <HeroCloudMovie />
+              <div className="daily-hero-meta">
+                <span>{formatDayShort(todayKey)}</span>
+                <span>{streakCount}d streak</span>
               </div>
-              {mySlotDone ? (
-                <span
-                  className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11.5px] font-semibold"
-                  style={{ background: 'rgba(90, 192, 142, 0.14)', color: 'var(--status-success)' }}
-                >
-                  <CheckCircle className="h-3.5 w-3.5" weight="fill" />
-                  <span>Done</span>
-                </span>
+              <Premium3DIcon name={dayIcon} size={47} />
+              <h2 id="daily-current-checkin">Today’s photo</h2>
+              {myPhoto ? (
+                <span className="daily-done"><CheckCircle size={16} weight="fill" aria-hidden="true" /> Photo submitted</span>
               ) : (
-                <span className="rounded-full bg-[var(--accent)] px-3 py-1 text-[11.5px] font-semibold text-[var(--accent-ink)]">
-                  Mandatory
-                </span>
+                <p>One photo each today</p>
               )}
             </div>
-
-            <div className="mt-3.5 flex items-center gap-2">
-              <input
-                type="text"
-                value={noteDraft}
-                onChange={(e) => {
-                  setNoteDraft(e.target.value);
-                  if (e.target.value.trim()) notifyTyping();
-                  else stopTyping();
-                }}
-                onBlur={stopTyping}
-                placeholder={`Short note for your ${activeSlot} photo…`}
-                className="app-input h-11 min-w-0 flex-1 rounded-2xl px-3.5 text-[13px] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
-              />
-              <button
-                type="button"
-                disabled={Boolean(uploadingSlot)}
-                onClick={() => openCameraForSlot(activeSlot)}
-                className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-2xl bg-[var(--accent)] px-4.5 text-[13px] font-semibold text-[var(--accent-ink)] shadow-sm active:scale-95 disabled:opacity-50"
-              >
-                {uploadingSlot === activeSlot ? (
-                  <CircleNotch className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Camera className="h-4.5 w-4.5" weight="fill" />
-                )}
-                <span>{mySlotDone ? 'Retake' : 'Add photo'}</span>
-              </button>
-            </div>
-
-            {!partnerSlotDone && (
-              <button
-                type="button"
-                onClick={handleNudgePartner}
-                className="app-well mt-3 flex h-10 w-full items-center justify-center gap-2 text-[12.5px] font-semibold text-[var(--accent)] active:scale-[0.985]"
-              >
-                <BellRinging className="h-4 w-4" weight="duotone" />
-                <span>Send mandatory photo alert to {partnerName}</span>
-              </button>
-            )}
-            </div>
-          </motion.div>
-
-          {/* Morning & Evening Side-by-Side Photo Slots */}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {slots.map((slot, slotIdx) => {
-              const SlotIcon = slot.Icon;
-              const slotData = todayRecord?.[slot.id] || {};
-              const myEntry = slotData[me];
-              const partnerEntry = slotData[partnerKey];
-              const isCurrentWindow = activeSlot === slot.id;
-
-              return (
-                <motion.div
-                  key={slot.id}
-                  {...m3CardProps(slotIdx + 1)}
-                  className={`app-card relative overflow-hidden p-4 sm:p-5 ${
-                    isCurrentWindow ? '!border-[var(--accent)]/50' : ''
-                  }`}
+            {(!myPhoto || !partnerPhoto) && <div className="daily-hero-controls">
+              {!myPhoto && <div className="daily-capture-row">
+                <input
+                  type="text"
+                  value={noteDraft}
+                  onChange={(e) => {
+                    setNoteDraft(e.target.value);
+                    if (e.target.value.trim()) notifyTyping();
+                    else stopTyping();
+                  }}
+                  onBlur={stopTyping}
+                  aria-label="Optional photo note"
+                  placeholder="Add a note (optional)"
+                  className="app-input h-11 min-w-0 px-3 text-base placeholder:text-[var(--text-muted)] select-text"
+                />
+                <button
+                  type="button"
+                  disabled={Boolean(uploadingSlot)}
+                  onClick={() => notificationFocus?.share?.file ? handleUploadPhoto(photoSlot, notificationFocus.share.file) : openCameraForSlot(photoSlot)}
+                  className="daily-capture-button"
                 >
-                  <CardArtwork src={slot.artSrc} opacity={0.22} />
-                  <div className="relative z-10">
-                  <div className="mb-3.5 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-3">
-                      <SlotIcon className="h-9 w-9 shrink-0" />
-                      <div>
-                        <h3 className="m-0 text-[15px] font-semibold text-[var(--text-primary)]">
-                          {slot.title}
-                        </h3>
-                        <div className="text-[11.5px] text-[var(--text-muted)]">{slot.windowText}</div>
-                      </div>
-                    </div>
+                  {uploadingSlot === photoSlot
+                    ? <CircleNotch size={16} className="animate-spin" aria-hidden="true" />
+                    : <Camera size={17} weight="fill" aria-hidden="true" />}
+                  {notificationFocus?.share?.file ? "Post shared photo" : "Add photo"}
+                </button>
+              </div>}
+              {!partnerPhoto && (
+                <button type="button" onClick={handleNudgePartner} className="daily-reminder">
+                  <BellRinging size={17} aria-hidden="true" />
+                  Remind {partnerName}
+                </button>
+              )}
+            </div>}
+          </motion.section>
 
-                    <button
-                      type="button"
-                      disabled={Boolean(uploadingSlot)}
-                      onClick={() => openCameraForSlot(slot.id)}
-                      className="inline-flex h-8.5 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 text-[11.5px] font-semibold text-[var(--text-primary)] active:scale-95"
-                    >
-                      <Camera className="h-3.5 w-3.5 text-[var(--accent)]" weight="fill" />
-                      <span>{myEntry?.imageUrl ? 'Update' : 'Click'}</span>
-                    </button>
-                  </div>
+          <DailyWeatherCard
+            me={me}
+            partnerName={partnerName}
+            myLocation={myLocation}
+            partnerLocation={partnerLocation}
+            isOnline={isOnline}
+            onFeedback={showToast}
+          />
+
+          <motion.section {...m3CardProps(1)} className="daily-card daily-panel" aria-labelledby="daily-photos-title">
+            <div className="relative z-10">
+              <div className="daily-panel-heading">
+                <h3 id="daily-photos-title" className="m-0 text-[15px] font-semibold">Today’s photos</h3>
+              </div>
 
                   <div className="grid grid-cols-2 gap-3">
                     {[
-                      { key: me, name: `${myName} (You)`, entry: myEntry, isSelf: true },
-                      { key: partnerKey, name: partnerName, entry: partnerEntry, isSelf: false }
+                      { key: me, name: `${myName} (You)`, entry: myPhoto?.entry, isSelf: true },
+                      { key: partnerKey, name: partnerName, entry: partnerPhoto?.entry, isSelf: false }
                     ].map((card) => {
                       const safeUrl = sanitizeImageUrl(card.entry?.imageUrl);
                       return (
                         <div
                           key={card.key}
-                          className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-well)]"
+                          className="daily-photo-tile"
                         >
                           {loading && !safeUrl ? (
-                            <SkeletonBlock className="aspect-[3/4] w-full rounded-none" />
+                            <SkeletonBlock className="daily-photo-aspect w-full rounded-none" />
                           ) : safeUrl ? (
                             <button
                               type="button"
                               onClick={() => {
                                 setLightboxPhoto({
                                   src: safeUrl,
-                                  title: `${card.name} · ${slot.title}`,
+                                  title: `${card.name} · Daily photo`,
                                   note: card.entry?.note,
                                   at: card.entry?.at
                                 });
                               }}
-                              className="relative aspect-[3/4] w-full overflow-hidden text-left"
+                              className="relative daily-photo-aspect w-full overflow-hidden text-left"
                             >
                               <img src={safeUrl} alt={card.name} className="h-full w-full object-cover" />
                               <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent p-2.5 text-white">
@@ -520,8 +489,8 @@ const DailyCheckinView = memo(function DailyCheckinView({
                           ) : card.isSelf ? (
                             <button
                               type="button"
-                              onClick={() => openCameraForSlot(slot.id)}
-                              className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-2 p-3 text-center text-[var(--text-muted)]"
+                              onClick={() => openCameraForSlot(photoSlot)}
+                              className="flex daily-photo-aspect w-full flex-col items-center justify-center gap-2 p-3 text-center text-[var(--text-muted)]"
                             >
                               <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent)]/15 text-[var(--accent)]">
                                 <Camera className="h-5 w-5" weight="duotone" />
@@ -529,10 +498,10 @@ const DailyCheckinView = memo(function DailyCheckinView({
                               <span className="text-[12px] font-semibold text-[var(--text-primary)]">
                                 {card.name}
                               </span>
-                              <span className="text-[10.5px]">Tap to click photo</span>
+                              <span className="text-[10.5px]">Take your photo</span>
                             </button>
                           ) : (
-                            <div className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-1.5 p-3 text-center text-[var(--text-muted)]">
+                            <div className="flex daily-photo-aspect w-full flex-col items-center justify-center gap-1.5 p-3 text-center text-[var(--text-muted)]">
                               <span className="text-[12px] font-semibold text-[var(--text-primary)]">
                                 {card.name}
                               </span>
@@ -543,19 +512,15 @@ const DailyCheckinView = memo(function DailyCheckinView({
                       );
                     })}
                   </div>
-                  </div>
-                </motion.div>
-              );
-            })}
-          </div>
+            </div>
+          </motion.section>
 
           {/* Interactive Photo Calendar (check-in memories + special days & reminders) */}
-          <motion.div {...m3CardProps(3)} className="app-card relative overflow-hidden p-4 sm:p-5">
-            <CardArtwork src="/us-cards/specialdays.webp" opacity={0.18} />
+          <motion.div {...m3CardProps(3)} className="daily-card daily-panel daily-calendar" data-notification-anchor="daily-calendar">
             <div className="relative z-10">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <CalendarBlank className="h-5 w-5 text-[var(--accent)]" weight="duotone" />
+              <div className="daily-panel-heading">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Premium3DIcon name="calendar" size={34} />
                   <div>
                     <h3 className="m-0 text-[15px] font-semibold text-[var(--text-primary)]">
                       Photo calendar
@@ -565,7 +530,7 @@ const DailyCheckinView = memo(function DailyCheckinView({
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2 py-1">
+                <div className="daily-calendar-month">
                   <button
                     type="button"
                     onClick={() => {
@@ -575,11 +540,11 @@ const DailyCheckinView = memo(function DailyCheckinView({
                       setCalMonth(dt.getMonth());
                     }}
                     aria-label="Previous month"
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--text-primary)] cursor-pointer"
+                    className="daily-calendar-arrow"
                   >
                     <CaretLeft className="h-3.5 w-3.5" weight="bold" />
                   </button>
-                  <span className="px-1 text-[11.5px] font-semibold">
+                  <span className="daily-calendar-month-label">
                     {new Date(calYear, calMonth, 1).toLocaleDateString([], { month: 'short', year: 'numeric' })}
                   </span>
                   <button
@@ -591,7 +556,7 @@ const DailyCheckinView = memo(function DailyCheckinView({
                       setCalMonth(dt.getMonth());
                     }}
                     aria-label="Next month"
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--text-primary)] cursor-pointer"
+                    className="daily-calendar-arrow"
                   >
                     <CaretRight className="h-3.5 w-3.5" weight="bold" />
                   </button>
@@ -614,6 +579,9 @@ const DailyCheckinView = memo(function DailyCheckinView({
                     <button
                       key={cell.dateKey}
                       type="button"
+                      aria-label={formatDayShort(cell.dateKey)}
+                      aria-pressed={isSelected}
+                      aria-current={isToday ? 'date' : undefined}
                       onClick={() => {
                         haptic?.(6);
                         setSelectedCalDay(cell.dateKey);
@@ -630,7 +598,7 @@ const DailyCheckinView = memo(function DailyCheckinView({
                     >
                       {cell.thumb ? (
                         <>
-                          <img src={cell.thumb} alt={cell.dateKey} className="h-full w-full object-cover" />
+                          <img loading="lazy" decoding="async" src={cell.thumb} alt={cell.dateKey} className="h-full w-full object-cover" />
                           <span className="font-mono-num absolute top-0.5 left-1 rounded bg-black/55 px-1 text-[9px] text-white">
                             {cell.day}
                           </span>
@@ -656,10 +624,10 @@ const DailyCheckinView = memo(function DailyCheckinView({
                   <span className="text-[12px] font-semibold text-[var(--text-primary)]">
                     {formatDayShort(selectedCalInfo.dateKey)}
                   </span>
-                  <span className="text-[11px] text-[var(--text-muted)]">
+                  <span className="daily-calendar-status text-[11px] text-[var(--text-muted)]">
                     {selectedCalInfo.occasions.length > 0
                       ? `${selectedCalInfo.occasions.length} special occasion`
-                      : selectedCalInfo.record
+                      : selectedPhotos.length > 0
                         ? 'Photos saved'
                         : 'No photo yet'}
                   </span>
@@ -700,33 +668,25 @@ const DailyCheckinView = memo(function DailyCheckinView({
                   </div>
                 ))}
 
-                {selectedCalInfo.record && (
-                  <div className="flex items-center gap-1.5">
-                    {[
-                      { entry: selectedCalInfo.record.morning?.anuj, label: 'Anuj Morning' },
-                      { entry: selectedCalInfo.record.morning?.anvesha, label: 'Anvesha Morning' },
-                      { entry: selectedCalInfo.record.evening?.anuj, label: 'Anuj Evening' },
-                      { entry: selectedCalInfo.record.evening?.anvesha, label: 'Anvesha Evening' }
-                    ].map((cell, idx) => {
-                      const safe = sanitizeImageUrl(cell.entry?.imageUrl);
-                      return safe ? (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() =>
-                            setLightboxPhoto({
-                              src: safe,
-                              title: `${formatDayShort(selectedCalInfo.dateKey)} · ${cell.label}`,
-                              note: cell.entry?.note,
-                              at: cell.entry?.at
-                            })
-                          }
-                          className="h-11 w-11 overflow-hidden rounded-xl border border-[var(--border-subtle)] cursor-pointer"
-                        >
-                          <img src={safe} alt={cell.label} className="h-full w-full object-cover" />
-                        </button>
-                      ) : null;
-                    })}
+                {selectedPhotos.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {selectedPhotos.map(({ entry, label, src }) => (
+                      <button
+                        key={label}
+                        type="button"
+                        onClick={() =>
+                          setLightboxPhoto({
+                            src,
+                            title: `${formatDayShort(selectedCalInfo.dateKey)} · ${label}`,
+                            note: entry.note,
+                            at: entry.at
+                          })
+                        }
+                        className="h-11 w-11 overflow-hidden rounded-xl border border-[var(--border-subtle)] cursor-pointer"
+                      >
+                        <img src={src} alt={label} className="h-full w-full object-cover" />
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>
@@ -735,8 +695,7 @@ const DailyCheckinView = memo(function DailyCheckinView({
 
           {/* Past Days Check-In Log */}
           {historyDays.length > 0 && (
-            <motion.div {...m3CardProps(4)} className="app-card relative overflow-hidden p-4.5">
-              <CardArtwork src="/us-cards/specialdays.webp" opacity={0.2} />
+            <motion.div {...m3CardProps(4)} className="daily-card daily-panel">
               <div className="relative z-10">
               <h3 className="m-0 mb-3 text-[15px] font-semibold text-[var(--text-primary)]">
                 Recent days
@@ -772,7 +731,7 @@ const DailyCheckinView = memo(function DailyCheckinView({
                             }}
                             className="h-10 w-10 overflow-hidden rounded-xl border border-[var(--border-subtle)]"
                           >
-                            <img src={safe} alt={cell.label} className="h-full w-full object-cover" />
+                            <img loading="lazy" decoding="async" src={safe} alt={cell.label} className="h-full w-full object-cover" />
                           </button>
                         ) : (
                           <span
@@ -794,15 +753,15 @@ const DailyCheckinView = memo(function DailyCheckinView({
         </div>
       </PullToRefresh>
 
-      {/* In-App Camera for Morning / Evening Check-In */}
+      {/* In-app daily photo camera */}
       {Boolean(cameraSlot) && (
         <Suspense fallback={null}>
           <CameraCaptureModal
             open={Boolean(cameraSlot)}
-            title={cameraSlot === 'morning' ? 'Morning check-in photo' : 'Evening photo check-in'}
+            title="Daily check-in photo"
             onClose={() => setCameraSlot(null)}
             onCapture={(file) => {
-              const slot = cameraSlot || activeSlot;
+              const slot = cameraSlot || photoSlot;
               return handleUploadPhoto(slot, file);
             }}
             haptic={haptic}

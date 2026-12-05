@@ -132,7 +132,7 @@ class AttachmentQueueService {
   async uploadAttachment(attachmentId, onProgress = null) {
     const record = await LocalDatabase.get('attachments', attachmentId);
     if (!record) return null;
-    if (record.remoteUrl && record.uploadStatus === ATTACHMENT_STATUS.METADATA_SYNCED) {
+    if (record.remoteUrl && [ATTACHMENT_STATUS.UPLOADED, ATTACHMENT_STATUS.METADATA_SYNCED].includes(record.uploadStatus)) {
       return record;
     }
 

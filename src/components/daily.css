@@ -1,0 +1,168 @@
+.daily-dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  width: min(100%, 40rem);
+  margin-inline: auto;
+}
+.daily-profile-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.daily-profile-button > :is(img, .avatar-chip-fallback) {
+  border: 2px solid var(--surface-card-strong);
+}
+.daily-experience .avatar-chip-fallback {
+  background: var(--accent-tint) !important;
+  color: var(--accent);
+}
+.daily-experience :is(button, input, a):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.daily-hero-banner {
+  display: grid;
+  justify-items: center;
+  gap: .375rem;
+  padding: .875rem .875rem .75rem;
+  border-radius: calc(1rem - 1px) calc(1rem - 1px) 0 0;
+  background: linear-gradient(180deg, transparent 12%, var(--surface-card) 100%), url('/us-cards/editorial-sky.webp') center 38% / cover;
+  text-align: center;
+}
+:is([data-theme="dark"], [data-theme="romance"]) .daily-hero-banner {
+  background-image: linear-gradient(180deg, rgba(30, 19, 35, .56), var(--surface-card) 100%), url('/us-cards/editorial-sky.webp');
+}
+.daily-hero-meta {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  gap: .5rem;
+  font-size: .75rem;
+  font-weight: 650;
+}
+.daily-hero-meta span {
+  padding: .25rem .65rem;
+  border-radius: 999px;
+  background: var(--surface-card);
+  color: var(--accent);
+}
+.daily-hero-banner h2 {
+  font: italic 500 clamp(1.375rem, 5vw, 1.85rem)/1.15 var(--font-serif, Georgia, serif);
+  overflow-wrap: anywhere;
+}
+.daily-hero-banner p, .daily-done {
+  color: var(--text-muted);
+  font-size: .8125rem;
+}
+.daily-done {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  color: var(--status-success);
+  font-weight: 650;
+}
+.daily-hero-controls {
+  display: grid;
+  gap: .5rem;
+  padding: .25rem clamp(.75rem, 3.5vw, 1.25rem) .875rem;
+}
+.daily-capture-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .5rem;
+}
+.daily-capture-button, .daily-reminder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  min-height: 44px;
+  border-radius: .75rem;
+  padding: .375rem .75rem;
+  font-size: .8125rem;
+  font-weight: 650;
+}
+.daily-capture-button {
+  background: var(--accent);
+  color: var(--accent-ink);
+  white-space: nowrap;
+}
+.daily-reminder {
+  justify-self: center;
+  color: var(--accent);
+  text-align: center;
+}
+.daily-capture-button:disabled { opacity: .55; }
+.daily-panel {
+  padding: clamp(.75rem, 3.5vw, 1.25rem);
+}
+.daily-panel-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .75rem;
+}
+.daily-panel h3 {
+  font: 600 1.0625rem/1.2 var(--font-serif, Georgia, serif);
+  overflow-wrap: anywhere;
+}
+.daily-photo-tile {
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: .875rem;
+  background: var(--surface-well);
+}
+.daily-photo-aspect {
+  aspect-ratio: 4 / 3;
+  min-height: 7.25rem;
+}
+.daily-calendar-month {
+  display: flex;
+  gap: .125rem;
+  align-items: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: .75rem;
+  background: var(--surface-well);
+}
+.daily-calendar-arrow {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 44px;
+  border-radius: .625rem;
+}
+.daily-calendar-month-label {
+  padding-inline: .125rem;
+  font-weight: 650;
+  font-size: .75rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.daily-weather {
+  --weather-tint: var(--accent-tint);
+  display: grid;
+  gap: .625rem;
+  padding: 1rem;
+  background: linear-gradient(125deg, var(--weather-tint), var(--surface-card) 78%);
+}
+.daily-weather[data-weather="clear"] { --weather-tint: color-mix(in srgb, #f5b456 22%, var(--surface-card)); }
+.daily-weather[data-night="true"] { --weather-tint: color-mix(in srgb, #9a83dd 22%, var(--surface-card)); }
+.daily-weather[data-weather="rain"], .daily-weather[data-weather="storm"] {
+  --weather-tint: color-mix(in srgb, #74a3df 22%, var(--surface-card));
+}
+.daily-weather[data-weather="fog"], .daily-weather[data-weather="snow"], .daily-weather[data-weather="cloud"] {
+  --weather-tint: color-mix(in srgb, #9caec3 22%, var(--surface-card));
+}
+.daily-weather-reading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.daily-weather-reading svg { flex: none; color: var(--accent); }
+.daily-weather h3 { font-size: .875rem; font-weight: 650; }
+.daily-weather-reading p, .daily-weather-tip { font-size: .8125rem; color: var(--text-muted); }
+.daily-weather-reading strong { margin-inline-end: .375rem; font-size: 1.625rem; color: var(--text-primary); }
+.daily-weather .daily-reminder { justify-self: start; }

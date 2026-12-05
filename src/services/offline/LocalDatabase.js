@@ -133,6 +133,7 @@ class LocalDatabaseManager {
           .filter((w) => w?.id && w.id !== 'w-default' && w?.text)
           .map((w) => ({
             messageId: w.id,
+            legacyWhisper: true,
             conversationId: 'main',
             senderId: w.from || 'anuj',
             messageType: 'text',
@@ -222,6 +223,12 @@ class LocalDatabaseManager {
     const res = await db.put(table, record);
     this._emitChange(table);
     return res;
+  }
+
+  async putTogether(entries) {
+    const db = await this.getAdapter();
+    await db.putTogether(entries);
+    for (const table of new Set(entries.map(entry => entry.table))) this._emitChange(table);
   }
 
   async bulkPut(table, records = []) {

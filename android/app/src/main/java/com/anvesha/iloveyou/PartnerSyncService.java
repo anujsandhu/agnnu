@@ -38,13 +38,14 @@ import java.util.Locale;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class PartnerSyncService extends Service implements LocationListener {
 
     public static final String PREFS_NAME = "agnnu_bg_sync_prefs";
     private static final String CHANNEL_BG = "agnnu_bg_live_v1";
-    private static final String CHANNEL_ALERTS = "agnnu_partner_alerts_v1";
+    private static final String CHANNEL_ALERTS = "agnnu_partner_alerts_v2";
     private static final String CHANNEL_TYPING = "agnnu_partner_typing_v1";
     private static final String CHANNEL_ALARM = "agnnu_partner_alarm_v1";
     private static final int FOREGROUND_NOTIF_ID = 7001;
@@ -73,18 +74,35 @@ public class PartnerSyncService extends Service implements LocationListener {
     private String lastStatusFingerprint = "";
     private long lastStatusSentAt = 0;
     private int consecutivePollFailures = 0;
+    private String activeMe = "";
     private BroadcastReceiver deviceStateReceiver = null;
 
     public static boolean isRunning() {
         return running;
     }
 
+    public static String resolveEffectiveMe(SharedPreferences prefs) {
+        if (prefs == null) return "";
+        String ownerRole = prefs.getString("ownerRole", "");
+        if ("anuj".equals(ownerRole) || "anvesha".equals(ownerRole)) {
+            return ownerRole;
+        }
+        return prefs.getString("me", "");
+    }
+
     public static void start(Context context) {
+        start(context, false);
+    }
+
+    public static void start(Context context, boolean identityChanged) {
         if (context == null) return;
         try {
             SharedPreferences prefs = AgnnuSecurePrefs.open(context, PREFS_NAME);
             if (!prefs.getBoolean("enabled", true)) return;
             Intent intent = new Intent(context, PartnerSyncService.class);
+            if (identityChanged) {
+                intent.putExtra("identityChanged", true);
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 ContextCompat.startForegroundService(context, intent);
             } else {
@@ -171,6 +189,33 @@ public class PartnerSyncService extends Service implements LocationListener {
         }
 
         ensureLocationUpdates(prefs);
+
+        String resolvedMe = resolveEffectiveMe(prefs);
+        boolean identityChanged = (intent != null && intent.getBooleanExtra("identityChanged", false))
+            || (!resolvedMe.isEmpty() && !resolvedMe.equals(activeMe));
+        if (identityChanged && !resolvedMe.isEmpty()) {
+            activeMe = resolvedMe;
+            lastSentLat = 0;
+            lastSentLng = 0;
+            lastSentLocAt = 0;
+            lastStatusFingerprint = "";
+            lastStatusSentAt = 0;
+            baselineLoaded = false;
+            AgnnuWidgetStore.clearDistanceOnIdentityChange(this);
+            if (executor != null && !executor.isShutdown()) {
+                executor.execute(() -> {
+                    pushDeviceStatusIfChanged(true, "on");
+                    SharedPreferences latestPrefs = AgnnuSecurePrefs.open(this, PREFS_NAME);
+                    if (latestPrefs.getBoolean("sharingLocation", true) && hasLocationPermission()) {
+                        Location best = AppPermissionsPlugin.readBestLastLocation(this);
+                        if (best != null) {
+                            pushLocationIfNeeded(best);
+                        }
+                    }
+                    pollCoupleSignalsSafely();
+                });
+            }
+        }
         return START_STICKY;
     }
 
@@ -242,7 +287,8 @@ public class PartnerSyncService extends Service implements LocationListener {
         if (!prefs.getBoolean("enabled", true)) return false;
         String projectId = prefs.getString("projectId", "");
         String apiKey = prefs.getString("apiKey", "");
-        String me = prefs.getString("me", "");
+        String me = resolveEffectiveMe(prefs);
+        String deviceId = prefs.getString("deviceId", "");
         if (projectId.isEmpty() || apiKey.isEmpty() || me.isEmpty()) return false;
 
         JSObject st = AppPermissionsPlugin.readLocalDeviceStatus(ctx, powerState);
@@ -275,6 +321,10 @@ public class PartnerSyncService extends Service implements LocationListener {
             statusFields.put("network", new JSONObject().put("stringValue", network));
             statusFields.put("powerState", new JSONObject().put("stringValue", pwr));
             statusFields.put("platform", new JSONObject().put("stringValue", "Android"));
+            statusFields.put("ownerRole", new JSONObject().put("stringValue", me));
+            if (!deviceId.isEmpty()) {
+                statusFields.put("deviceId", new JSONObject().put("stringValue", deviceId));
+            }
             statusFields.put("updatedAt", new JSONObject().put("integerValue", String.valueOf(now)));
             if (battery >= 0) {
                 statusFields.put("batteryPct", new JSONObject().put("integerValue", String.valueOf(battery)));
@@ -329,7 +379,7 @@ public class PartnerSyncService extends Service implements LocationListener {
         if (!prefs.getBoolean("enabled", true)) return;
         String projectId = prefs.getString("projectId", "");
         String apiKey = prefs.getString("apiKey", "");
-        String me = prefs.getString("me", "");
+        String me = resolveEffectiveMe(prefs);
         if (projectId.isEmpty() || apiKey.isEmpty() || me.isEmpty()) return;
 
         JSObject st = AppPermissionsPlugin.readLocalDeviceStatus(this, powerState);
@@ -384,6 +434,7 @@ public class PartnerSyncService extends Service implements LocationListener {
         );
         alerts.setDescription("Simple alerts when your partner sends a message or photo");
         alerts.enableVibration(true);
+        alerts.setSound(AgnnuNotificationSound.uri(this), AgnnuNotificationSound.attributes());
         nm.createNotificationChannel(alerts);
 
         NotificationChannel typing = new NotificationChannel(
@@ -410,6 +461,7 @@ public class PartnerSyncService extends Service implements LocationListener {
     private Notification buildOngoingNotification(SharedPreferences prefs) {
         String partnerName = prefs.getString("partnerName", "your partner");
         Intent openIntent = new Intent(this, MainActivity.class);
+        openIntent.putExtra("agnnu_notification_target", "connection");
         openIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(
             this,
@@ -515,7 +567,8 @@ public class PartnerSyncService extends Service implements LocationListener {
 
         String projectId = prefs.getString("projectId", "");
         String apiKey = prefs.getString("apiKey", "");
-        String me = prefs.getString("me", "");
+        String me = resolveEffectiveMe(prefs);
+        String deviceId = prefs.getString("deviceId", "");
         if (projectId.isEmpty() || apiKey.isEmpty() || me.isEmpty()) return false;
 
         double lat = Math.round(loc.getLatitude() * 100000.0) / 100000.0;
@@ -532,6 +585,10 @@ public class PartnerSyncService extends Service implements LocationListener {
             locFields.put("lat", new JSONObject().put("doubleValue", lat));
             locFields.put("lng", new JSONObject().put("doubleValue", lng));
             locFields.put("updatedAt", new JSONObject().put("integerValue", String.valueOf(now)));
+            locFields.put("ownerRole", new JSONObject().put("stringValue", me));
+            if (!deviceId.isEmpty()) {
+                locFields.put("deviceId", new JSONObject().put("stringValue", deviceId));
+            }
 
             JSONObject partnerMap = new JSONObject();
             partnerMap.put("mapValue", new JSONObject().put("fields", locFields));
@@ -599,9 +656,13 @@ public class PartnerSyncService extends Service implements LocationListener {
 
         String projectId = prefs.getString("projectId", "");
         String apiKey = prefs.getString("apiKey", "");
-        String me = prefs.getString("me", "");
-        String partnerId = prefs.getString("partnerId", "anuj".equals(me) ? "anvesha" : "anuj");
-        String partnerName = prefs.getString("partnerName", "anvesha".equals(partnerId) ? "Anvesha" : "Anuj");
+        String me = resolveEffectiveMe(prefs);
+        String partnerId = ("anuj".equals(me) || "anvesha".equals(me))
+            ? ("anuj".equals(me) ? "anvesha" : "anuj")
+            : prefs.getString("partnerId", "anvesha");
+        String defaultPartnerName = "anvesha".equals(partnerId) ? "Anvesha" : "Anuj";
+        String storedPartnerName = prefs.getString("partnerName", defaultPartnerName);
+        String partnerName = storedPartnerName.isEmpty() ? defaultPartnerName : storedPartnerName;
         if (projectId.isEmpty() || apiKey.isEmpty() || me.isEmpty()) return;
 
         String endpoint = String.format(
@@ -656,7 +717,7 @@ public class PartnerSyncService extends Service implements LocationListener {
         // 1. Partner Typing Detection (simple silent notification while typing)
         JSONObject partnerTyping = getMapFields(getMapFields(fields, "typing"), partnerId);
         long typingAt = partnerTyping != null ? optLong(partnerTyping, "at") : 0;
-        boolean typingFresh = typingAt > 0 && (now - typingAt) < 12_000L;
+        boolean typingFresh = typingAt > 0 && (now - typingAt) < 12_000L && optBool(partnerTyping, "active");
 
         // 2. Partner Activity Detection (only notify when a photo is sent)
         JSONObject lastActivity = getMapFields(fields, "lastActivity");
@@ -678,6 +739,10 @@ public class PartnerSyncService extends Service implements LocationListener {
         String whisperId = secretWhisper != null ? optString(secretWhisper, "id") : "";
         String whisperFrom = secretWhisper != null ? optString(secretWhisper, "from") : "";
         String whisperText = secretWhisper != null ? optString(secretWhisper, "text") : "";
+        JSONObject attachmentField = secretWhisper != null ? secretWhisper.optJSONObject("attachmentUrls") : null;
+        JSONObject attachmentArray = attachmentField != null ? attachmentField.optJSONObject("arrayValue") : null;
+        JSONArray whisperPhotos = attachmentArray != null ? attachmentArray.optJSONArray("values") : null;
+        boolean hasWhisperPhoto = whisperPhotos != null && whisperPhotos.length() > 0;
         long whisperAt = secretWhisper != null
             ? Math.max(optLong(secretWhisper, "at"), optLong(secretWhisper, "createdAt"))
             : 0;
@@ -713,7 +778,7 @@ public class PartnerSyncService extends Service implements LocationListener {
                         TYPING_NOTIF_ID,
                         partnerName + " is typing…",
                         "Writing a message for you",
-                        false
+                        false, destinationForTyping(optString(partnerTyping, "target")), ""
                     );
                 }
             } else {
@@ -728,12 +793,20 @@ public class PartnerSyncService extends Service implements LocationListener {
                 && !actId.equals(lastSeenActivityId)
                 && !me.equals(actWho)
                 && (now - actAt) < 180_000L) {
+                JSONObject destination = getMapFields(lastActivity, "destination");
+                boolean hasDestination = destination != null && actId.equals(optString(destination, "activityId"));
+                String legacySlot = actLabel.startsWith("Morning photo") ? "morning"
+                    : actLabel.startsWith("Evening photo") ? "evening" : "";
                 postPartnerNotification(
                     CHANNEL_ALERTS,
                     7101,
                     partnerName + " sent a photo 📸",
                     actLabel.isEmpty() ? "Tap to view" : actLabel,
-                    false
+                    false,
+                    hasDestination ? optString(destination, "target") : legacySlot.isEmpty() ? "album" : "checkin",
+                    hasDestination ? optString(destination, "itemId") : "",
+                    hasDestination ? optString(destination, "slot") : legacySlot,
+                    hasDestination ? optString(destination, "dateKey") : ""
                 );
             }
 
@@ -743,7 +816,7 @@ public class PartnerSyncService extends Service implements LocationListener {
                     7103,
                     partnerName + " is buzzing you 🚨",
                     alarmMsg.isEmpty() ? "Check your phone!" : alarmMsg,
-                    true
+                    true, "signal", alarmId
                 );
             }
 
@@ -751,7 +824,7 @@ public class PartnerSyncService extends Service implements LocationListener {
                 && !"w-default".equals(whisperId)
                 && !whisperId.equals(lastSeenWhisperId)
                 && !me.equals(whisperFrom)
-                && !whisperText.isEmpty()
+                && (!whisperText.isEmpty() || hasWhisperPhoto)
                 && (now - whisperAt) < 180_000L) {
                 try {
                     NotificationManagerCompat.from(this).cancel(TYPING_NOTIF_ID);
@@ -761,8 +834,8 @@ public class PartnerSyncService extends Service implements LocationListener {
                     CHANNEL_ALERTS,
                     7104,
                     partnerName + " sent a message",
-                    whisperText,
-                    false
+                    whisperText.isEmpty() ? "📷 Photo" : whisperText,
+                    false, "chat", whisperId
                 );
             }
 
@@ -778,7 +851,7 @@ public class PartnerSyncService extends Service implements LocationListener {
                     7106,
                     notifTitle,
                     aiPushBody,
-                    false
+                    false, "weather_care".equals(optString(lastAiPush, "triggerReason")) ? "checkin" : "connection", ""
                 );
             }
         }
@@ -790,13 +863,35 @@ public class PartnerSyncService extends Service implements LocationListener {
         if (!aiPushId.isEmpty()) lastSeenAiPushId = aiPushId;
     }
 
-    private void postPartnerNotification(String channelId, int notifId, String title, String body, boolean urgent) {
+    private static String destinationForTyping(String context) {
+        switch (context) {
+            case "daily": return "checkin";
+            case "alarm": return "signal";
+            case "question": return "reflection";
+            case "note":
+            case "love-note": return "letters";
+            case "bucket": return "plans";
+            default: return "chat";
+        }
+    }
+
+    private void postPartnerNotification(String channelId, int notifId, String title, String body,
+                                         boolean urgent, String target, String itemId) {
+        postPartnerNotification(channelId, notifId, title, body, urgent, target, itemId, "", "");
+    }
+
+    private void postPartnerNotification(String channelId, int notifId, String title, String body,
+                                         boolean urgent, String target, String itemId, String slot, String dateKey) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
             return;
         }
         Intent openIntent = new Intent(this, MainActivity.class);
+        openIntent.putExtra("agnnu_notification_target", target);
+        openIntent.putExtra("agnnu_notification_item", itemId);
+        openIntent.putExtra("agnnu_notification_slot", slot);
+        openIntent.putExtra("agnnu_notification_date", dateKey);
         openIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(
             this,
@@ -814,6 +909,9 @@ public class PartnerSyncService extends Service implements LocationListener {
             .setPriority(urgent ? NotificationCompat.PRIORITY_MAX : NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pi);
 
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O && CHANNEL_ALERTS.equals(channelId)) {
+            builder.setSound(AgnnuNotificationSound.uri(this));
+        }
         if (urgent) {
             builder.setCategory(NotificationCompat.CATEGORY_ALARM);
         }

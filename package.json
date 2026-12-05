@@ -1,6 +1,6 @@
 {
   "name": "anvesha-living-ascii-portrait",
-  "version": "2.6.11",
+  "version": "2.6.13",
   "private": true,
   "type": "module",
   "description": "Mobile-first living i love you & heart emoji portrait PWA",
@@ -8,7 +8,7 @@
     "dev": "node scripts/generate-icons.mjs && node scripts/generate-version.mjs && vite --host",
     "build": "node scripts/generate-icons.mjs && node scripts/generate-version.mjs && vite build",
     "lint": "eslint src api scripts",
-    "test": "node --test project-intelligence/scripts/project-intelligence.test.mjs scripts/agnnu-v4.test.mjs scripts/agnnu-v5.test.mjs scripts/agnnu-security.test.mjs scripts/agnnu-p3-perf.test.mjs",
+    "test": "node --test project-intelligence/scripts/project-intelligence.test.mjs scripts/agnnu-v4.test.mjs scripts/agnnu-v5.test.mjs scripts/agnnu-security.test.mjs scripts/agnnu-p3-perf.test.mjs scripts/agnnu-us-collection.test.mjs",
     "preview": "vite preview --host --port 4173",
     "start": "vite preview --host --port 4173",
     "cap:sync": "npm run build && npx cap sync android",

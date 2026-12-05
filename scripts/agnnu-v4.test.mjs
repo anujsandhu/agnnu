@@ -1,5 +1,16 @@
+import { buildProfileInviteUrl, resolveAppApiUrl } from '../src/services/appApi.js';
+import { getDailyPhoto } from '../src/utils/dailyPhoto.js';
+import { describeDailyWeather } from '../src/services/dailyWeather.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
+import {
+  normalizeNotificationTarget,
+  targetForLocalNotification,
+  targetForPhotoActivity,
+  targetForTyping
+} from '../src/utils/notificationTargets.js';
 
 import {
   COLOR_TOKENS,
@@ -12,12 +23,17 @@ import {
   deleteBucketItem,
   detectDeviceBindingFromState,
   getCachedBucketList,
+  getCachedCoupleState,
   getCachedLoveNotes,
   mergeCoupleState,
   mergeWhisperHistory,
+  saveDailyAnswer,
   saveSecretWhisper,
+  saveSongOfTheDay,
   saveWhisperReaction,
   sendAiFlirtNotification,
+  sendCouplePing,
+  subscribeCoupleState,
   updateChatRetentionDays
 } from '../src/services/firestore.js';
 import {
@@ -113,6 +129,74 @@ test('mergeCoupleState merges old coupleLive and new coupleSignals cleanly', () 
   assert.equal(merged.secretWhisper.text, 'New whisper');
 });
 
+test('daily answers reflect immediately and keep the first answer for each partner', async () => {
+  installMockBrowserStorage();
+  const dayKey = getIstDateKey();
+  let state;
+  const stop = subscribeCoupleState((next) => { state = next; });
+  try {
+    const pending = saveDailyAnswer(dayKey, 'anuj', '  A walk together  ');
+    assert.equal(state.dailyAnswers[dayKey].anuj, 'A walk together');
+    assert.deepEqual(await pending, { saved: true, alreadyAnswered: false, answer: 'A walk together' });
+    assert.deepEqual(await saveDailyAnswer(dayKey, 'anuj', 'Replacement'), {
+      saved: false, alreadyAnswered: true, answer: 'A walk together'
+    });
+    await saveDailyAnswer(dayKey, 'anvesha', 'Our call');
+    assert.deepEqual(getCachedCoupleState().dailyAnswers[dayKey], {
+      anuj: 'A walk together', anvesha: 'Our call'
+    });
+  } finally {
+    stop();
+  }
+});
+
+test('Daily Moments retains both answers and their question across IST rollover and reload', async () => {
+  installMockBrowserStorage();
+  const today = getIstDateKey();
+  const yesterday = getIstDateKey(Date.now() - 86_400_000);
+  await saveDailyAnswer(yesterday, 'anuj', 'Our walk', 'What made you smile?');
+  await saveDailyAnswer(yesterday, 'anvesha', 'Our call', 'A later prompt must not replace it');
+  const reopened = getCachedCoupleState();
+  assert.deepEqual(reopened.dailyAnswers, {});
+  assert.deepEqual(reopened.dailyMomentHistory[yesterday], {
+    question: 'What made you smile?', anuj: 'Our walk', anvesha: 'Our call'
+  });
+  await saveDailyAnswer(today, 'anuj', 'A quiet morning', 'What felt peaceful?');
+  const next = getCachedCoupleState();
+  assert.equal(next.dailyMomentHistory[today].question, 'What felt peaceful?');
+  assert.equal(next.dailyMomentHistory[yesterday].anvesha, 'Our call');
+});
+
+test('quick pings reach the local signal subscriber with their configured text', async () => {
+  installMockBrowserStorage();
+  let state;
+  const stop = subscribeCoupleState((next) => { state = next; });
+  try {
+    const pending = sendCouplePing('anuj', 'Miss you 🤍', { target: 'connection' });
+    assert.equal(state.lastPing.kind, 'Miss you 🤍');
+    assert.equal(state.lastPing.destination.target, 'connection');
+    assert.equal((await pending).id, state.lastPing.destination.pingId);
+  } finally {
+    stop();
+  }
+});
+
+test('Connection keeps the latest quick message from each partner across reloads', async () => {
+  installMockBrowserStorage();
+  await sendCouplePing('anuj', 'Hug 🫂');
+  await sendCouplePing('anvesha', 'Miss you 🤍', { target: 'connection' });
+  await sendCouplePing('anuj', 'Call me when free', { target: 'connection' });
+  await sendCouplePing('anvesha', 'Coming ✓', { target: 'signal' });
+
+  const state = getCachedCoupleState();
+  assert.equal(state.connectionMessages.anuj.kind, 'Call me when free');
+  assert.equal(state.connectionMessages.anvesha.kind, 'Miss you 🤍');
+  assert.equal(state.lastPing.kind, 'Coming ✓');
+  const legacy = { lastPing: { from: 'anvesha', kind: 'Hug 🫂', at: 20 } };
+  const newer = { connectionMessages: { anuj: { from: 'anuj', kind: 'Call me', at: 25 } } };
+  assert.equal(mergeCoupleState(legacy, newer).connectionMessages.anvesha.kind, 'Hug 🫂');
+});
+
 test('identityPersistence survives wiped localStorage via cookie recovery & device binding', () => {
   const store = installMockBrowserStorage();
   persistIdentityEverywhere({
@@ -181,6 +265,38 @@ test('mergeCoupleState merges songOfTheDay and includes song tile in defaults', 
   );
   assert.equal(merged.songOfTheDay.videoId, 'new22222222');
   assert.equal(merged.songOfTheDay.title, 'New');
+});
+
+test('Soundtrack merges each partner independently and keeps songs from older builds', () => {
+  const olderAnuj = { url: 'https://example.com/older', addedBy: 'anuj', updatedAt: 100 };
+  const newerAnuj = { url: 'https://example.com/newer', addedBy: 'anuj', updatedAt: 300 };
+  const anveshaSong = { url: 'https://example.com/partner', addedBy: 'anvesha', updatedAt: 200 };
+  const live = { songOfTheDay: anveshaSong, songsByPartner: { anuj: newerAnuj } };
+  const signals = { songOfTheDay: olderAnuj, songsByPartner: { anuj: olderAnuj } };
+
+  assert.deepEqual(mergeCoupleState(live, signals).songsByPartner, { anuj: newerAnuj, anvesha: anveshaSong });
+  assert.deepEqual(mergeCoupleState({ songOfTheDay: anveshaSong }).songsByPartner, { anuj: null, anvesha: anveshaSong });
+
+  const recentLegacy = { ...olderAnuj, updatedAt: 400 };
+  assert.deepEqual(mergeCoupleState(live, { songOfTheDay: recentLegacy }).songsByPartner, {
+    anuj: recentLegacy,
+    anvesha: anveshaSong
+  });
+});
+
+test('Saving and changing your Soundtrack leaves your partner’s song intact', async () => {
+  const store = installMockBrowserStorage();
+  const legacySong = { url: 'https://example.com/previous', addedBy: 'anuj', updatedAt: 1 };
+  store.set('anvesha_couple_state_v1', JSON.stringify({ songOfTheDay: legacySong }));
+
+  const firstShare = await saveSongOfTheDay('anvesha', { url: 'https://example.com/first', title: 'First' });
+  assert.deepEqual(getCachedCoupleState().songsByPartner, { anuj: legacySong, anvesha: firstShare });
+  const replacement = await saveSongOfTheDay('anvesha', { url: 'https://example.com/replacement', title: 'Second' });
+
+  assert.deepEqual(getCachedCoupleState().songsByPartner, { anuj: legacySong, anvesha: replacement });
+  assert.deepEqual(getCachedCoupleState().songOfTheDay, replacement);
+  assert.equal(await saveSongOfTheDay('unknown', { url: 'https://example.com/rejected' }), null);
+  assert.deepEqual(getCachedCoupleState().songsByPartner, { anuj: legacySong, anvesha: replacement });
 });
 
 test('getOrCreateDailyHeroLine reuses cached daily line without re-fetching Groq', async () => {
@@ -495,4 +611,157 @@ test('saveSecretWhisper resets reply fields to null when sending subsequent non-
   const nextPlain = await saveSecretWhisper('anuj', 'Miss you', [], { id: 'w-plain' });
   assert.equal(nextPlain.replyToMessageId, null);
   assert.equal(nextPlain.replyPreview, null);
+});
+
+test('notification routing keeps exact destinations and safely handles old reminders', () => {
+  assert.deepEqual(normalizeNotificationTarget({
+    target: 'checkin', slot: 'evening', dateKey: '2024-02-29', body: 'Private message'
+  }), { target: 'checkin', slot: 'evening', dateKey: '2024-02-29' });
+  assert.deepEqual(normalizeNotificationTarget({
+    target: 'chat', itemId: 'message-a_b:123', from: 'Anuj'
+  }), { target: 'chat', itemId: 'message-a_b:123' });
+  assert.deepEqual(normalizeNotificationTarget({
+    target: 'checkin', slot: 'noon', dateKey: '2025-02-29', itemId: '"><img>'
+  }), { target: 'checkin' });
+  assert.equal(normalizeNotificationTarget({ target: 'constructor' }), null);
+  assert.equal(normalizeNotificationTarget({ target: ['chat'] }), null);
+  assert.deepEqual(targetForLocalNotification({ id: 1003 }), { target: 'checkin', slot: 'morning' });
+  assert.deepEqual(targetForLocalNotification({ id: 1004 }), { target: 'checkin', slot: 'evening' });
+  assert.deepEqual(targetForLocalNotification({ id: 5102 }), { target: 'study-reminder' });
+  assert.deepEqual(targetForLocalNotification({
+    id: 1003, extra: { target: 'chat', itemId: 'msg-123' }
+  }), { target: 'chat', itemId: 'msg-123' });
+  assert.deepEqual(targetForLocalNotification({
+    title: 'Partner sent a photo 📸', body: 'Evening photo'
+  }), { target: 'checkin', slot: 'evening' });
+  assert.deepEqual(targetForTyping('note'), { target: 'letters' });
+  assert.deepEqual(targetForTyping('alarm'), { target: 'signal' });
+  assert.deepEqual(targetForPhotoActivity({
+    id: 'photo-2', label: 'Added a new photo',
+    destination: { target: 'album', activityId: 'photo-2', itemId: 'memory-123' }
+  }), { target: 'album', itemId: 'memory-123' });
+  assert.deepEqual(targetForPhotoActivity({
+    id: 'photo-3', label: 'Morning photo 📸',
+    destination: { target: 'album', activityId: 'photo-2', itemId: 'memory-123' }
+  }), { target: 'checkin', slot: 'morning' });
+});
+
+test('service worker focuses an open app, cold-launches with a destination, and can load the cached shell', async () => {
+  const worker = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
+  const origin = 'https://agnnu.example';
+  const scope = origin + '/';
+  const handlers = new Map();
+  const target = { target: 'chat', itemId: 'whisper-123' };
+  const shell = { title: 'Cached shell' };
+  let focused = 0;
+  let closed = 0;
+  let opened;
+  let clients = [{
+    url: scope,
+    focus: async () => { focused++; },
+    postMessage: (message, [port]) => {
+      assert.equal(message.type, 'agnnu:notification-action');
+      assert.equal(message.target.itemId, target.itemId);
+      port.postMessage(true);
+      port.close();
+    }
+  }];
+  runInNewContext(worker, {
+    self: {
+      registration: { scope },
+      location: { origin },
+      addEventListener: (event, fn) => handlers.set(event, fn),
+      clients: {
+        matchAll: async () => clients,
+        openWindow: async (url) => { opened = url; }
+      }
+    },
+    URL, MessageChannel, setTimeout, clearTimeout,
+    fetch: async () => { throw new Error('offline'); },
+    caches: { match: async (request) => request === '/' ? shell : undefined }
+  });
+  const tap = () => new Promise((resolve) => handlers.get('notificationclick')({
+    notification: { data: target, close: () => { closed++; } },
+    waitUntil: resolve
+  }));
+  await tap();
+  assert.equal(focused, 1);
+  assert.equal(opened, undefined);
+  clients = [{ url: 'https://example.com/' }];
+  await tap();
+  assert.equal(closed, 2);
+  assert.deepEqual(JSON.parse(new URL(opened).searchParams.get('agnnuNotice')), target);
+  const response = await new Promise((resolve) => handlers.get('fetch')({
+    request: { method: 'GET', mode: 'navigate', url: opened },
+    respondWith: resolve
+  }));
+  assert.equal(response, shell);
+});
+
+test('daily photos display once per person across both legacy slots', () => {
+  const early = { imageUrl: 'early', at: 5 };
+  const late = { imageUrl: 'late', at: 9 };
+  const row = { morning: { anuj: early, anvesha: late }, evening: { anuj: late } };
+  assert.deepEqual(getDailyPhoto(row, 'anuj'), { entry: late, slot: 'evening' });
+  assert.deepEqual(getDailyPhoto(row, 'anvesha'), { entry: late, slot: 'morning' });
+  assert.equal(getDailyPhoto({}, 'anvesha'), null);
+});
+
+test('weather maps forecast codes to the matching care tip and rejects invalid readings', () => {
+  const weather = (weather_code, is_day = 1) => describeDailyWeather({ weather_code, is_day, temperature_2m: 21.4 });
+  assert.equal(weather(45).theme, 'fog');
+  assert.match(weather(80).tip, /umbrella/);
+  assert.equal(weather(95).theme, 'storm');
+  assert.equal(weather(0, 0).daylight, false);
+  assert.equal(weather(0).temperature, 21);
+  assert.equal(weather(999), null);
+  assert.equal(describeDailyWeather({ weather_code: 0 }), null);
+});
+
+test('Android resolves hosted cloud APIs without optional build-time endpoint variables', () => {
+  const native = { Capacitor: { isNativePlatform: () => true }, location: { protocol: 'https:' } };
+  for (const path of ['/api/pair', '/api/media/sign', '/api/media/destroy', '/api/groq']) {
+    assert.equal(resolveAppApiUrl('', path, native), `https://agunnu.vercel.app${path}`);
+  }
+  assert.equal(resolveAppApiUrl('', '/api/pair', { location: { protocol: 'https:' } }), '/api/pair');
+  assert.equal(resolveAppApiUrl('https://example.com/custom', '/api/pair', native), 'https://example.com/custom');
+});
+
+test('profile invites use the public Agnnu URL and encode the username', () => {
+  assert.equal(buildProfileInviteUrl('anvesha_18nov'), 'https://agunnu.vercel.app/?u=anvesha_18nov');
+  const encoded = new URL(buildProfileInviteUrl('name&role=other'));
+  assert.deepEqual([...encoded.searchParams], [['u', 'name&role=other']]);
+});
+
+test('saved forecast advances offline at the hour, changes night scene and expires', async () => {
+  const { selectSkyForecast, HOUR } = await import('../src/services/skyForecast.js');
+  const start = Date.UTC(2026, 11, 5, 12);
+  const hours = { time: [0, 1, 2].map(i => (start + i * HOUR) / 1000),
+    temperature_2m: [23, 20, 18], weather_code: [0, 63, 45], is_day: [1, 0, 0] };
+  const saved = JSON.parse(JSON.stringify({ data: { hourly: hours } }));
+  assert.equal(selectSkyForecast(saved, start - 1), null);
+  assert.equal(selectSkyForecast(saved, start + HOUR - 1).theme, 'clear');
+  const next = selectSkyForecast(saved, start + HOUR);
+  assert.equal(next.theme, 'rain');
+  assert.equal(next.daylight, false);
+  assert.equal(next.upcoming[0].theme, 'fog');
+  assert.equal(selectSkyForecast(saved, start + 3 * HOUR), null);
+  assert.equal(selectSkyForecast({}, start), null);
+});
+
+test('Daily recovers only tagged Album uploads, preserves original check-ins and separates IST dates and partners', async () => {
+  const { includeAlbumDailyPhotos, getDailyPhoto } = await import('../src/utils/dailyPhoto.js');
+  const at = Date.parse('2026-12-04T18:31:00Z');
+  const album = { id: 'daily-' + at + '-abc', uploadedBy: 'anvesha', createdAt: at, src: 'https://example.test/photo.jpg' };
+  const existing = { dateKey: '2026-12-05', evening: { anuj: { imageUrl: '/mine.jpg', note: 'original note' } } };
+  const rows = includeAlbumDailyPhotos([existing], [album,
+    { ...album, id: 'ordinary', uploadedBy: 'anuj', dailyDateKey: '2026-12-02' },
+    { ...album, id: 'daily-' + at + '-other', uploadedBy: 'anuj' },
+    { ...album, dailyDateKey: '2026-12-04', dailySlot: 'evening' }
+  ]);
+  assert.deepEqual(rows.map(r => r.dateKey), ['2026-12-05', '2026-12-04']);
+  assert.equal(getDailyPhoto(rows[0], 'anuj').entry.note, 'original note');
+  assert.equal(getDailyPhoto(rows[0], 'anvesha').entry.imageUrl, album.src);
+  assert.equal(getDailyPhoto(rows[1], 'anvesha').slot, 'evening');
+  assert.equal(existing.morning, undefined);
 });

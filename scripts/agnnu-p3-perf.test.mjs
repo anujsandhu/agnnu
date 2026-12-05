@@ -12,15 +12,22 @@ import {
 import {
   clearBlobUrlCache,
   getBlobUrlCacheSize,
-  getCachedMediaUrl,
+  acquireCachedMediaUrl,
   revokeCachedMediaUrl
 } from '../src/utils/imageCache.js';
 import {
+  clearPoisonedPartnerTelemetry,
   filterCurrentDailyQuestionEntries,
   mergeCoupleState,
   mergeDailyAnswers,
   saveDailyAnswer
 } from '../src/services/firestore.js';
+import {
+  buildOwnedTelemetryPayload,
+  isPoisonedPartnerEntry,
+  resolveSafePartnerLocation,
+  shouldClearPoisonedPartnerEntry
+} from '../src/utils/locationOwnership.js';
 import { getIstDateKey } from '../src/utils/istTime.js';
 import { getCloudinarySrcSet, getCloudinaryThumbUrl } from '../src/services/cloudinary.js';
 import {
@@ -175,7 +182,9 @@ test('P3.1-A/B/C: StudyTabView preloaded & memoized, listeners/timers cleaned up
   assert.equal(/scheduleIdle[\s\S]*import\('\.\/components\/StudyTabView\.jsx'\)/.test(appSrc), true);
   assert.equal(/memo\(function StudyTabView/.test(studySrc), true);
   assert.equal(/burstTimerRef\.current/.test(whisperSrc) && /tapTimerRef\.current/.test(whisperSrc), true);
-  assert.equal(/observer\?\.disconnect\(\)/.test(portraitSrc) && /removeEventListener\('resize'/.test(portraitSrc), true);
+  assert.equal(/resizeObserver\?\.disconnect\(\)/.test(portraitSrc)
+    && /intersectionObserver\?\.disconnect\(\)/.test(portraitSrc)
+    && /removeEventListener\('resize'/.test(portraitSrc), true);
   assert.equal(/lazy\(\(\)\s*=>\s*import\('\.\/CameraCaptureModal\.jsx'\)\)/.test(profileSrc), true);
 
   // Repeated initMonitoring stays safe & idempotent without network calls when DSN is absent
@@ -191,8 +200,8 @@ test('P3.1-D: Firestore legacy compatibility & Android coupleSignals consumers r
   const workerJava = readSrc('android/app/src/main/java/com/anvesha/iloveyou/AgnnuSyncWorker.java');
 
   // subscribeCoupleState listens to BOTH legacy coupleLive & new coupleSignals
-  assert.equal(/onSnapshot\(\s*doc\(db, \.\.\.COUPLE_DOC_PATH\)/.test(fsSrc), true);
-  assert.equal(/onSnapshot\(\s*doc\(db, \.\.\.COUPLE_SIGNAL_DOC_PATH\)/.test(fsSrc), true);
+  assert.equal(/onCoupleSnapshot\(\s*doc\(db, \.\.\.COUPLE_DOC_PATH\)/.test(fsSrc), true);
+  assert.equal(/onCoupleSnapshot\(\s*doc\(db, \.\.\.COUPLE_SIGNAL_DOC_PATH\)/.test(fsSrc), true);
 
   // All 3 Android native background/widget components consume coupleSignals directly
   assert.equal(/documents\/appSettings\/coupleSignals/.test(syncJava), true);
@@ -220,8 +229,8 @@ test('P3.1-D/G: Image cache shares IDB connection & revokes LRU Blob URLs cleanl
   const imgSrc = readSrc('src/utils/imageCache.js');
   assert.equal(/cachedDbPromise/.test(imgSrc), true);
   assert.equal(/MAX_MEMORY_BLOB_URLS = 48/.test(imgSrc), true);
-  assert.equal(/URL\.revokeObjectURL\?\.\(oldestVal\)/.test(imgSrc), true);
-  assert.equal(await getCachedMediaUrl('https://non-idb.example/photo.jpg'), null);
+  assert.equal(/URL\.revokeObjectURL\(url\)/.test(imgSrc), true);
+  assert.equal(await acquireCachedMediaUrl('https://non-idb.example/photo.jpg'), null);
 
   // Weak-network & offline recovery simulation
   LocalDatabase.setAdapter(new MemoryDatabaseAdapter());
@@ -330,19 +339,19 @@ test('Lightboxes portal cleanly, Study cards carry CardArtwork without boxed ico
   assert.equal(/createPortal/.test(gateSrc) && /locationBackground/.test(gateSrc) && /battery/.test(gateSrc), true);
   assert.equal(/locationBackground/.test(appSrc) && /permStatus\.battery/.test(appSrc), true);
 
-  // Portaled 3-mode Native Gallery Lightbox renders into document.body above nav dock & Living Portrait has explicit Back nav
+  // Album photos open in the portaled viewer while Living Portrait stays inline.
   assert.equal(/createPortal\([\s\S]*z-\[110\]/.test(albumSrc), true);
   assert.equal(/Stored locally|Synced with cloud/.test(albumSrc) && !/opacity-25/.test(albumSrc), true);
   assert.equal(/Rotate \+90°/.test(albumSrc) && /Save HD photo/.test(albumSrc) && /Edit photo/.test(albumSrc), true);
   assert.equal(buildEditCssFilter({ brightness: 110, contrast: 105, saturate: 120, warmth: 10 }).includes('brightness'), true);
   assert.equal(/createPortal\([\s\S]*z-\[110\]/.test(dailySrc), true);
-  assert.equal(/aria-label="Back to Album"/.test(appSrc) && /ArrowLeft/.test(appSrc), true);
-  assert.equal(!/ROMANTIC_LINES/.test(appSrc) && /if \(id === 'portrait'\) handleChangeHomeMode\('album'\)/.test(appSrc), true);
+  assert.equal(/className="album-living-portrait"/.test(albumSrc) && /<PortraitCanvas/.test(albumSrc), true);
+  assert.equal(!/onPlayPortrait|Open Living Portrait/.test(albumSrc) && !/handleChangeHomeMode|<PortraitCanvas/.test(appSrc), true);
 
   // Study cards have CardArtwork backgrounds and unboxed larger icons
   for (const src of [focusSrc, musicSrc, heatSrc, quizHubSrc, studySrc]) {
     assert.equal(/<CardArtwork\s+src="\/us-cards\//.test(src), true);
-    assert.equal(/bg-\[var\(--accent-tint\)\]/.test(src.match(/<Study[A-Za-z]+3D[\s\S]{0,60}/)?.[0] || ''), false);
+    assert.equal(/bg-\[var\(--accent-tint\)\]/.test(src.match(/<StudyIcon[^>]*>/)?.[0] || ''), false);
   }
   assert.equal(/className="h-10 w-10 shrink-0"/.test(focusSrc), true);
   assert.equal(/className="h-10 w-10 shrink-0"/.test(musicSrc), true);
@@ -381,5 +390,145 @@ test('Lightboxes portal cleanly, Study cards carry CardArtwork without boxed ico
   } finally {
     globalThis.localStorage = prevLs;
   }
-  assert.equal(/1\/1 sent today/.test(coupleSrc) && /Resets tomorrow/.test(coupleSrc), true);
+  assert.match(coupleSrc, /Next question pending/);
+});
+
+test('Location ownership guards prevent cross-profile GPS leaks and purge poisoned partner telemetry', async () => {
+  // 1. Attribution + poisoning detection
+  const myLoc = buildOwnedTelemetryPayload(
+    { lat: 28.6139, lng: 77.209, updatedAt: 1000 },
+    { ownerRole: 'anuj', deviceId: 'dev-anuj', uid: 'uid-anuj' }
+  );
+  assert.equal(myLoc.ownerRole, 'anuj');
+  assert.equal(myLoc.deviceId, 'dev-anuj');
+  assert.equal(myLoc.uid, 'uid-anuj');
+
+  // Same-device or same-ownerRole or same-uid partner entry is rejected
+  assert.equal(
+    isPoisonedPartnerEntry({ lat: 28.6139, lng: 77.209, deviceId: 'dev-anuj' }, { myRole: 'anuj', myDeviceId: 'dev-anuj' }),
+    true
+  );
+  assert.equal(
+    isPoisonedPartnerEntry({ lat: 28.6139, lng: 77.209, ownerRole: 'anuj' }, { myRole: 'anuj', myDeviceId: 'dev-other' }),
+    true
+  );
+  assert.equal(
+    resolveSafePartnerLocation({ lat: 28.6139, lng: 77.209, deviceId: 'dev-anuj' }, { myRole: 'anuj', myDeviceId: 'dev-anuj' }),
+    null
+  );
+
+  // Real partner device location is preserved
+  const herLoc = { lat: 19.076, lng: 72.8777, updatedAt: 2000, ownerRole: 'anvesha', deviceId: 'dev-anvesha' };
+  assert.deepEqual(
+    resolveSafePartnerLocation(herLoc, { myRole: 'anuj', myDeviceId: 'dev-anuj', myUid: 'uid-anuj' }),
+    herLoc
+  );
+
+  // Legacy untagged entry cleared only when role mismatch / same-device presence recovery occurred
+  assert.equal(
+    shouldClearPoisonedPartnerEntry({ lat: 28.6, lng: 77.2, updatedAt: 100 }, { myRole: 'anuj', myDeviceId: 'dev-anuj', recoveredRoleMismatch: false }),
+    false
+  );
+  assert.equal(
+    shouldClearPoisonedPartnerEntry({ lat: 28.6, lng: 77.2, updatedAt: 100 }, { myRole: 'anuj', myDeviceId: 'dev-anuj', recoveredRoleMismatch: true }),
+    true
+  );
+  assert.equal(
+    shouldClearPoisonedPartnerEntry(herLoc, { myRole: 'anuj', myDeviceId: 'dev-anuj', recoveredRoleMismatch: true }),
+    false
+  );
+
+  // 2. Local cache cleanup when recovering from switched profile
+  const prevLs = globalThis.localStorage;
+  const mem = new Map();
+  mem.set(
+    'anvesha_couple_state_v1',
+    JSON.stringify({
+      locations: {
+        anuj: { lat: 28.6, lng: 77.2, updatedAt: 100 },
+        anvesha: { lat: 28.6, lng: 77.2, updatedAt: 200 }
+      },
+      presence: {
+        anuj: { deviceId: 'dev-anuj', online: true, lastSeenAt: 100 },
+        anvesha: { deviceId: 'dev-anuj', online: true, lastSeenAt: 200 }
+      },
+      deviceStatus: {
+        anuj: { batteryPct: 80, updatedAt: 100 },
+        anvesha: { batteryPct: 80, updatedAt: 200 }
+      }
+    })
+  );
+  globalThis.localStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k)
+  };
+  try {
+    const cleaned = await clearPoisonedPartnerTelemetry('anvesha', {
+      myRole: 'anuj',
+      myDeviceId: 'dev-anuj',
+      recoveredRoleMismatch: true
+    });
+    assert.equal(cleaned, true);
+    const updated = JSON.parse(mem.get('anvesha_couple_state_v1'));
+    assert.equal(updated.locations.anvesha, null);
+    assert.equal(updated.presence.anvesha, null);
+    assert.equal(updated.deviceStatus.anvesha, null);
+    assert.equal(updated.locations.anuj.lat, 28.6);
+  } finally {
+    globalThis.localStorage = prevLs;
+  }
+
+  // 3. Static verification across React + Android native layers
+  const appSrc = readSrc('src/App.jsx');
+  const fsSrc = readSrc('src/services/firestore.js');
+  const coupleSrc = readSrc('src/components/CoupleSpaceView.jsx');
+  const pickerSrc = readSrc('src/components/IdentityPickerModal.jsx');
+  const syncJava = readSrc('android/app/src/main/java/com/anvesha/iloveyou/PartnerSyncService.java');
+  const pluginJava = readSrc('android/app/src/main/java/com/anvesha/iloveyou/AppPermissionsPlugin.java');
+  const widgetJava = readSrc('android/app/src/main/java/com/anvesha/iloveyou/AgnnuWidgetStore.java');
+
+  assert.equal(/clearPoisonedPartnerTelemetry/.test(appSrc) && /lockedRole/.test(appSrc), true);
+  assert.equal(/isWrongPairedSlot/.test(fsSrc) && /deleteField/.test(fsSrc), true);
+  assert.equal(/resolveSafePartnerLocation/.test(coupleSrc), true);
+  assert.equal(/lockedRole/.test(pickerSrc) && /isLockedOther/.test(pickerSrc), true);
+  assert.equal(/resolveEffectiveMe/.test(syncJava) && /ownerRole/.test(syncJava) && /identityChanged/.test(syncJava), true);
+  assert.equal(/ownerRole/.test(pluginJava) && /identityChanged/.test(pluginJava), true);
+  assert.equal(/isPoisonedEntry/.test(widgetJava) && /clearDistanceOnIdentityChange/.test(widgetJava), true);
+
+  // 4. Role-mismatched failed SyncQueue ops from an old profile switch are purged cleanly
+  LocalDatabase.setAdapter(new MemoryDatabaseAdapter());
+  await SyncQueue.enqueue({
+    opId: 'op-wrong-receipt',
+    type: OPS.MESSAGE_RECEIPT,
+    entityType: 'deliveryReceipt',
+    entityId: 'm1_anvesha',
+    payload: { messageId: 'm1', recipientId: 'anvesha', status: 'READ' }
+  });
+  const wrongMsgOp = await SyncQueue.enqueue({
+    opId: 'op-wrong-msg',
+    type: OPS.MESSAGE_SEND,
+    entityType: 'message',
+    entityId: 'm2',
+    payload: { messageId: 'm2', senderId: 'anvesha', text: 'wrong slot' }
+  });
+  await SyncQueue.markFailed(wrongMsgOp.opId, { attempts: 1, errorMessage: 'This message belongs to the other paired profile.' });
+  await SyncQueue.enqueue({
+    opId: 'op-valid-msg',
+    type: OPS.MESSAGE_SEND,
+    entityType: 'message',
+    entityId: 'm3',
+    payload: { messageId: 'm3', senderId: 'anuj', text: 'valid msg' }
+  });
+  const purged = await SyncQueue.purgeIncompatibleRoleOperations('anuj');
+  assert.equal(purged, 1);
+  const remaining = await SyncQueue.getAll();
+  assert.equal(remaining.length, 2);
+  assert.ok(remaining.some(row => row.opId === 'op-wrong-msg' && row.status === 'FAILED'));
+  assert.ok(remaining.some(row => row.opId === 'op-valid-msg'));
+
+  // 5. Auth configuration-not-found falls back cleanly when Firestore is directly accessible
+  const engineSrc = readSrc('src/services/offline/SyncEngine.js');
+  assert.equal(/legacyOpen:\s*true/.test(fsSrc), true);
+  assert.equal(/access\?\.role && p\.senderId !== access\.role/.test(engineSrc), true);
 });

@@ -1,20 +1,11 @@
+import { fetchAppApi, resolveAppApiUrl } from './appApi.js';
 import { getFirebaseIdToken } from './auth.js';
 
 const CLOUD_NAME = (import.meta.env?.VITE_CLOUDINARY_CLOUD_NAME || '').trim();
 const FOLDER = (import.meta.env?.VITE_CLOUDINARY_FOLDER || 'anvesha-portraits').trim();
 
-function resolveApiUrl(envVarValue, defaultPath) {
-  const explicit = String(envVarValue || '').trim();
-  if (explicit) return explicit;
-  const isHttpWeb =
-    typeof window !== 'undefined' &&
-    Boolean(window.location?.protocol?.startsWith('http')) &&
-    !window.Capacitor?.isNativePlatform?.();
-  return isHttpWeb ? defaultPath : '';
-}
-
-const SIGN_ENDPOINT = resolveApiUrl(import.meta.env?.VITE_MEDIA_SIGN_URL, '/api/media/sign');
-const DESTROY_ENDPOINT = resolveApiUrl(import.meta.env?.VITE_MEDIA_DESTROY_URL, '/api/media/destroy');
+const SIGN_ENDPOINT = resolveAppApiUrl(import.meta.env?.VITE_MEDIA_SIGN_URL, '/api/media/sign');
+const DESTROY_ENDPOINT = resolveAppApiUrl(import.meta.env?.VITE_MEDIA_DESTROY_URL, '/api/media/destroy');
 
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_MEDIA_BYTES = 12 * 1024 * 1024;
@@ -83,24 +74,21 @@ export function validateMediaPayload(fileOrDataUrl) {
 async function fetchUploadSignature({ mimeType, bytes, publicId }) {
   if (!SIGN_ENDPOINT) return null;
   const token = await getFirebaseIdToken().catch(() => null);
-  if (!token) return null;
+  if (!token) throw Object.assign(new Error('Cloud sign-in is required for photo upload'), { code: 'unauthenticated' });
 
-  try {
-    const res = await fetch(SIGN_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`
-      },
-      body: JSON.stringify({ mimeType, bytes, publicId })
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!data?.signature || !data?.apiKey || !data?.timestamp) return null;
-    return data;
-  } catch {
-    return null;
+  const res = await fetchAppApi(SIGN_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`
+    },
+    body: JSON.stringify({ mimeType, bytes, publicId })
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw Object.assign(new Error(data?.error || `Photo signing failed (${res.status})`), { status: res.status });
   }
+  return data?.signature && data?.apiKey && data?.timestamp ? data : null;
 }
 
 /**
@@ -165,7 +153,7 @@ export async function destroyCloudinaryMedia(publicId) {
   if (!token) return { ok: false, reason: 'unauthenticated' };
 
   try {
-    const res = await fetch(DESTROY_ENDPOINT, {
+    const res = await fetchAppApi(DESTROY_ENDPOINT, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

@@ -1,9 +1,19 @@
+import { fetchAppApi, resolveAppApiUrl } from './appApi.js';
 import { initializeApp, getApps } from 'firebase/app';
-import { ensureFirebaseAuth, getCachedAuthUid, getFirebaseIdToken } from './auth.js';
+import { ensureFirebaseAuth, getAuthFailureMessage, getFirebaseIdToken } from './auth.js';
+import { getNavigatorOnline } from '../utils/network.js';
 import { getIstDateKey } from '../utils/istTime.js';
+import { normalizeNotificationTarget } from '../utils/notificationTargets.js';
+import {
+  buildOwnedTelemetryPayload,
+  isPoisonedPartnerEntry,
+  shouldClearPoisonedPartnerEntry
+} from '../utils/locationOwnership.js';
 import {
   collection,
+  connectFirestoreEmulator,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocFromServer,
@@ -16,6 +26,7 @@ import {
   persistentLocalCache,
   persistentMultipleTabManager,
   query,
+  runTransaction,
   setDoc,
   startAfter,
   updateDoc
@@ -76,17 +87,21 @@ function getDb() {
   if (!isFirebaseConfigured()) return null;
   if (cachedDb) return cachedDb;
   const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+  const emulator = import.meta.env?.DEV && /^127\.0\.0\.1:(\d+)$/.exec(import.meta.env?.VITE_FIRESTORE_EMULATOR_HOST || '');
   if (typeof window !== 'undefined' && typeof indexedDB !== 'undefined') {
     try {
       cachedDb = initializeFirestore(app, {
-        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+        experimentalAutoDetectLongPolling: true
       });
+      if (emulator) connectFirestoreEmulator(cachedDb, '127.0.0.1', Number(emulator[1]));
       return cachedDb;
     } catch {
       // Fallback if already initialized or persistence blocked
     }
   }
   cachedDb = getFirestore(app);
+  if (emulator) connectFirestoreEmulator(cachedDb, '127.0.0.1', Number(emulator[1]));
   return cachedDb;
 }
 
@@ -95,30 +110,168 @@ export function getFirestoreDb() {
 }
 
 function resolvePairApiUrl() {
-  const explicit = (import.meta.env?.VITE_PAIR_API_URL || '').trim();
-  if (explicit) return explicit;
-  const isHttpWeb =
-    typeof window !== 'undefined' &&
-    Boolean(window.location?.protocol?.startsWith('http')) &&
-    !window.Capacitor?.isNativePlatform?.();
-  return isHttpWeb ? '/api/pair' : '';
+  return resolveAppApiUrl(import.meta.env?.VITE_PAIR_API_URL, '/api/pair');
 }
 
-export async function registerCoupleMember({ role = 'anuj', deviceId = '' } = {}) {
-  const authRes = await ensureFirebaseAuth();
-  const uid = authRes?.uid || getCachedAuthUid();
-  const db = getDb();
-  if (!uid || !db) return { ok: false, uid: uid || null };
-  // Membership is strictly server-controlled via /api/pair (firestore.rules blocks client writes).
-  try {
-    const existing = await getDoc(doc(db, 'coupleMembers', uid));
-    if (existing.exists()) {
-      return { ok: true, uid, role: existing.data()?.role || role, deviceId: existing.data()?.deviceId || deviceId };
-    }
-    return { ok: false, uid, reason: 'pairing_required' };
-  } catch (err) {
-    return { ok: false, uid, error: err?.message || 'Membership lookup failed' };
+let coupleAccess = { status: isFirebaseConfigured() ? 'connecting' : 'local' };
+let coupleAccessRequest;
+let retryCoupleAccessAt = 0;
+const coupleAccessListeners = new Set();
+
+export function getCoupleAccess() {
+  return coupleAccess;
+}
+
+export function subscribeCoupleAccess(listener) {
+  coupleAccessListeners.add(listener);
+  listener(coupleAccess);
+  return () => coupleAccessListeners.delete(listener);
+}
+
+function publishCoupleAccess(next) {
+  if (next.status === coupleAccess.status && next.uid === coupleAccess.uid && next.role === coupleAccess.role && next.error === coupleAccess.error) return;
+  coupleAccess = next;
+  coupleAccessListeners.forEach((listener) => listener(next));
+}
+
+export async function verifyCoupleAccess({ force = false } = {}) {
+  if (!isFirebaseConfigured() || !getNavigatorOnline()) return coupleAccess;
+  if (coupleAccessRequest) {
+    const pending = await coupleAccessRequest;
+    if (!force || pending.status === 'ready') return pending;
   }
+  if (!force && (coupleAccess.status === 'ready' || Date.now() < retryCoupleAccessAt)) return coupleAccess;
+
+  coupleAccessRequest = (async () => {
+    const auth = await ensureFirebaseAuth({ force });
+    if (!auth.authenticated) {
+      if (auth.reason === 'offline' || auth.error === 'auth/network-request-failed') {
+        retryCoupleAccessAt = Date.now() + 8_000;
+        return coupleAccess;
+      }
+      const isAuthDisabled =
+        auth.error === 'auth/configuration-not-found' ||
+        auth.error === 'auth/operation-not-allowed' ||
+        auth.error === 'auth/admin-restricted-operation';
+      if (isAuthDisabled && getDb()) {
+        try {
+          const isEmulator = Boolean(import.meta.env?.DEV && import.meta.env?.VITE_FIRESTORE_EMULATOR_HOST);
+          let probeAllowed = false;
+          if (!isEmulator && firebaseConfig.projectId && firebaseConfig.apiKey && typeof fetch === 'function') {
+            const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(firebaseConfig.projectId)}/databases/(default)/documents/appSettings/coupleSignals?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+            const res = await fetch(url);
+            probeAllowed = res.ok || res.status === 404;
+          } else {
+            await getDocFromServer(doc(getDb(), ...COUPLE_SIGNAL_DOC_PATH));
+            probeAllowed = true;
+          }
+          if (probeAllowed) {
+            publishCoupleAccess({ status: 'ready', uid: null, role: null, legacyOpen: true });
+            retryCoupleAccessAt = Date.now() + 60_000;
+            return coupleAccess;
+          }
+        } catch (probeErr) {
+          const probeCode = String(probeErr?.code || '').toLowerCase();
+          if (probeCode === 'unavailable' || probeCode === 'deadline-exceeded' || probeCode === 'aborted') {
+            publishCoupleAccess({ status: 'connecting' });
+            retryCoupleAccessAt = Date.now() + 8_000;
+            return coupleAccess;
+          }
+        }
+      }
+      retryCoupleAccessAt = Date.now() + 12_000;
+      publishCoupleAccess({ status: 'blocked', reason: 'authentication', error: getAuthFailureMessage(auth.error) });
+      return coupleAccess;
+    }
+    try {
+      // Membership is server-controlled and may be granted by /api/pair while the app is open.
+      const memberRef = doc(getDb(), 'coupleMembers', auth.uid);
+      const membership = await getDocFromServer(memberRef);
+      const role = membership.data()?.role;
+      if (role === 'anuj' || role === 'anvesha') {
+        publishCoupleAccess({ status: 'ready', uid: auth.uid, role });
+      } else {
+        publishCoupleAccess({ status: 'blocked', reason: 'membership', error: 'This sign-in has no cloud pairing record. Check the device’s pairing in Settings.' });
+      }
+    } catch (error) {
+      const code = String(error?.code || '').toLowerCase();
+      const isTransient =
+        !getNavigatorOnline() ||
+        code === 'unavailable' ||
+        code === 'deadline-exceeded' ||
+        code === 'aborted' ||
+        code === 'resource-exhausted';
+      if (isTransient) {
+        try {
+          const cached = await getDoc(doc(getDb(), 'coupleMembers', auth.uid));
+          const cachedRole = cached.data()?.role;
+          if (cachedRole === 'anuj' || cachedRole === 'anvesha') {
+            publishCoupleAccess({ status: 'ready', uid: auth.uid, role: cachedRole });
+            retryCoupleAccessAt = Date.now() + 8_000;
+            return coupleAccess;
+          }
+        } catch {
+          // Ignore cache fallback error
+        }
+        if (coupleAccess.status === 'ready' && coupleAccess.uid === auth.uid) {
+          retryCoupleAccessAt = Date.now() + 8_000;
+          return coupleAccess;
+        }
+        publishCoupleAccess({ status: 'connecting' });
+        retryCoupleAccessAt = Date.now() + 8_000;
+        return coupleAccess;
+      }
+      const detail = import.meta.env?.DEV && import.meta.env?.VITE_FIRESTORE_EMULATOR_HOST ? ` (${error.code || error.message})` : '';
+      publishCoupleAccess({ status: 'blocked', error: `Unable to verify this device’s cloud access.${detail}` });
+    }
+    retryCoupleAccessAt = Date.now() + 12_000;
+    return coupleAccess;
+  })().finally(() => { coupleAccessRequest = undefined; });
+  return coupleAccessRequest;
+}
+
+export function onCoupleSnapshot(reference, onValue, onError = () => {}) {
+  let stop;
+  let timer;
+  let generation = 0;
+
+  function reset() {
+    generation++;
+    clearTimeout(timer);
+    stop?.();
+    stop = undefined;
+  }
+
+  const unsubscribe = subscribeCoupleAccess((access) => {
+    reset();
+    if (access.status === 'blocked') onError(new Error(access.error));
+    if (access.status !== 'ready') return;
+    const current = generation;
+    let delay = 2000;
+    function listen() {
+      stop = onSnapshot(reference, { includeMetadataChanges: true }, (snapshot) => {
+        if (current !== generation) return;
+        if (!snapshot.metadata.fromCache) delay = 2000;
+        if (snapshot.metadata.fromCache && (snapshot.empty || (typeof snapshot.exists === 'function' && !snapshot.exists()))) return;
+        onValue(snapshot);
+      }, async (error) => {
+        if (current !== generation) return;
+        onError(error);
+        if (!['permission-denied', 'unauthenticated'].includes(error.code)) return;
+        // Only the membership check can establish that access to the whole couple was lost.
+        // Firestore terminates the denied listener, so retry that listener independently.
+        const verified = await verifyCoupleAccess({ force: true }).catch(() => null);
+        if (current !== generation || (verified && verified.status !== 'ready')) return;
+        timer = setTimeout(listen, delay);
+        delay = Math.min(delay * 2, 120000);
+      });
+    }
+    listen();
+  });
+  return () => {
+    unsubscribe();
+    reset();
+  };
 }
 
 const PORTRAITS_COL = 'portraits';
@@ -260,7 +413,7 @@ export function subscribeFirestorePortraits(cb, { limitCount = DEFAULT_PAGE_LIMI
     return () => {};
   }
   const q = query(collection(db, PORTRAITS_COL), orderBy('createdAt', 'desc'), limit(limitCount));
-  return onSnapshot(
+  return onCoupleSnapshot(
     q,
     (snap) => {
       const list = snap.docs.map((d) => ({ id: d.id, ...d.data() })).reverse();
@@ -276,6 +429,7 @@ export async function saveFirestorePortrait(record) {
   if (!db) return false;
   await setDoc(doc(db, PORTRAITS_COL, record.id), {
     label: record.label,
+    ...(record.dailyDateKey ? { dailyDateKey: record.dailyDateKey, dailySlot: record.dailySlot || 'morning' } : {}),
     caption: record.caption || '',
     uploadedBy: record.uploadedBy || 'anuj',
     liked: Boolean(record.liked),
@@ -331,7 +485,7 @@ export function subscribeDailyCheckins(cb, { limitCount = 365 } = {}) {
   if (!db) return subscribeLocal(LOCAL_KEYS.checkins, [], cb);
 
   const q = query(collection(db, CHECKINS_COL), orderBy('dateKey', 'desc'), limit(limitCount));
-  return onSnapshot(
+  return onCoupleSnapshot(
     q,
     (snap) => {
       const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -445,6 +599,7 @@ const DEFAULT_COUPLE_STATE = {
   },
   whisperHistory: [],
   lastPing: null,
+  connectionMessages: {},
   lastAiPush: null,
   lastActivity: null,
   studyProgress: {
@@ -454,6 +609,7 @@ const DEFAULT_COUPLE_STATE = {
   studyChallenges: [],
   activeAlarm: null,
   songOfTheDay: null,
+  songsByPartner: { anuj: null, anvesha: null },
   customMoods: null,
   customQuickNotes: null,
   pairing: null,
@@ -474,6 +630,22 @@ function pickNewerEntry(sigEntry, liveEntry, tsKey) {
   if (!sigEntry) return liveEntry ?? null;
   if (!liveEntry) return sigEntry;
   return (sigEntry[tsKey] || 0) >= (liveEntry[tsKey] || 0) ? sigEntry : liveEntry;
+}
+
+function mergeConnectionMessages(live, signals) {
+  const messages = {};
+  for (const state of [live, signals]) {
+    const legacy = state.lastPing;
+    for (const role of ['anuj', 'anvesha']) {
+      const stored = state.connectionMessages?.[role];
+      const fallback = legacy?.from === role && (!legacy.destination || legacy.destination.target === 'connection')
+        ? legacy
+        : null;
+      const message = pickNewerEntry(stored, fallback, 'at');
+      if (message?.kind) messages[role] = pickNewerEntry(message, messages[role], 'at');
+    }
+  }
+  return messages;
 }
 
 function getEntryTs(entry) {
@@ -505,6 +677,29 @@ export function mergeDailyAnswers(liveAnswers = {}, sigAnswers = {}, todayKey = 
       ...(mergedDay.anvesha ? { anvesha: mergedDay.anvesha } : {})
     }
   };
+}
+
+function mergeDailyMomentHistory(todayKey, ...sources) {
+  const moments = {};
+  for (const source of sources) {
+    for (const [dayKey, moment] of Object.entries(source || {})) {
+      moments[dayKey] = { ...moments[dayKey], ...moment };
+    }
+  }
+  const days = Object.keys(moments)
+    .filter((dayKey) => dayKey <= todayKey && (moments[dayKey]?.anuj || moments[dayKey]?.anvesha))
+    .sort()
+    .slice(-2);
+  return Object.fromEntries(days.map((dayKey) => [dayKey, moments[dayKey]]));
+}
+
+function getDailyMomentsFromState(state) {
+  const moments = { ...state.dailyMomentHistory };
+  for (const [dayKey, answer] of Object.entries(state.dailyAnswers || {})) {
+    const question = answer?.question || moments[dayKey]?.question || state.customQuestions?.[dayKey];
+    moments[dayKey] = { ...moments[dayKey], ...answer, ...(question ? { question } : {}) };
+  }
+  return moments;
 }
 
 function pickNewerPartnerMap(sigMap, liveMap, tsKey) {
@@ -603,6 +798,18 @@ function mergeStudyChallenges(liveList = [], sigList = []) {
     .slice(0, 24);
 }
 
+function mergePartnerSongs(live, signals = {}) {
+  const songs = pickNewerPartnerMap(signals.songsByPartner, live.songsByPartner, 'updatedAt');
+  for (const legacy of [signals.songOfTheDay, live.songOfTheDay]) {
+    if (!legacy) continue;
+    const owner = legacy.addedBy || 'anuj';
+    if (owner === 'anuj' || owner === 'anvesha') {
+      songs[owner] = pickNewerEntry(songs[owner], legacy, 'updatedAt');
+    }
+  }
+  return songs;
+}
+
 export function mergeCoupleState(liveData, signalData) {
   const safeLive = liveData || {};
   const safeSig = signalData || {};
@@ -629,12 +836,14 @@ export function mergeCoupleState(liveData, signalData) {
     deviceStatus: pickNewerPartnerMap(safeSig.deviceStatus, safeLive.deviceStatus, 'updatedAt'),
     typing: pickNewerPartnerMap(safeSig.typing, safeLive.typing, 'at'),
     lastPing: pickNewerEntry(safeSig.lastPing, safeLive.lastPing, 'at'),
+    connectionMessages: mergeConnectionMessages(safeLive, safeSig),
     lastAiPush: pickNewerEntry(safeSig.lastAiPush, safeLive.lastAiPush, 'at'),
     lastActivity: pickNewerEntry(safeSig.lastActivity, safeLive.lastActivity, 'at'),
     studyProgress: pickNewerPartnerMap(safeSig.studyProgress, safeLive.studyProgress, 'updatedAt'),
     studyChallenges: mergeStudyChallenges(safeLive.studyChallenges, safeSig.studyChallenges),
     activeAlarm,
     songOfTheDay: pickNewerEntry(safeSig.songOfTheDay, safeLive.songOfTheDay, 'updatedAt') || null,
+    songsByPartner: mergePartnerSongs(safeLive, safeSig),
     secretWhisper: latestWhisper,
     whisperHistory,
     chatRetention,
@@ -642,6 +851,9 @@ export function mergeCoupleState(liveData, signalData) {
     whisperReactions: mergeWhisperReactions(safeLive.whisperReactions, safeSig.whisperReactions),
     wallpaper: pickNewerEntry(safeSig.wallpaper, safeLive.wallpaper, 'updatedAt') || DEFAULT_COUPLE_STATE.wallpaper,
     dailyAnswers: mergeDailyAnswers(safeLive.dailyAnswers, safeSig.dailyAnswers, getIstDateKey()),
+    dailyMomentHistory: mergeDailyMomentHistory(
+      getIstDateKey(), getDailyMomentsFromState(safeLive), getDailyMomentsFromState(safeSig)
+    ),
     customQuestions: filterCurrentDailyQuestionEntries(
       { ...(safeLive.customQuestions || {}), ...(safeSig.customQuestions || {}) },
       getIstDateKey()
@@ -704,24 +916,41 @@ export function subscribeCoupleState(cb) {
 
   let latestLive = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
   let latestSignals = latestLive;
-  let latestDailyAnswers = {};
+  let latestDailyAnswers = latestLive.dailyMomentHistory || latestLive.dailyAnswers || {};
   let gotAny = false;
+  let lastSnapshot;
 
   const emit = () => {
     if (!gotAny) return;
     const baseMerged = mergeCoupleState(latestLive, latestSignals);
+    latestDailyAnswers = Object.fromEntries(Object.entries(latestDailyAnswers).map(([dayKey, moment]) => [
+      dayKey,
+      moment.question || !latestLive.customQuestions?.[dayKey]
+        ? moment
+        : { ...moment, question: latestLive.customQuestions[dayKey] }
+    ]));
     const merged = {
       ...baseMerged,
-      dailyAnswers: mergeDailyAnswers(baseMerged.dailyAnswers, latestDailyAnswers)
+      dailyAnswers: mergeDailyAnswers(baseMerged.dailyAnswers, latestDailyAnswers),
+      dailyMomentHistory: mergeDailyMomentHistory(
+        getIstDateKey(), baseMerged.dailyMomentHistory, latestDailyAnswers
+      )
     };
-    saveLocalQuiet(LOCAL_KEYS.couple, merged);
+    const serialized = JSON.stringify(merged);
+    if (serialized === lastSnapshot) return;
+    lastSnapshot = serialized;
+    try {
+      localStorage.setItem(LOCAL_KEYS.couple, serialized);
+    } catch {
+      // Continue using live state when storage is full or unavailable.
+    }
     cb(merged);
   };
 
-  const unsubLive = onSnapshot(
+  const unsubLive = onCoupleSnapshot(
     doc(db, ...COUPLE_DOC_PATH),
     (snap) => {
-      setFirestoreStatus({ status: 'connected', error: '' });
+      if (!snap.metadata.fromCache) setFirestoreStatus({ status: 'connected', error: '' });
       latestLive = snap.exists() ? snap.data() : {};
       gotAny = true;
       emit();
@@ -738,10 +967,10 @@ export function subscribeCoupleState(cb) {
   );
 
   // Tiny <1 KB doc for real-time pings, alarms, moods, GPS & presence
-  const unsubSignals = onSnapshot(
+  const unsubSignals = onCoupleSnapshot(
     doc(db, ...COUPLE_SIGNAL_DOC_PATH),
     (snap) => {
-      setFirestoreStatus({ status: 'connected', error: '' });
+      if (!snap.metadata.fromCache) setFirestoreStatus({ status: 'connected', error: '' });
       latestSignals = snap.exists() ? snap.data() : {};
       gotAny = true;
       emit();
@@ -753,35 +982,32 @@ export function subscribeCoupleState(cb) {
     }
   );
 
-  // Sharded dailyAnswers collection: keep today's IST answers only and auto-remove stale days (> 1 day old)
-  const unsubDailyAnswers = onSnapshot(
-    query(collection(db, DAILY_ANSWERS_COL), orderBy('dayKey', 'desc'), limit(60)),
+  // Keep the current and last answered prompt available across midnight and reloads.
+  const unsubDailyAnswers = onCoupleSnapshot(
+    query(collection(db, DAILY_ANSWERS_COL), orderBy('dayKey', 'desc'), limit(2)),
     (snap) => {
-      const todayKey = getIstDateKey();
-      const map = {};
-      for (const d of snap.docs) {
-        if (d.id !== todayKey) {
-          deleteDoc(d.ref).catch(() => {});
-          continue;
-        }
-        const data = d.data() || {};
-        map[d.id] = {
-          ...(data.anuj ? { anuj: data.anuj } : {}),
-          ...(data.anvesha ? { anvesha: data.anvesha } : {})
-        };
-      }
-      latestDailyAnswers = map;
-      if (gotAny) emit();
-    },
-    () => {
-      // Fall back cleanly to legacy coupleLive.dailyAnswers if dailyAnswers collection empty/unavailable
+      const moments = Object.fromEntries(snap.docs.map((entry) => [entry.id, entry.data()]));
+      latestDailyAnswers = mergeDailyMomentHistory(getIstDateKey(), latestDailyAnswers, moments);
+      gotAny = true;
+      emit();
     }
   );
+
+  let midnightTimer;
+  const scheduleDailyRollover = () => {
+    const midnight = Date.parse(`${getIstDateKey()}T00:00:00+05:30`) + 86_400_000;
+    midnightTimer = setTimeout(() => {
+      emit();
+      scheduleDailyRollover();
+    }, Math.max(0, midnight - Date.now()));
+  };
+  scheduleDailyRollover();
 
   return () => {
     unsubLive?.();
     unsubSignals?.();
     unsubDailyAnswers?.();
+    clearTimeout(midnightTimer);
   };
 }
 
@@ -800,55 +1026,194 @@ export async function updatePartnerMood(who, mood) {
   mirrorSignalToLegacy(db, patch);
 }
 
+function isWrongPairedSlot(who) {
+  return Boolean(
+    coupleAccess.status === 'ready' &&
+      (coupleAccess.role === 'anuj' || coupleAccess.role === 'anvesha') &&
+      who !== coupleAccess.role
+  );
+}
+
 export async function updatePartnerLocation(who, locationPayload) {
+  if (!who || !locationPayload) return;
+  if (isWrongPairedSlot(who)) return;
+  const enriched = buildOwnedTelemetryPayload(locationPayload, {
+    ownerRole: coupleAccess.role || who,
+    uid: coupleAccess.uid || locationPayload.uid || null
+  });
   const db = getDb();
   if (!db) {
     const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
     writeLocal(LOCAL_KEYS.couple, {
       ...cur,
-      locations: { ...(cur.locations || {}), [who]: locationPayload }
+      locations: { ...(cur.locations || {}), [who]: enriched }
     });
     return;
   }
-  const patch = { locations: { [who]: locationPayload } };
+  if (coupleAccess.status !== 'ready' || !getNavigatorOnline()) return;
+  const patch = { locations: { [who]: enriched } };
   await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
 }
 
 export async function updatePartnerPresence(who, presencePayload) {
+  if (!who || !presencePayload) return;
+  if (isWrongPairedSlot(who)) return;
+  const enriched = buildOwnedTelemetryPayload(presencePayload, {
+    ownerRole: coupleAccess.role || who,
+    uid: coupleAccess.uid || presencePayload.uid || null
+  });
   const db = getDb();
   if (!db) {
     const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
     writeLocal(LOCAL_KEYS.couple, {
       ...cur,
-      presence: { ...(cur.presence || {}), [who]: presencePayload }
+      presence: { ...(cur.presence || {}), [who]: enriched }
     });
     return;
   }
-  const patch = { presence: { [who]: presencePayload } };
+  if (coupleAccess.status !== 'ready' || !getNavigatorOnline()) return;
+  const patch = { presence: { [who]: enriched } };
   await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
 }
 
 export async function updatePartnerDeviceStatus(who, statusPayload) {
   if (!who || !statusPayload) return;
+  if (isWrongPairedSlot(who)) return;
+  const enriched = buildOwnedTelemetryPayload(statusPayload, {
+    ownerRole: coupleAccess.role || who,
+    uid: coupleAccess.uid || statusPayload.uid || null
+  });
   const db = getDb();
   if (!db) {
     const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
     writeLocal(LOCAL_KEYS.couple, {
       ...cur,
-      deviceStatus: { ...(cur.deviceStatus || {}), [who]: statusPayload }
+      deviceStatus: { ...(cur.deviceStatus || {}), [who]: enriched }
     });
     return;
   }
-  const patch = { deviceStatus: { [who]: statusPayload } };
+  if (coupleAccess.status !== 'ready' || !getNavigatorOnline()) return;
+  const patch = { deviceStatus: { [who]: enriched } };
   await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
 }
 
-export async function updatePartnerActivity(who, { kind = 'active', label = 'is active' } = {}) {
+/**
+ * Purges location/presence/deviceStatus entries written to the partner's slot by
+ * this device (e.g. if the user previously switched profiles on this phone).
+ */
+export async function clearPoisonedPartnerTelemetry(
+  partnerRole,
+  { myRole = null, myDeviceId = '', myUid = null, recoveredRoleMismatch = false } = {}
+) {
+  if (partnerRole !== 'anuj' && partnerRole !== 'anvesha') return false;
+  const effectiveMyRole = myRole || coupleAccess.role || (partnerRole === 'anuj' ? 'anvesha' : 'anuj');
+  const effectiveMyUid = myUid || coupleAccess.uid || null;
+  let cleanedAny = false;
+
+  // Clean local cached couple state immediately so UI never flashes stale own-device pins
+  const curLocal = readLocal(LOCAL_KEYS.couple, null);
+  if (curLocal && typeof curLocal === 'object') {
+    const localPartnerPresSameDev = Boolean(
+      myDeviceId && curLocal?.presence?.[partnerRole]?.deviceId === myDeviceId
+    );
+    const nextLocal = { ...curLocal };
+    let localChanged = false;
+    if (isPoisonedPartnerEntry(curLocal?.presence?.[partnerRole], {
+      myRole: effectiveMyRole,
+      myDeviceId,
+      myUid: effectiveMyUid
+    })) {
+      nextLocal.presence = { ...(curLocal.presence || {}), [partnerRole]: null };
+      localChanged = true;
+    }
+    if (shouldClearPoisonedPartnerEntry(curLocal?.locations?.[partnerRole], {
+      myRole: effectiveMyRole,
+      myDeviceId,
+      myUid: effectiveMyUid,
+      recoveredRoleMismatch,
+      partnerPresenceSameDevice: localPartnerPresSameDev
+    })) {
+      nextLocal.locations = { ...(curLocal.locations || {}), [partnerRole]: null };
+      localChanged = true;
+    }
+    if (shouldClearPoisonedPartnerEntry(curLocal?.deviceStatus?.[partnerRole], {
+      myRole: effectiveMyRole,
+      myDeviceId,
+      myUid: effectiveMyUid,
+      recoveredRoleMismatch,
+      partnerPresenceSameDevice: localPartnerPresSameDev
+    })) {
+      nextLocal.deviceStatus = { ...(curLocal.deviceStatus || {}), [partnerRole]: null };
+      localChanged = true;
+    }
+    if (localChanged) {
+      writeLocal(LOCAL_KEYS.couple, nextLocal);
+      cleanedAny = true;
+    }
+  }
+
+  const db = getDb();
+  if (!db || coupleAccess.status !== 'ready' || !getNavigatorOnline()) {
+    return cleanedAny;
+  }
+
+  const paths = [COUPLE_SIGNAL_DOC_PATH, COUPLE_DOC_PATH];
+  for (const pathParts of paths) {
+    try {
+      const ref = doc(db, ...pathParts);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) continue;
+      const data = snap.data() || {};
+      const partnerPres = data?.presence?.[partnerRole];
+      const partnerPresenceSameDevice = Boolean(myDeviceId && partnerPres?.deviceId === myDeviceId);
+      const updates = {};
+
+      if (isPoisonedPartnerEntry(partnerPres, {
+        myRole: effectiveMyRole,
+        myDeviceId,
+        myUid: effectiveMyUid
+      })) {
+        updates[`presence.${partnerRole}`] = deleteField();
+      }
+      if (shouldClearPoisonedPartnerEntry(data?.locations?.[partnerRole], {
+        myRole: effectiveMyRole,
+        myDeviceId,
+        myUid: effectiveMyUid,
+        recoveredRoleMismatch,
+        partnerPresenceSameDevice
+      })) {
+        updates[`locations.${partnerRole}`] = deleteField();
+      }
+      if (shouldClearPoisonedPartnerEntry(data?.deviceStatus?.[partnerRole], {
+        myRole: effectiveMyRole,
+        myDeviceId,
+        myUid: effectiveMyUid,
+        recoveredRoleMismatch,
+        partnerPresenceSameDevice
+      })) {
+        updates[`deviceStatus.${partnerRole}`] = deleteField();
+      }
+      if (Object.keys(updates).length > 0) {
+        await updateDoc(ref, updates);
+        cleanedAny = true;
+      }
+    } catch {
+      // Best-effort cleanup; ignore transient network/permission error
+    }
+  }
+
+  return cleanedAny;
+}
+
+export async function updatePartnerActivity(who, { kind = 'active', label = 'is active', destination } = {}) {
+  const id = `${who}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+  const target = normalizeNotificationTarget(destination);
   const activity = {
-    id: `${who}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    id,
     who,
     kind,
     label,
+    destination: target ? { ...target, activityId: id } : null,
     at: Date.now()
   };
   const db = getDb();
@@ -857,6 +1222,7 @@ export async function updatePartnerActivity(who, { kind = 'active', label = 'is 
     writeLocal(LOCAL_KEYS.couple, { ...cur, lastActivity: activity });
     return activity;
   }
+  if (coupleAccess.status !== 'ready' || !getNavigatorOnline()) return;
   const patch = { lastActivity: activity };
   await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
   mirrorSignalToLegacy(db, patch);
@@ -878,6 +1244,7 @@ export async function updatePartnerTyping(who, active, target = 'message') {
     });
     return;
   }
+  if (coupleAccess.status !== 'ready' || !getNavigatorOnline()) return;
   const patch = { typing: { [who]: payload } };
   await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
 }
@@ -903,44 +1270,37 @@ export async function updatePartnerProfile(who, patch) {
   await setDoc(doc(db, ...COUPLE_DOC_PATH), { profiles: { [who]: cleanPatch } }, { merge: true });
 }
 
-export async function saveDailyAnswer(rawDayKey, who, answer) {
+export async function saveDailyAnswer(rawDayKey, who, answer, prompt) {
   const clean = String(answer || '').trim();
+  const question = String(prompt || '').trim();
   const dayKey = String(rawDayKey || getIstDateKey()).trim();
   if (!clean || !dayKey) return { saved: false, alreadyAnswered: false };
-  const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
-  const prevDay = cur.dailyAnswers?.[dayKey] || {};
-  if (prevDay[who]) {
-    return { saved: false, alreadyAnswered: true };
-  }
   const db = getDb();
-  if (db) {
-    try {
-      const existingSnap = await getDoc(doc(db, DAILY_ANSWERS_COL, dayKey));
-      const existingWho = existingSnap.exists() ? existingSnap.data()?.[who] : '';
-      if (existingWho) {
-        writeLocal(LOCAL_KEYS.couple, {
-          ...cur,
-          dailyAnswers: { [dayKey]: { ...prevDay, [who]: existingWho } }
-        });
-        return { saved: false, alreadyAnswered: true };
+  if (!db) {
+    const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    const prevDay = cur.dailyAnswers?.[dayKey] || {};
+    if (prevDay[who]) return { saved: false, alreadyAnswered: true, answer: prevDay[who] };
+    writeLocal(LOCAL_KEYS.couple, {
+      ...cur,
+      dailyAnswers: {
+        ...cur.dailyAnswers,
+        [dayKey]: { ...(question ? { question } : {}), ...prevDay, [who]: clean }
       }
-    } catch {
-      // Offline/cache miss: proceed with optimistic local save and offline queued write
-    }
+    });
+    return { saved: true, alreadyAnswered: false, answer: clean };
   }
-  writeLocal(LOCAL_KEYS.couple, {
-    ...cur,
-    dailyAnswers: {
-      [dayKey]: { ...prevDay, [who]: clean }
-    }
+
+  const ref = doc(db, DAILY_ANSWERS_COL, dayKey);
+  return runTransaction(db, async (transaction) => {
+    const current = (await transaction.get(ref)).data();
+    const existing = current?.[who];
+    if (existing) return { saved: false, alreadyAnswered: true, answer: existing };
+    transaction.set(ref, {
+      dayKey, [who]: clean, updatedAt: Date.now(),
+      ...(question && !current?.question ? { question } : {})
+    }, { merge: true });
+    return { saved: true, alreadyAnswered: false, answer: clean };
   });
-  if (!db) return { saved: true, alreadyAnswered: false };
-  await setDoc(
-    doc(db, DAILY_ANSWERS_COL, dayKey),
-    { dayKey, [who]: clean, updatedAt: Date.now() },
-    { merge: true }
-  );
-  return { saved: true, alreadyAnswered: false };
 }
 
 export async function saveDailyQuestionPrompt(dayKey, question) {
@@ -996,20 +1356,45 @@ export async function saveCustomQuickNotes(noteList = []) {
   return clean;
 }
 
-export async function sendCouplePing(from, kind) {
+// Retries use the original ID and time so a late replay cannot replace a newer note.
+export async function commitConnectionNote(note) {
+  const db = getDb();
+  const signals = doc(db, ...COUPLE_SIGNAL_DOC_PATH);
+  const legacy = doc(db, ...COUPLE_DOC_PATH);
+  await runTransaction(db, async tx => {
+    const state = (await tx.get(signals)).data() || {};
+    const newer = old => !old || note.at > old.at || (note.at === old.at && note.id > old.id);
+    const patch = {};
+    if (newer(state.lastPing)) patch.lastPing = note;
+    if (newer(state.connectionMessages?.[note.from])) patch.connectionMessages = { [note.from]: note };
+    if (Object.keys(patch).length) {
+      tx.set(signals, patch, { merge: true });
+      tx.set(legacy, patch, { merge: true });
+    }
+  });
+}
+
+export async function sendCouplePing(from, kind, notificationTarget) {
+  const id = `ping-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+  const destination = normalizeNotificationTarget(notificationTarget);
   const ping = {
-    id: `ping-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    id,
     from,
     kind,
-    at: Date.now()
+    at: Date.now(),
+    destination: destination ? { ...destination, pingId: id } : null
   };
+  const patch = { lastPing: ping };
+  if ((!destination || destination.target === 'connection') && (from === 'anuj' || from === 'anvesha')) {
+    patch.connectionMessages = { [from]: ping };
+  }
   const db = getDb();
   if (!db) {
     const cur = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
-    writeLocal(LOCAL_KEYS.couple, { ...cur, lastPing: ping });
+    const connectionMessages = mergeConnectionMessages(cur, patch);
+    writeLocal(LOCAL_KEYS.couple, { ...cur, ...patch, connectionMessages });
     return ping;
   }
-  const patch = { lastPing: ping };
   await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
   mirrorSignalToLegacy(db, patch);
   return ping;
@@ -1322,26 +1707,37 @@ export async function updateSharedWallpaper(wallpaper) {
   return payload;
 }
 
-export async function saveSongOfTheDay(who, { url, title = '', videoId = '' } = {}) {
+export async function saveSongOfTheDay(who = 'anuj', { url, title = '', videoId = '' } = {}) {
   const cleanUrl = String(url || '').trim();
   const cleanVideoId = String(videoId || '').trim();
-  if (!cleanUrl && !cleanVideoId) return null;
+  if ((!cleanUrl && !cleanVideoId) || (who !== 'anuj' && who !== 'anvesha')) return null;
   const entry = {
     url: cleanUrl,
     videoId: cleanVideoId,
     title: String(title || '').trim(),
-    addedBy: who || 'anuj',
+    addedBy: who,
     updatedAt: Date.now()
   };
   const db = getDb();
   if (!db) {
-    const cur = mergeCoupleState(readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE));
-    writeLocal(LOCAL_KEYS.couple, { ...cur, songOfTheDay: entry });
+    const current = readLocal(LOCAL_KEYS.couple, DEFAULT_COUPLE_STATE);
+    const songsByPartner = { ...mergePartnerSongs(current), [who]: entry };
+    writeLocal(LOCAL_KEYS.couple, { ...current, songsByPartner, songOfTheDay: entry });
     return entry;
   }
-  const patch = { songOfTheDay: entry };
-  await setDoc(doc(db, ...COUPLE_SIGNAL_DOC_PATH), patch, { merge: true });
-  mirrorSignalToLegacy(db, patch);
+
+  const signalRef = doc(db, ...COUPLE_SIGNAL_DOC_PATH);
+  const legacyRef = doc(db, ...COUPLE_DOC_PATH);
+  await runTransaction(db, async (transaction) => {
+    const [signals, legacy] = await Promise.all([
+      transaction.get(signalRef),
+      transaction.get(legacyRef)
+    ]);
+    // Preserve both slots before replacing the singleton for older builds.
+    const songsByPartner = { ...mergePartnerSongs(legacy.data() || {}, signals.data() || {}), [who]: entry };
+    transaction.set(signalRef, { songsByPartner, songOfTheDay: entry }, { merge: true });
+    transaction.set(legacyRef, { songOfTheDay: entry }, { merge: true });
+  });
   return entry;
 }
 
@@ -1482,7 +1878,7 @@ export function subscribeBucketList(cb) {
   seedRefreshListeners.bucket.add(emit);
 
   const q = query(collection(db, BUCKET_COL), orderBy('createdAt', 'desc'), limit(120));
-  const unsub = onSnapshot(
+  const unsub = onCoupleSnapshot(
     q,
     (snap) => {
       lastRawItems = snap.docs.map((d) => ({ id: d.id, ...d.data() })).reverse();
@@ -1622,7 +2018,7 @@ export function subscribeLoveNotes(cb) {
   seedRefreshListeners.notes.add(emit);
 
   const q = query(collection(db, NOTES_COL), orderBy('createdAt', 'desc'), limit(120));
-  const unsub = onSnapshot(
+  const unsub = onCoupleSnapshot(
     q,
     (snap) => {
       lastRawItems = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -1720,7 +2116,7 @@ export function subscribeSpecialDates(cb, { limitCount = 100 } = {}) {
   if (!db) return subscribeLocal(LOCAL_KEYS.occasions, [], cb);
 
   const q = query(collection(db, OCCASIONS_COL), orderBy('createdAt', 'desc'), limit(limitCount));
-  return onSnapshot(
+  return onCoupleSnapshot(
     q,
     (snap) => {
       const items = snap.docs.map((d) => ({ id: d.id, ...d.data() })).reverse();
@@ -1772,7 +2168,7 @@ export async function createSecretPairingCode({ hostId = 'anuj', deviceId = '', 
     if (!token) {
       throw new Error('Firebase authentication required to create a pairing code');
     }
-    const res = await fetch(pairUrl, {
+    const res = await fetchAppApi(pairUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -1784,6 +2180,7 @@ export async function createSecretPairingCode({ hostId = 'anuj', deviceId = '', 
     if (!res.ok || !json?.pairing) {
       throw new Error(json?.error || `Pairing service error (${res.status})`);
     }
+    verifyCoupleAccess({ force: true }).catch(() => {});
     return json.pairing;
   }
 
@@ -1824,7 +2221,7 @@ export async function joinBySecretCode({ code, deviceId = '', preferredId = null
     if (!token) {
       return { ok: false, error: 'Firebase session unavailable — reconnect and try again.' };
     }
-    const res = await fetch(pairUrl, {
+    const res = await fetchAppApi(pairUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -1841,6 +2238,7 @@ export async function joinBySecretCode({ code, deviceId = '', preferredId = null
       return { ok: false, error: json?.error || 'Could not verify pairing code with server.' };
     }
     pairingAttemptState = { count: 0, lockedUntil: 0 };
+    verifyCoupleAccess({ force: true }).catch(() => {});
     return {
       ok: true,
       assignedId: json.assignedId,
@@ -1882,14 +2280,14 @@ export async function joinBySecretCode({ code, deviceId = '', preferredId = null
   return { ok: true, assignedId, pairing: nextPairing };
 }
 
-export async function addSpecialDate({ title, month, day, emoji = '💝' }) {
+export async function addSpecialDate({ title, month, day, emoji = '💝', id, createdAt }) {
   const item = {
-    id: `occ-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    id: id || `occ-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     title: title.trim(),
     month: Number(month),
     day: Number(day),
     emoji,
-    createdAt: Date.now()
+    createdAt: createdAt || Date.now()
   };
   const db = getDb();
   if (!db) {

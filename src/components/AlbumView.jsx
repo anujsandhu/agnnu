@@ -1,11 +1,12 @@
-import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
+import './editorial.css';
+import './album.css';
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowClockwise,
   ArrowCounterClockwise,
   ArrowLeft,
-  ArrowsOutSimple,
   Camera,
   CaretLeft,
   CaretRight,
@@ -17,8 +18,10 @@ import {
   Heart,
   Image as ImageIcon,
   Info,
+  MagnifyingGlass,
   PencilSimple,
   Rows,
+  Shuffle,
   SlidersHorizontal,
   Sparkle,
   SquaresFour,
@@ -27,38 +30,35 @@ import {
   UserCircle,
   X
 } from '@phosphor-icons/react';
-import { Camera3D, SparkStar3D } from './Icons3D.jsx';
+import Premium3DIcon from './Premium3DIcon.jsx';
 import { getCloudinarySrcSet, getCloudinaryThumbUrl } from '../services/cloudinary.js';
-import { cacheRemoteMedia, getCachedMediaUrl } from '../utils/imageCache.js';
+import { cacheRemoteMedia, acquireCachedMediaUrl } from '../utils/imageCache.js';
+import { useNotificationHighlight } from '../utils/useNotificationHighlight.js';
 import { saveAlbumImageToDevice } from '../utils/notifications.js';
 import {
   BEAUTY_FILTERS,
   buildEditCssFilter,
   renderEditedImageFile
 } from '../utils/photoFilters.js';
-import {
-  M3_EMPHASIZED_EASE,
-  M3_TOAST_MOTION,
-  m3CardProps
-} from '../utils/androidMotion.js';
+import { M3_TOAST_MOTION } from '../utils/androidMotion.js';
 import { getIstDateKey } from '../utils/istTime.js';
 import { sanitizeImageUrl } from '../utils/sanitizeUrl.js';
 import AvatarChip from './AvatarChip.jsx';
 import { SkeletonBlock } from './Skeletons.jsx';
+import { LongPressButton } from './gestures/GesturePrimitives.jsx';
 import { PinchZoomViewer } from './gestures/PinchZoomViewer.jsx';
 import { PullToRefresh } from './gestures/PullToRefresh.jsx';
 import { SwipeCardDeck } from './gestures/SwipeCardDeck.jsx';
 import { Button } from './ui/Button.jsx';
-import { CardArtwork } from './ui/CardArtwork.jsx';
 import { ConfirmDialog } from './ui/Dialog.jsx';
 import { EmptyState } from './ui/EmptyState.jsx';
-import { StatusBadge } from './ui/StatusBadge.jsx';
+import { InAppSelect } from './ui/InAppSelect.jsx';
 
 const PortraitCanvas = lazy(() => import('./PortraitCanvas.jsx'));
 
 function formatPhotoDateLabel(photo, todayKey) {
-  if (!photo?.isCustom || !photo?.createdAt) return 'Curated Classics';
-  const dateKey = getIstDateKey(new Date(photo.createdAt));
+  if (!photo?.isCustom || !photo?.createdAt) return 'Curated photos';
+  const dateKey = getIstDateKey(new Date(photo.createdAt).getTime());
   if (dateKey === todayKey) return 'Today';
   try {
     return new Intl.DateTimeFormat('en-IN', {
@@ -95,102 +95,129 @@ function formatFileSize(bytes) {
   return `${Math.max(1, Math.round(n / 1024))} KB`;
 }
 
+function photoTitle(photo) {
+  return String(photo.caption || photo.label || 'Album photo');
+}
+
+const SORT_OPTIONS = [
+  { id: 'newest', label: 'Newest first' },
+  { id: 'oldest', label: 'Oldest first' },
+  { id: 'name', label: 'Name A–Z' },
+  { id: 'timeline', label: 'Group by month' }
+];
+
+const TILE_RATIOS = [0.8, 1.36, 0.92, 0.72, 1.18];
+
+function tileAspectRatio(photo, index, loadedRatio) {
+  if (!photo.isCustom) return TILE_RATIOS[index % TILE_RATIOS.length];
+  const naturalRatio = Number(photo.width) / Number(photo.height);
+  const ratio = Number.isFinite(naturalRatio) && naturalRatio > 0 ? naturalRatio : loadedRatio;
+  return ratio ? Math.min(1.65, Math.max(0.62, ratio)) : 0.86;
+}
+
 const AlbumPhotoTile = memo(function AlbumPhotoTile({
   photo,
   safeSrc,
   index = 0,
-  onClick
+  eager,
+  onClick,
+  onLongPress
 }) {
   const thumbSrc = useMemo(() => getCloudinaryThumbUrl(safeSrc, 560), [safeSrc]);
   const thumbSrcSet = useMemo(() => getCloudinarySrcSet(safeSrc), [safeSrc]);
   const [resolvedSrc, setResolvedSrc] = useState(thumbSrc);
-  const [loaded, setLoaded] = useState(() => Boolean(photo.img?.complete));
+  const [loadResult, setLoadResult] = useState(null);
+  const loaded = loadResult?.src === resolvedSrc && loadResult.status === 'loaded';
+  const unavailable = loadResult?.src === resolvedSrc && loadResult.status === 'unavailable';
 
   useEffect(() => {
     let alive = true;
-    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    let lease;
     setResolvedSrc(thumbSrc);
     if (!thumbSrc) return undefined;
-    getCachedMediaUrl(thumbSrc).then((cached) => {
-      if (!alive) return;
-      if (cached) {
-        setResolvedSrc(cached);
-        setLoaded(true);
-      } else if (/^https?:\/\//i.test(thumbSrc)) {
-        cacheRemoteMedia(thumbSrc, { signal: ctrl?.signal || null }).catch(() => {});
+    acquireCachedMediaUrl(thumbSrc).then((cached) => {
+      if (!alive) {
+        cached?.release();
+        return;
       }
+      lease = cached;
+      if (cached) setResolvedSrc(cached.url);
     });
     return () => {
       alive = false;
-      ctrl?.abort?.();
+      lease?.release();
     };
   }, [thumbSrc]);
 
   const resTag = photo.width && photo.height && Math.max(photo.width, photo.height) >= 1600 ? 'HD' : '';
 
   return (
-    <motion.div
-      whileTap={{ scale: 0.985 }}
+    <LongPressButton
       initial={false}
-      className="offscreen-card group mb-2 break-inside-avoid overflow-hidden rounded-[16px] bg-[var(--surface-well)] shadow-sm md:mb-3"
+      className="album-tile album-card"
+      data-notification-id={photo.id}
+      aria-label={photoTitle(photo)}
+      onPress={onClick}
+      onLongPress={onLongPress}
     >
-      <button
-        type="button"
-        onClick={onClick}
-        className="relative block w-full overflow-hidden text-left cursor-pointer"
-      >
-        {!loaded && <SkeletonBlock className="h-44 w-full rounded-none" />}
-        <img
+      <span className="album-tile-media" style={{ aspectRatio: tileAspectRatio(photo, index, loaded ? loadResult.ratio : null) }}>
+        {!loaded && !unavailable && <span aria-hidden="true" className="skeleton-shimmer absolute inset-0" />}
+        {unavailable ? <span className="album-image-fallback"><ImageIcon size={25} /> Photo unavailable</span> : <img
           src={resolvedSrc}
           srcSet={resolvedSrc === thumbSrc ? thumbSrcSet : undefined}
-          sizes={resolvedSrc === thumbSrc && thumbSrcSet ? '(max-width: 640px) 50vw, 25vw' : undefined}
+          sizes={resolvedSrc === thumbSrc && thumbSrcSet ? '(max-width: 639px) 50vw, (max-width: 959px) 33vw, 260px' : undefined}
           decoding="async"
-          alt={photo.caption || photo.label || 'Our photo'}
-          loading={index < 6 ? 'eager' : 'lazy'}
-          onLoad={() => setLoaded(true)}
-          onError={() => setLoaded(true)}
-          className={`block h-auto w-full object-cover transition-transform transition-opacity duration-200 group-hover:scale-[1.02] ${
-            loaded ? 'opacity-100' : 'absolute inset-0 h-full opacity-0'
-          }`}
-        />
-        {(resTag || photo.filterLabel) && loaded && (
-          <span className="pointer-events-none absolute top-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-[9.5px] font-semibold tracking-wide text-white/95">
-            {photo.filterLabel || resTag}
-          </span>
-        )}
-        {photo.liked && loaded && (
-          <span className="pointer-events-none absolute right-2 bottom-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-black/55 text-[#F47286]">
-            <Heart className="h-3.5 w-3.5" weight="fill" />
-          </span>
-        )}
-      </button>
-    </motion.div>
+          alt=""
+          loading={eager ? 'eager' : 'lazy'}
+          onLoad={(event) => {
+            const { naturalWidth, naturalHeight } = event.currentTarget;
+            setLoadResult({ src: resolvedSrc, status: 'loaded', ratio: naturalWidth / naturalHeight });
+            if (resolvedSrc === thumbSrc && /^https?:/i.test(thumbSrc)) cacheRemoteMedia(thumbSrc).catch(() => {});
+          }}
+          onError={() => {
+            if (resolvedSrc !== safeSrc) setResolvedSrc(safeSrc);
+            else setLoadResult({ src: resolvedSrc, status: 'unavailable' });
+          }}
+          className={loaded ? 'is-loaded' : undefined}
+          style={{ objectPosition: photo.thumbPos || undefined }}
+        />}
+        {resTag && loaded && <span className="album-tile-tag" aria-hidden="true">{resTag}</span>}
+        {photo.liked && <span className="album-tile-favorite" aria-hidden="true"><Heart size={14} weight="fill" /></span>}
+      </span>
+    </LongPressButton>
   );
 });
 
 const AlbumView = memo(function AlbumView({
   portraits,
+  notificationFocus,
   loadingPortraits = false,
   me,
   profiles,
-  isOnline = true,
-  onRequireInternet,
-  onTrackActivity,
   onOpenSettings,
   onSwitchMe,
-  onChangeHomeMode,
-  istStatus,
   uploading,
   onOpenCamera,
-  onPlayPortrait,
   onUpdatePhoto,
   onDeletePhoto,
   onToggleLike,
   haptic
 }) {
   const [filter, setFilter] = useState('all'); // 'all' | 'anuj' | 'anvesha' | 'favorites'
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState('newest');
   const [viewLayout, setViewLayout] = useState('grid'); // 'grid' | 'stack'
   const [lightboxId, setLightboxId] = useState(null);
+  const albumNotice = notificationFocus?.target === 'album' ? notificationFocus : null;
+  useEffect(() => {
+    if (!albumNotice) return;
+    setLightboxId(null);
+    setFilter('all');
+    setSearch('');
+    setViewLayout('grid');
+  }, [albumNotice]);
+  useNotificationHighlight(albumNotice, 'album');
+  const showInfoOnOpen = useRef(false);
   const [showInfoSheet, setShowInfoSheet] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editTool, setEditTool] = useState('crop'); // 'crop' | 'adjust' | 'filter' | 'caption'
@@ -205,50 +232,56 @@ const AlbumView = memo(function AlbumView({
   const [editCaption, setEditCaption] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
   const [toast, setToast] = useState('');
-  const [heroRenderMode, setHeroRenderMode] = useState('text'); // 'text' | 'emoji'
+  const [portraitSeed] = useState(Math.random);
+  const [unavailablePortraits, setUnavailablePortraits] = useState(() => new Set());
   const [confirmDeletePhoto, setConfirmDeletePhoto] = useState(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [downloadingId, setDownloadingId] = useState('');
+  const closePhotoRef = useRef(null);
+  const photoOpenerRef = useRef(null);
+  const libraryTitleRef = useRef(null);
+  const searchRef = useRef(null);
 
   const todayIstKey = getIstDateKey();
-  const featuredIndex = useMemo(() => {
-    if (!portraits.length) return 0;
-    const todaysUpload = portraits.findIndex(
-      (p) => p.isCustom && p.createdAt && getIstDateKey(new Date(p.createdAt)) === todayIstKey
-    );
-    if (todaysUpload >= 0) return todaysUpload;
-    return Math.abs(istStatus?.days || 0) % portraits.length;
-  }, [portraits, todayIstKey, istStatus?.days]);
-  const featuredPortrait = portraits[featuredIndex] || null;
+  const portraitOptions = useMemo(() => portraits.flatMap((photo) => {
+    const src = sanitizeImageUrl(photo.src);
+    return src && !unavailablePortraits.has(src) ? [{ photo, src }] : [];
+  }), [portraits, unavailablePortraits]);
+  const portrait = portraitOptions[Math.floor(portraitSeed * portraitOptions.length)];
+  const skipUnavailablePortrait = useCallback((src) => {
+    setUnavailablePortraits((previous) => previous.has(src) ? previous : new Set(previous).add(src));
+  }, []);
 
   const myProfile = profiles?.[me] || {};
   const myDisplayName = myProfile.displayName || (me === 'anuj' ? 'Anuj' : 'Anvesha');
   const anujName = profiles?.anuj?.displayName || 'Anuj';
   const anveshaName = profiles?.anvesha?.displayName || 'Anvesha';
+  const uploaderNames = useMemo(() => ({ anuj: anujName, anvesha: anveshaName, featured: 'Curated' }), [anujName, anveshaName]);
   const filters = [
-    { id: 'all', label: 'All' },
+    { id: 'all', label: 'All photos' },
+    { id: 'favorites', label: 'Favorites' },
     { id: 'anuj', label: anujName },
-    { id: 'anvesha', label: anveshaName },
-    { id: 'favorites', label: 'Favorites' }
+    { id: 'anvesha', label: anveshaName }
   ];
 
-  // Custom uploads & daily snaps newest-first, followed by built-in curated memories
   const orderedPhotos = useMemo(() => {
-    const customs = portraits
-      .filter((p) => p.isCustom)
-      .slice()
-      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    if (sort === 'name') return [...portraits].sort((a, b) => photoTitle(a).localeCompare(photoTitle(b), undefined, { sensitivity: 'base' }));
+    const direction = sort === 'oldest' ? 1 : -1;
+    const customs = portraits.filter((p) => p.isCustom).sort((a, b) => direction * ((a.createdAt || 0) - (b.createdAt || 0)));
     const builtIns = portraits.filter((p) => !p.isCustom);
     return [...customs, ...builtIns];
-  }, [portraits]);
+  }, [portraits, sort]);
 
-  const filteredPhotos = useMemo(() => {
-    if (filter === 'all') return orderedPhotos;
-    if (filter === 'favorites') return orderedPhotos.filter((p) => Boolean(p.liked));
-    return orderedPhotos.filter((p) => p.uploadedBy === filter);
-  }, [orderedPhotos, filter]);
+  const searchTerm = search.trim().toLocaleLowerCase();
+  const filteredPhotos = useMemo(() => orderedPhotos.filter((photo) => {
+    const matchesFilter = filter === 'all' || (filter === 'favorites' ? photo.liked : photo.uploadedBy === filter);
+    if (!matchesFilter || !searchTerm) return matchesFilter;
+    return [photo.caption, photo.label, uploaderNames[photo.uploadedBy]]
+      .some((text) => typeof text === 'string' && text.toLocaleLowerCase().includes(searchTerm));
+  }), [orderedPhotos, filter, searchTerm, uploaderNames]);
 
   const photoSections = useMemo(() => {
+    if (sort !== 'timeline') return [{ label: '', items: filteredPhotos }];
     const groups = [];
     const seen = new Map();
     filteredPhotos.forEach((photo) => {
@@ -261,13 +294,24 @@ const AlbumView = memo(function AlbumView({
       seen.get(label).items.push(photo);
     });
     return groups;
-  }, [filteredPhotos, todayIstKey]);
+  }, [filteredPhotos, todayIstKey, sort]);
 
-  const lightboxIndex = useMemo(
-    () => filteredPhotos.findIndex((p) => p.id === lightboxId),
-    [filteredPhotos, lightboxId]
-  );
-  const activePhoto = lightboxIndex >= 0 ? filteredPhotos[lightboxIndex] : null;
+  const viewerPhotos = filteredPhotos;
+  const lightboxIndex = viewerPhotos.findIndex((p) => p.id === lightboxId);
+  const activePhoto = viewerPhotos[lightboxIndex] || null;
+  const viewerOpen = Boolean(activePhoto);
+
+  const openPhoto = (photo, opener, withDetails = false) => {
+    showInfoOnOpen.current = withDetails;
+    haptic?.(6);
+    photoOpenerRef.current = opener || libraryTitleRef.current;
+    setLightboxId(photo.id);
+  };
+
+  const clearSearch = () => {
+    setSearch('');
+    searchRef.current?.focus();
+  };
 
   const resetEdits = (captionText = '') => {
     setEditRot(0);
@@ -281,12 +325,12 @@ const AlbumView = memo(function AlbumView({
   };
 
   useEffect(() => {
-    setShowInfoSheet(false);
+    setShowInfoSheet(showInfoOnOpen.current);
+    showInfoOnOpen.current = false;
     setEditOpen(false);
     setEditTool('crop');
     setActiveAdjustKey('brightness');
-    const target = filteredPhotos.find((p) => p.id === lightboxId);
-    resetEdits(target?.caption || '');
+    resetEdits(activePhoto?.caption || '');
   }, [lightboxId]);
 
   const activeCssFilter = useMemo(
@@ -315,30 +359,53 @@ const AlbumView = memo(function AlbumView({
     hasVisualEdits ||
     Boolean(activePhoto && editCaption.trim() !== (activePhoto.caption || '').trim());
 
+  const stepPhoto = (direction) => {
+    if (viewerPhotos.length < 2 || editOpen || showInfoSheet) return;
+    const next = (lightboxIndex + direction + viewerPhotos.length) % viewerPhotos.length;
+    setLightboxId(viewerPhotos[next].id);
+  };
+
+  const dismissPhotoLayer = () => {
+    if (savingEdit) return;
+    if (editOpen) {
+      resetEdits(activePhoto?.caption || '');
+      setEditOpen(false);
+    } else if (showInfoSheet) {
+      setShowInfoSheet(false);
+    } else {
+      setLightboxId(null);
+    }
+  };
+
   useEffect(() => {
-    if (!activePhoto) return undefined;
+    if (!viewerOpen) return undefined;
+    const opener = photoOpenerRef.current;
+    closePhotoRef.current?.focus();
+    return () => {
+      const target = opener?.isConnected ? opener : libraryTitleRef.current;
+      target?.focus({ preventScroll: true });
+    };
+  }, [viewerOpen]);
+
+  useEffect(() => {
+    if (!viewerOpen || confirmDeletePhoto) return undefined;
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        setLightboxId(null);
-      } else if (e.key === 'ArrowRight' && filteredPhotos.length > 1) {
-        const next = filteredPhotos[(lightboxIndex + 1) % filteredPhotos.length];
-        setLightboxId(next.id);
-      } else if (e.key === 'ArrowLeft' && filteredPhotos.length > 1) {
-        const prev = filteredPhotos[(lightboxIndex - 1 + filteredPhotos.length) % filteredPhotos.length];
-        setLightboxId(prev.id);
-      }
+      if (e.key === 'Escape') dismissPhotoLayer();
+      else if (e.key === 'ArrowRight') stepPhoto(1);
+      else if (e.key === 'ArrowLeft') stepPhoto(-1);
     };
     window.addEventListener('keydown', onKeyDown);
     const onBack = (e) => {
+      if (e.defaultPrevented) return;
       e.preventDefault();
-      setLightboxId(null);
+      dismissPhotoLayer();
     };
     window.addEventListener('agnnu:back', onBack);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('agnnu:back', onBack);
     };
-  }, [activePhoto, filteredPhotos, lightboxIndex]);
+  }, [viewerOpen, activePhoto, viewerPhotos, lightboxIndex, editOpen, showInfoSheet, confirmDeletePhoto, savingEdit]);
 
   const showToast = (msg) => {
     setToast(msg);
@@ -439,16 +506,6 @@ const AlbumView = memo(function AlbumView({
     }
   };
 
-  const counts = useMemo(
-    () => ({
-      all: orderedPhotos.length,
-      anuj: orderedPhotos.filter((p) => p.uploadedBy === 'anuj').length,
-      anvesha: orderedPhotos.filter((p) => p.uploadedBy === 'anvesha').length,
-      favorites: orderedPhotos.filter((p) => Boolean(p.liked)).length
-    }),
-    [orderedPhotos]
-  );
-
   const getUploaderDisplayName = (photo) => {
     if (photo?.uploadedBy === 'anuj') return anujName;
     if (photo?.uploadedBy === 'anvesha') return anveshaName;
@@ -456,23 +513,11 @@ const AlbumView = memo(function AlbumView({
   };
 
   return (
-    <section className="relative z-10 flex h-full w-full flex-col bg-transparent text-[var(--text-primary)]">
-      {/* Clean Editorial Header */}
-      <header
-        className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-4 pb-3"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 10px)' }}
-      >
-        <div className="mx-auto flex min-h-[40px] w-full max-w-6xl items-center justify-between gap-2.5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <h1 className="font-editorial m-0 truncate text-[22px] font-medium italic tracking-tight text-[var(--text-primary)]">
-              Memories
-            </h1>
-            <span className="font-mono-num rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
-              {orderedPhotos.length}
-            </span>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
+    <section className="album-experience relative z-10 flex h-full min-w-0 w-full flex-col text-[var(--text-primary)]">
+      <header className="album-topbar">
+        <div className="album-topbar-inner">
+          <h1 className="album-topbar-title">Album</h1>
+          <div className="album-header-actions">
             <Button
               variant="primary"
               size="sm"
@@ -482,16 +527,11 @@ const AlbumView = memo(function AlbumView({
                 onOpenCamera('');
               }}
               aria-label="Camera or add HD photo"
-              className="h-9 rounded-full px-3.5"
+              className="album-add"
             >
-              {uploading ? (
-                <CircleNotch className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Camera className="h-4 w-4" weight="bold" />
-              )}
-              <span>{uploading ? 'Uploading HD…' : 'Add photo'}</span>
+              {uploading ? <CircleNotch size={16} className="animate-spin" /> : <Camera size={17} />}
+              <span>{uploading ? 'Uploading…' : 'Add photo'}</span>
             </Button>
-
             <button
               type="button"
               onClick={() => {
@@ -499,271 +539,143 @@ const AlbumView = memo(function AlbumView({
                 (onOpenSettings || onSwitchMe)?.();
               }}
               aria-label="Open profile and settings"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-card-strong)] p-0 text-[12px] font-semibold text-[var(--text-primary)] shadow-sm active:scale-95 cursor-pointer sm:w-auto sm:gap-2 sm:py-1 sm:pr-3 sm:pl-1.5"
+              className="album-profile-button"
             >
-              <AvatarChip
-                src={myProfile.avatarUrl}
-                name={myDisplayName}
-                size="h-7 w-7"
-                textSize="text-[10px]"
-                isPartner={me === 'anvesha'}
-              />
-              <span className="hidden sm:inline">{myDisplayName}</span>
+              <AvatarChip src={myProfile.avatarUrl} name={myDisplayName} size="size-9" isPartner={me === 'anvesha'} />
             </button>
           </div>
         </div>
       </header>
 
-      {/* Toast Feedback */}
       <AnimatePresence>
         {toast && (
-          <motion.div
-            {...M3_TOAST_MOTION}
-            className="pointer-events-none fixed top-16 left-1/2 z-[60] -translate-x-1/2 rounded-full bg-[var(--accent)] px-4.5 py-2 text-[12.5px] font-semibold text-[var(--accent-ink)] shadow-[var(--shadow-strong)]"
-          >
+          <motion.div {...M3_TOAST_MOTION} role="status" className="album-toast">
             {toast}
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Scrollable Editorial Gallery */}
       <PullToRefresh
-        onRefresh={() => new Promise((r) => setTimeout(r, 350))}
-        className="flex-1 overflow-y-auto px-3.5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+126px)] md:px-6 md:pt-5 md:pb-[128px]"
+        onRefresh={() => new Promise((resolve) => setTimeout(resolve, 350))}
+        className="album-scroll min-h-0 flex-1 overflow-y-auto"
         style={{ touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
-        <div className="mx-auto mb-5 w-full max-w-2xl">
-          {loadingPortraits && !featuredPortrait ? (
-            <SkeletonBlock className="aspect-[4/4.35] max-h-[430px] w-full rounded-[26px] border border-[var(--border-subtle)] md:min-h-[370px]" />
-          ) : featuredPortrait ? (
-            <motion.div
-              {...m3CardProps(0)}
-              className="relative aspect-[4/4.35] max-h-[430px] w-full overflow-hidden rounded-[26px] border border-[var(--border-strong)] bg-[#0E0A0C] shadow-[var(--shadow-strong)] md:aspect-[4/3.6]"
-            >
-              {!featuredPortrait.img && sanitizeImageUrl(featuredPortrait.src) && (
-                <img
-                  src={sanitizeImageUrl(featuredPortrait.src)}
-                  alt={featuredPortrait.label || 'Picture of the day'}
-                  className="absolute inset-0 h-full w-full object-cover opacity-55"
-                />
-              )}
+        <div className="album-content">
+          {portrait ? (
+            <div className="album-living-portrait">
               <Suspense fallback={null}>
                 <PortraitCanvas
-                  contained
-                  portraits={portraits}
-                  currentIndex={featuredIndex}
-                  motion="breathe"
-                  renderMode={heroRenderMode}
-                  autoMorph={false}
+                  key={portrait.src}
+                  src={portrait.src}
+                  image={portrait.photo.img}
+                  focal={portrait.photo.focal}
+                  label={`Living portrait of ${photoTitle(portrait.photo)}`}
+                  onUnavailable={skipUnavailablePortrait}
                 />
               </Suspense>
+            </div>
+          ) : loadingPortraits ? <SkeletonBlock className="album-living-portrait" /> : null}
 
-              <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/80 via-black/30 to-transparent p-3.5">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#161316]/90 px-3 py-1 text-[11px] font-semibold text-[#F6F1EE]">
-                  <SparkStar3D className="h-4 w-4" />
-                  <span>Picture of the day</span>
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptic?.(8);
-                    onPlayPortrait?.(featuredPortrait.id);
-                  }}
-                  aria-label="Open full-screen living portrait"
-                  className="pointer-events-auto inline-flex h-8.5 w-8.5 items-center justify-center rounded-full border border-white/20 bg-[#161316]/90 text-[#F6F1EE] active:scale-95 cursor-pointer"
-                >
-                  <ArrowsOutSimple className="h-4 w-4" />
+          <section className="album-library" data-notification-anchor="album" aria-labelledby="album-library-title">
+            <div className="album-library-header">
+              <div className="album-library-title">
+                <h2 id="album-library-title" ref={libraryTitleRef} tabIndex={-1}>Photo library</h2>
+                <span role="status">{filteredPhotos.length} {filteredPhotos.length === 1 ? 'photo' : 'photos'}</span>
+              </div>
+              <div className="album-library-actions">
+                <button type="button" aria-label="Shuffle photos" title="Shuffle photos" className="album-shuffle"
+                  disabled={filteredPhotos.length === 0} onClick={(event) => openPhoto(filteredPhotos[Math.floor(Math.random() * filteredPhotos.length)], event.currentTarget)}>
+                  <Shuffle size={19} />
                 </button>
-              </div>
-
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-3.5">
-                <span className="truncate text-[11.5px] font-medium text-white/90">
-                  {heroRenderMode === 'emoji' ? 'Made of hearts' : 'Made of “i love you”'}
-                </span>
-
-                <div
-                  className="pointer-events-auto inline-flex rounded-full border border-white/20 bg-[#161316]/95 p-0.5"
-                  role="group"
-                  aria-label="Picture of the day style"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      haptic?.(6);
-                      setHeroRenderMode('text');
-                    }}
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-semibold transition-colors cursor-pointer ${
-                      heroRenderMode === 'text' ? 'bg-[#D98A99] text-[#180D11]' : 'text-white/80'
-                    }`}
-                  >
-                    <TextT className="h-3 w-3" weight="bold" />
-                    <span>i love you</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      haptic?.(6);
-                      setHeroRenderMode('emoji');
-                    }}
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-semibold transition-colors cursor-pointer ${
-                      heroRenderMode === 'emoji' ? 'bg-[#D98A99] text-[#180D11]' : 'text-white/80'
-                    }`}
-                  >
-                    <Heart className="h-3 w-3" weight="fill" />
-                    <span>Emojis</span>
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          ) : null}
-        </div>
-
-        {/* Timeline Filter & Layout Bar */}
-        <div className="app-card relative overflow-hidden mx-auto mb-4 w-full max-w-6xl p-3.5">
-          <CardArtwork src="/us-cards/bucket.webp" opacity={0.14} />
-          <div className="relative z-10 flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2">
-              <SparkStar3D className="h-6.5 w-6.5 shrink-0" />
-              <h2 className="font-editorial m-0 text-[18.5px] font-medium italic text-[var(--text-primary)]">
-                Shared Album
-              </h2>
-              <StatusBadge tone="muted">{filteredPhotos.length}</StatusBadge>
-              <div
-                className="ml-1 inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] p-0.5"
-                role="group"
-                aria-label="Gallery layout"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
+                <div className="album-control-group album-layout-group" role="group" aria-label="Gallery layout">
+                  <button type="button" aria-label="Masonry layout" title="Masonry layout" aria-pressed={viewLayout === 'grid'} onClick={() => {
                     haptic?.(5);
                     setViewLayout('grid');
-                  }}
-                  aria-label="Grid layout"
-                  className={`inline-flex h-6.5 w-7 items-center justify-center rounded-full text-[11px] transition-colors cursor-pointer ${
-                    viewLayout === 'grid' ? 'bg-[var(--accent)] text-[var(--accent-ink)]' : 'text-[var(--text-muted)]'
-                  }`}
-                >
-                  <SquaresFour className="h-3.5 w-3.5" weight={viewLayout === 'grid' ? 'fill' : 'regular'} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
+                  }}>
+                    <SquaresFour size={20} weight={viewLayout === 'grid' ? 'fill' : 'regular'} />
+                  </button>
+                  <button type="button" aria-label="Interactive swipe stack" title="Swipe stack" aria-pressed={viewLayout === 'stack'} onClick={() => {
                     haptic?.(5);
                     setViewLayout('stack');
-                  }}
-                  aria-label="Interactive swipe stack"
-                  className={`inline-flex h-6.5 w-7 items-center justify-center rounded-full text-[11px] transition-colors cursor-pointer ${
-                    viewLayout === 'stack' ? 'bg-[var(--accent)] text-[var(--accent-ink)]' : 'text-[var(--text-muted)]'
-                  }`}
-                >
-                  <Rows className="h-3.5 w-3.5" weight={viewLayout === 'stack' ? 'fill' : 'regular'} />
-                </button>
-              </div>
-            </div>
-
-            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
-              {filters.map((item) => {
-                const active = filter === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      haptic?.(5);
-                      setFilter(item.id);
-                    }}
-                    className={`shrink-0 rounded-full px-3 py-1 text-[11.5px] transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)]'
-                        : 'border border-[var(--border-subtle)] bg-[var(--surface-card)] font-medium text-[var(--text-muted)]'
-                    }`}
-                  >
-                    {item.label} · {counts[item.id] ?? 0}
+                  }}>
+                    <Rows size={20} weight={viewLayout === 'stack' ? 'fill' : 'regular'} />
                   </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {loadingPortraits && filteredPhotos.length === 0 ? (
-          <div className="mx-auto w-full max-w-6xl columns-2 gap-3 sm:columns-3 md:gap-4 lg:columns-4">
-            {['h-44', 'h-56', 'h-48', 'h-60', 'h-40', 'h-52'].map((hClass, idx) => (
-              <SkeletonBlock
-                key={idx}
-                className={`mb-3 w-full break-inside-avoid rounded-[18px] border border-[var(--border-subtle)] md:mb-4 ${hClass}`}
-              />
-            ))}
-          </div>
-        ) : filteredPhotos.length === 0 ? (
-          <div className="mx-auto max-w-md">
-            <EmptyState
-              icon={<Camera3D className="h-9 w-9" active />}
-              title={filter === 'favorites' ? 'No favorite memories yet' : 'No memories in this filter'}
-              description={
-                filter === 'favorites'
-                  ? 'Tap the heart on any album photo to pin your favorites here.'
-                  : 'Tap Add photo above to capture with beauty filters or pick HD photos from your gallery.'
-              }
-              actionLabel={filter === 'favorites' ? 'View all photos' : 'Add HD photo'}
-              onAction={() => {
-                if (filter === 'favorites') setFilter('all');
-                else onOpenCamera('');
-              }}
-            />
-          </div>
-        ) : viewLayout === 'stack' ? (
-          <div className="py-2">
-            <SwipeCardDeck
-              items={filteredPhotos}
-              onFavorite={(photo) => {
-                if (!photo.liked) onToggleLike?.(photo);
-                showToast('Marked favorite ❤️');
-              }}
-              onOpenPhoto={(photo) => {
-                haptic?.(6);
-                setShowInfoSheet(false);
-                setLightboxId(photo.id);
-              }}
-            />
-          </div>
-        ) : (
-          <div className="mx-auto w-full max-w-6xl space-y-4">
-            {photoSections.map((group, gIdx) => (
-              <div key={group.label}>
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="type-label text-[var(--text-muted)]">{group.label}</span>
-                  <span className="ml-3 h-px flex-1 bg-[var(--border-subtle)]" />
-                </div>
-                <div className="columns-2 gap-2 sm:columns-3 md:gap-3 lg:columns-4">
-                  {gIdx === 0 && uploading && (
-                    <SkeletonBlock className="mb-2 h-48 w-full break-inside-avoid rounded-[16px] md:mb-3" />
-                  )}
-                  {group.items.map((photo, idx) => {
-                    const safeSrc = sanitizeImageUrl(photo.src);
-                    if (!safeSrc) return null;
-
-                    return (
-                      <AlbumPhotoTile
-                        key={photo.id}
-                        photo={photo}
-                        safeSrc={safeSrc}
-                        index={idx}
-                        onClick={() => {
-                          haptic?.(6);
-                          setShowInfoSheet(false);
-                          setLightboxId(photo.id);
-                        }}
-                      />
-                    );
-                  })}
                 </div>
               </div>
-            ))}
-          </div>
-        )}
+            </div>
+            <div className="album-browse-controls">
+              <div className="album-search">
+                <MagnifyingGlass size={17} aria-hidden="true" />
+                <input ref={searchRef} type="search" aria-label="Search photos" placeholder="Search photos" value={search}
+                  onChange={(event) => setSearch(event.target.value)} />
+                {search && <button type="button" aria-label="Clear photo search" onClick={clearSearch}><X size={15} /></button>}
+              </div>
+              <InAppSelect value={sort} options={SORT_OPTIONS} onChange={setSort} onHaptic={haptic} title="Sort photos" className="album-sort" />
+            </div>
+            <div className="album-filters" role="group" aria-label="Filter photos" data-no-tab-swipe>
+              {filters.map((item) => (
+                <button key={item.id} type="button" aria-pressed={filter === item.id} onClick={() => {
+                  haptic?.(5);
+                  setFilter(item.id);
+                }}>
+                  {item.id === 'favorites' && <Heart size={14} aria-hidden="true" weight={filter === 'favorites' ? 'fill' : 'regular'} />}
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {loadingPortraits && filteredPhotos.length === 0 ? (
+              <div className="album-grid" aria-label="Loading photos">
+                {[0, 1, 2, 3].map((item) => <SkeletonBlock key={item} className="album-grid-skeleton rounded-xl" />)}
+              </div>
+            ) : filteredPhotos.length === 0 ? (
+              <div className="album-empty">
+                <EmptyState
+                  icon={<Premium3DIcon name={filter === 'favorites' ? 'heart' : 'camera'} size={42} />}
+                  title={searchTerm ? 'No matching photos' : filter === 'favorites' ? 'No favorites yet' : 'No photos here yet'}
+                  description={!searchTerm && filter === 'favorites' ? 'Tap the heart in the photo viewer to save it here.' : undefined}
+                  actionLabel={searchTerm ? 'Clear search' : filter !== 'all' ? 'View all photos' : undefined}
+                  onAction={searchTerm ? clearSearch : filter !== 'all' ? () => setFilter('all') : undefined}
+                />
+              </div>
+            ) : viewLayout === 'stack' ? (
+              <div className="album-stack">
+                <SwipeCardDeck
+                  key={JSON.stringify([filter, sort, searchTerm])}
+                  items={filteredPhotos}
+                  onFavorite={(photo) => {
+                    if (!photo.liked) onToggleLike?.(photo);
+                    showToast('Added to favorites');
+                  }}
+                  onOpenPhoto={openPhoto}
+                />
+              </div>
+            ) : (
+              <div className="album-timeline">
+                {photoSections.map((group, groupIndex) => (
+                  <section key={group.label} className="album-month" aria-label={group.label || 'Photo gallery'}>
+                    {group.label && <h3>{group.label}</h3>}
+                    <div className="album-grid" style={{ '--album-wide-columns': group.items.length >= 8 ? 4 : 3 }}>
+                      {groupIndex === 0 && uploading && <SkeletonBlock className="album-grid-skeleton rounded-xl" />}
+                      {group.items.map((photo, index) => {
+                        const safeSrc = sanitizeImageUrl(photo.src);
+                        return safeSrc && <AlbumPhotoTile
+                          key={photo.id}
+                          photo={photo}
+                          safeSrc={safeSrc}
+                          index={index}
+                          eager={groupIndex === 0 && index < 6}
+                          onClick={(event) => openPhoto(photo, event.currentTarget)}
+                          onLongPress={(tile) => openPhoto(photo, tile, true)}
+                        />;
+                      })}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
       </PullToRefresh>
 
       {/* Native-Grade 3-Mode Gallery Lightbox (Viewer / Info Sheet / Editor) */}
@@ -775,335 +687,187 @@ const AlbumView = memo(function AlbumView({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="fixed inset-0 z-[110] flex flex-col bg-black text-[#F6F1EE]"
-              >
-                {/* Top Navigation Header (Viewer mode only — clean back + timestamp + Living Art) */}
-                {!editOpen && !showInfoSheet && (
-                  <div
-                    className="flex shrink-0 items-center justify-between gap-3 px-3.5 pb-2.5"
-                    style={{ paddingTop: 'calc(env(safe-area-inset-top, 10px) + 10px)' }}
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => setLightboxId(null)}
-                        aria-label="Close photo"
-                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white hover:bg-white/10 cursor-pointer"
-                      >
-                        <ArrowLeft className="h-5.5 w-5.5" weight="bold" />
-                      </button>
-                      <div className="min-w-0">
-                        <div className="truncate text-[16px] font-semibold tracking-tight text-white">
-                          {formatPhotoDateLabel(activePhoto, todayIstKey)}
-                        </div>
-                        <div className="truncate text-[12px] text-white/65">
-                          {activePhoto.createdAt ? formatPhotoMetaTime(activePhoto) : getUploaderDisplayName(activePhoto)}
-                          {activePhoto.createdAt ? ` · ${getUploaderDisplayName(activePhoto)}` : ''}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const id = activePhoto.id;
-                          setLightboxId(null);
-                          onPlayPortrait(id);
-                        }}
-                        aria-label="Open Living Portrait"
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/16 bg-[#1C1C1E] px-3 text-[11.5px] font-semibold text-white hover:bg-white/14 cursor-pointer"
-                      >
-                        <Sparkle className="h-3.5 w-3.5 text-[#D98A99]" weight="fill" />
-                        <span>Living Art</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Main Photo Canvas */}
-                <div
-                  className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden ${
-                    showInfoSheet ? 'px-4 pt-6 pb-2' : 'px-2 md:px-14'
-                  }`}
-                  style={
-                    showInfoSheet || editOpen
-                      ? { paddingTop: 'calc(env(safe-area-inset-top, 10px) + 12px)' }
-                      : undefined
+                className="album-viewer fixed inset-0 z-[110]"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Album photo viewer"
+                onKeyDown={(event) => {
+                  if (event.key !== 'Tab') return;
+                  const controls = [...event.currentTarget.querySelectorAll('button:not(:disabled), input:not(:disabled)')];
+                  const first = controls[0];
+                  const last = controls.at(-1);
+                  if (event.shiftKey && event.target === first) {
+                    event.preventDefault();
+                    last?.focus();
+                  } else if (!event.shiftKey && event.target === last) {
+                    event.preventDefault();
+                    first?.focus();
                   }
-                >
-                  {!editOpen && !showInfoSheet && filteredPhotos.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const prev = filteredPhotos[(lightboxIndex - 1 + filteredPhotos.length) % filteredPhotos.length];
-                        setLightboxId(prev.id);
-                      }}
-                      aria-label="Previous photo"
-                      className="hidden md:inline-flex absolute left-5 z-20 h-10 w-10 items-center justify-center rounded-full bg-white/12 text-white cursor-pointer"
-                    >
-                      <CaretLeft className="h-5 w-5" />
-                    </button>
-                  )}
+                }}
+              >
+                <header className="album-viewer-header">
+                  <button
+                    type="button"
+                    ref={closePhotoRef}
+                    onClick={() => {
+                      if (editOpen || showInfoSheet) dismissPhotoLayer();
+                      else setLightboxId(null);
+                    }}
+                    aria-label={editOpen || showInfoSheet ? 'Back to photo' : 'Close photo'}
+                    className="album-viewer-back"
+                    disabled={savingEdit}
+                  >
+                    <ArrowLeft size={22} />
+                  </button>
+                  <div className="album-viewer-title">
+                    <h2>{editOpen ? 'Edit photo' : photoTitle(activePhoto)}</h2>
+                    <p>
+                      {!editOpen && viewerPhotos.length > 1 && <span>{lightboxIndex + 1} / {viewerPhotos.length} · </span>}
+                      {activePhoto.createdAt ? formatPhotoMetaTime(activePhoto) : getUploaderDisplayName(activePhoto)}
+                    </p>
+                  </div>
+                </header>
 
+                <div className="album-viewer-stage">
                   <PinchZoomViewer
                     src={sanitizeImageUrl(activePhoto.src)}
-                    alt={activePhoto.caption || activePhoto.label || 'Our photo'}
+                    alt={photoTitle(activePhoto)}
                     itemKey={activePhoto.id}
                     rotationDeg={editRot}
                     flipH={editFlipH}
                     cssFilter={activeCssFilter}
                     compact={editOpen || showInfoSheet}
-                    onDismiss={() => {
-                      if (editOpen) {
-                        resetEdits(activePhoto.caption || '');
-                        setEditOpen(false);
-                      } else if (showInfoSheet) {
-                        setShowInfoSheet(false);
-                      } else {
-                        setLightboxId(null);
-                      }
-                    }}
-                    onNext={() => {
-                      if (!editOpen && filteredPhotos.length > 1) {
-                        const next = filteredPhotos[(lightboxIndex + 1) % filteredPhotos.length];
-                        setLightboxId(next.id);
-                      }
-                    }}
-                    onPrev={() => {
-                      if (!editOpen && filteredPhotos.length > 1) {
-                        const prev = filteredPhotos[(lightboxIndex - 1 + filteredPhotos.length) % filteredPhotos.length];
-                        setLightboxId(prev.id);
-                      }
-                    }}
+                    onDismiss={dismissPhotoLayer}
+                    onNext={() => stepPhoto(1)}
+                    onPrev={() => stepPhoto(-1)}
                     onDoubleTapAction={() => {
                       if (!editOpen && !activePhoto.liked) onToggleLike?.(activePhoto);
                     }}
                     onLongPressAction={() => {
-                      if (!editOpen) setShowInfoSheet((v) => !v);
+                      if (!editOpen) setShowInfoSheet((value) => !value);
                     }}
                   />
-
-                  {!editOpen && !showInfoSheet && filteredPhotos.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = filteredPhotos[(lightboxIndex + 1) % filteredPhotos.length];
-                        setLightboxId(next.id);
-                      }}
-                      aria-label="Next photo"
-                      className="hidden md:inline-flex absolute right-5 z-20 h-10 w-10 items-center justify-center rounded-full bg-white/12 text-white cursor-pointer"
-                    >
-                      <CaretRight className="h-5 w-5" />
-                    </button>
-                  )}
                 </div>
 
-                {/* MODE 2: Clean Slide-Up Photo Information Sheet */}
                 <AnimatePresence>
                   {showInfoSheet && !editOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 24 }}
+                    <motion.section
+                      initial={{ opacity: 0, y: 12 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 24 }}
-                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                      className="shrink-0 rounded-t-[28px] border-t border-white/12 bg-[#161518] px-5 pt-4 pb-24 text-[#F6F1EE] shadow-[0_-18px_48px_rgba(0,0,0,0.6)]"
+                      exit={{ opacity: 0, y: 12 }}
+                      className="album-photo-details"
+                      aria-label="Photo information"
                     >
-                      <div className="mb-3 flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="text-[17px] font-bold tracking-tight text-white">
-                            {activePhoto.createdAt ? formatPhotoMetaTime(activePhoto) : 'Curated Memory'}
+                      <h3>Photo details</h3>
+                      <dl>
+                        <div>
+                          <dt><UserCircle size={18} aria-hidden="true" /> Uploaded by</dt>
+                          <dd>{getUploaderDisplayName(activePhoto)}</dd>
+                        </div>
+                        <div>
+                          <dt><CloudCheck size={18} aria-hidden="true" /> Storage</dt>
+                          <dd>{activePhoto.cloudinaryPublicId ? 'Synced with cloud' : 'Stored locally'}</dd>
+                        </div>
+                        {(activePhoto.width && activePhoto.height) || formatFileSize(activePhoto.bytes) ? (
+                          <div>
+                            <dt><ImageIcon size={18} aria-hidden="true" /> Image size</dt>
+                            <dd>{[
+                              activePhoto.width && activePhoto.height ? `${activePhoto.width} × ${activePhoto.height}` : '',
+                              formatFileSize(activePhoto.bytes)
+                            ].filter(Boolean).join(' · ')}</dd>
                           </div>
-                          <div className="mt-0.5 truncate text-[12.5px] text-white/65">
-                            {activePhoto.caption || activePhoto.label || 'Shared Album Memory'}
+                        ) : null}
+                        {activePhoto.filterLabel && (
+                          <div>
+                            <dt><Sparkle size={18} aria-hidden="true" /> Filter</dt>
+                            <dd>{activePhoto.filterLabel}</dd>
                           </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            haptic?.(6);
-                            setShowInfoSheet(false);
-                            setEditOpen(true);
-                          }}
-                          className="shrink-0 rounded-full bg-[#D98A99]/18 px-3.5 py-1 text-[12px] font-semibold text-[#F6B2BE] cursor-pointer"
-                        >
-                          Adjust
-                        </button>
-                      </div>
-
-                      <div className="mb-3 border-t border-white/10 pt-3">
-                        <div className="text-[13px] font-semibold text-white">
-                          {activePhoto.width && activePhoto.height
-                            ? `${((activePhoto.width * activePhoto.height) / 1_000_000).toFixed(1)} MP · ${activePhoto.width} × ${activePhoto.height}`
-                            : 'High Resolution Memory'}
-                          {formatFileSize(activePhoto.bytes) ? ` · ${formatFileSize(activePhoto.bytes)}` : ''}
-                        </div>
-                        <div className="mt-0.5 text-[11.5px] text-white/55">
-                          {activePhoto.filterLabel ? `Filter: ${activePhoto.filterLabel} · ` : ''}JPEG Image
-                        </div>
-                      </div>
-
-                      <div className="space-y-2.5 text-[13px]">
-                        <div className="flex items-center gap-3 text-white/85">
-                          <UserCircle className="h-5 w-5 shrink-0 text-[#D98A99]" />
-                          <span>Uploaded by {getUploaderDisplayName(activePhoto)}</span>
-                        </div>
-                        <div className="flex items-center gap-3 text-white/85">
-                          <CloudCheck className="h-5 w-5 shrink-0 text-emerald-400" />
-                          <span>{activePhoto.cloudinaryPublicId ? 'Synced with cloud' : 'Stored locally'}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const id = activePhoto.id;
-                            setLightboxId(null);
-                            onPlayPortrait(id);
-                          }}
-                          className="flex w-full items-center justify-between rounded-xl bg-white/6 px-3 py-2 text-left text-white hover:bg-white/10 cursor-pointer"
-                        >
-                          <span className="flex items-center gap-2.5 font-medium">
-                            <ImageIcon className="h-4.5 w-4.5 text-[#D98A99]" />
-                            <span>View in Living Portrait</span>
-                          </span>
-                          <CaretRight className="h-4 w-4 text-white/50" />
-                        </button>
-                      </div>
-                    </motion.div>
+                        )}
+                      </dl>
+                    </motion.section>
                   )}
                 </AnimatePresence>
 
-                {/* MODE 1 & 2 FOOTER: Thumbnail Filmstrip + Floating Gallery Pill Bar */}
                 {!editOpen && (
-                  <div
-                    className={`${showInfoSheet ? 'fixed inset-x-0 bottom-0 z-30' : 'shrink-0'} flex flex-col gap-2.5 px-4 pt-2`}
-                    style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 12px) + 14px)' }}
-                  >
-                    {!showInfoSheet && filteredPhotos.length > 1 && (
-                      <div className="no-scrollbar mx-auto flex max-w-full items-center gap-1.5 overflow-x-auto px-2 py-1">
-                        {filteredPhotos.map((p) => {
-                          const s = sanitizeImageUrl(p.src);
-                          const isCurr = p.id === activePhoto.id;
-                          return (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onClick={() => {
-                                haptic?.(4);
-                                setLightboxId(p.id);
-                              }}
-                              aria-label={p.caption || p.label || 'Select photo'}
-                              className={`h-11 w-8.5 shrink-0 overflow-hidden rounded-[6px] transition-all cursor-pointer ${
-                                isCurr
-                                  ? 'scale-105 ring-2 ring-white opacity-100'
-                                  : 'opacity-45 hover:opacity-80'
-                              }`}
-                            >
-                              {s && <img src={s} alt="" className="h-full w-full object-cover" loading="lazy" />}
-                            </button>
-                          );
-                        })}
+                  <footer className="album-viewer-footer">
+                    {!showInfoSheet && viewerPhotos.length > 1 && (
+                      <div className="album-filmstrip" aria-label="Browse album photos">
+                        <button className="album-filmstep" type="button" aria-label="Previous photo" onClick={() => stepPhoto(-1)}>
+                          <CaretLeft size={19} />
+                        </button>
+                        <div className="album-filmstrip-list no-scrollbar">
+                          {viewerPhotos.map((photo) => {
+                            const src = sanitizeImageUrl(photo.src);
+                            return (
+                              <button
+                                key={photo.id}
+                                type="button"
+                                onClick={() => {
+                                  haptic?.(4);
+                                  setLightboxId(photo.id);
+                                }}
+                                aria-label={photoTitle(photo)}
+                                aria-current={photo.id === activePhoto.id ? 'true' : undefined}
+                              >
+                                {src && <img src={getCloudinaryThumbUrl(src, 96)} alt="" loading="lazy" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <button className="album-filmstep" type="button" aria-label="Next photo" onClick={() => stepPhoto(1)}>
+                          <CaretRight size={19} />
+                        </button>
                       </div>
                     )}
-
-                    <div className="mx-auto flex w-full max-w-sm items-center justify-between gap-3">
+                    <div className="album-viewer-tools" role="group" aria-label="Photo actions">
+                      <button type="button" disabled={downloadingId === activePhoto.id} onClick={() => handleDownloadPhoto(activePhoto)} aria-label="Save HD photo">
+                        {downloadingId === activePhoto.id ? <CircleNotch size={21} className="animate-spin" /> : <DownloadSimple size={21} />}
+                        <span>Save HD</span>
+                      </button>
                       <button
                         type="button"
-                        disabled={downloadingId === activePhoto.id}
-                        onClick={() => handleDownloadPhoto(activePhoto)}
-                        aria-label="Save HD photo"
-                        title="Save HD photo"
-                        className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white/12 bg-[#1D1D20]/95 text-white shadow-lg hover:bg-white/16 disabled:opacity-55 cursor-pointer"
+                        onClick={() => onToggleLike?.(activePhoto)}
+                        aria-label={activePhoto.liked ? 'Unfavorite photo' : 'Favorite photo'}
+                        aria-pressed={Boolean(activePhoto.liked)}
                       >
-                        {downloadingId === activePhoto.id ? (
-                          <CircleNotch className="h-5 w-5 animate-spin" />
-                        ) : (
-                          <DownloadSimple className="h-5 w-5" weight="bold" />
-                        )}
+                        <Heart size={21} weight={activePhoto.liked ? 'fill' : 'regular'} />
+                        <span>Favorite</span>
                       </button>
-
-                      <div className="flex h-12 flex-1 items-center justify-around rounded-full border border-white/12 bg-[#1D1D20]/95 px-2 shadow-lg">
-                        <button
-                          type="button"
-                          onClick={() => onToggleLike?.(activePhoto)}
-                          aria-label={activePhoto.liked ? 'Unfavorite photo' : 'Favorite photo'}
-                          className={`inline-flex h-10 w-11 items-center justify-center rounded-full transition-colors cursor-pointer ${
-                            activePhoto.liked ? 'text-[#F47286]' : 'text-white hover:bg-white/10'
-                          }`}
-                        >
-                          <Heart className="h-5.5 w-5.5" weight={activePhoto.liked ? 'fill' : 'regular'} />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            haptic?.(6);
-                            setShowInfoSheet(false);
-                            setEditOpen(true);
-                          }}
-                          aria-label="Edit photo"
-                          title="Edit photo"
-                          className="inline-flex h-10 w-11 items-center justify-center rounded-full text-white hover:bg-white/10 cursor-pointer"
-                        >
-                          <PencilSimple className="h-5.5 w-5.5" />
-                        </button>
-
-                        {activePhoto.isCustom ? (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeletePhoto(activePhoto)}
-                            aria-label="Delete photo"
-                            title="Delete photo"
-                            className="inline-flex h-10 w-11 items-center justify-center rounded-full text-white hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
-                          >
-                            <Trash className="h-5.5 w-5.5" />
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const id = activePhoto.id;
-                              setLightboxId(null);
-                              onPlayPortrait(id);
-                            }}
-                            aria-label="Living Portrait"
-                            title="Living Portrait"
-                            className="inline-flex h-10 w-11 items-center justify-center rounded-full text-[#D98A99] hover:bg-white/10 cursor-pointer"
-                          >
-                            <Sparkle className="h-5.5 w-5.5" weight="fill" />
-                          </button>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          haptic?.(6);
-                          setShowInfoSheet((v) => !v);
-                        }}
-                        aria-label="Photo details"
-                        aria-expanded={showInfoSheet}
-                        className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border shadow-lg transition-colors cursor-pointer ${
-                          showInfoSheet
-                            ? 'border-white bg-white text-black'
-                            : 'border-white/12 bg-[#1D1D20]/95 text-white hover:bg-white/16'
-                        }`}
-                      >
-                        <Info className="h-5.5 w-5.5" weight={showInfoSheet ? 'fill' : 'regular'} />
+                      <button type="button" onClick={() => {
+                        haptic?.(6);
+                        setShowInfoSheet(false);
+                        setEditOpen(true);
+                      }} aria-label="Edit photo">
+                        <PencilSimple size={21} />
+                        <span>Edit</span>
                       </button>
+                      <button type="button" onClick={() => {
+                        haptic?.(6);
+                        setShowInfoSheet((value) => !value);
+                      }} aria-label="Photo details" aria-expanded={showInfoSheet}>
+                        <Info size={21} weight={showInfoSheet ? 'fill' : 'regular'} />
+                        <span>Details</span>
+                      </button>
+                      {activePhoto.isCustom && (
+                        <button type="button" onClick={() => setConfirmDeletePhoto(activePhoto)} aria-label="Delete photo">
+                          <Trash size={21} />
+                          <span>Delete</span>
+                        </button>
+                      )}
                     </div>
-                  </div>
+                  </footer>
                 )}
 
                 {/* MODE 3: Native Photo Editor Footer (Crop/Rotate / Adjust / Filter / Caption + Cancel / Save) */}
                 {editOpen && (
                   <div
-                    className="shrink-0 bg-gradient-to-t from-black via-black/95 to-transparent px-4 pt-2"
+                    className="album-editor shrink-0 overflow-y-auto px-4 pt-3"
                     style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 12px) + 14px)' }}
                   >
                     {/* Active Tool Sub-panel */}
                     <div className="mx-auto mb-3 max-w-md">
                       {editTool === 'crop' && (
-                        <div className="flex items-center justify-center gap-2">
+                        <div className="flex flex-wrap items-center justify-center gap-2">
                           <button
                             type="button"
                             onClick={() => {
@@ -1181,6 +945,7 @@ const AlbumView = memo(function AlbumView({
                                 </span>
                                 <input
                                   type="range"
+                                  aria-label={cfg.label}
                                   min={cfg.min}
                                   max={cfg.max}
                                   value={cfg.v}
@@ -1224,6 +989,7 @@ const AlbumView = memo(function AlbumView({
                           type="text"
                           value={editCaption}
                           onChange={(e) => setEditCaption(e.target.value)}
+                          aria-label="Photo caption"
                           placeholder="Add photo caption…"
                           className="h-10 w-full rounded-full border border-white/16 bg-[#1D1D20] px-4 text-[12.5px] text-white placeholder:text-white/45 focus:border-[#D98A99] focus:outline-none select-text"
                         />
@@ -1247,6 +1013,7 @@ const AlbumView = memo(function AlbumView({
                               haptic?.(5);
                               setEditTool(id);
                             }}
+                            aria-pressed={active}
                             className="flex flex-col items-center gap-1.5 cursor-pointer"
                           >
                             <span

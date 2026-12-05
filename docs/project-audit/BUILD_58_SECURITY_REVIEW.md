@@ -1,0 +1,5 @@
+# Authorization and data handling · Build 62
+
+The integration suite used two anonymous Firebase emulator identities with seeded server-controlled membership. The denied-listener scenario, role-specific quick-note executor and revoked-member check exercised the membership boundary. The local upgrade does not grant pairing, reset PINs or require weaker production rules. Tokens, private text, images and coordinates are excluded from the new timing display and benchmark summary.
+
+Failed content associated with a different profile stays on the device for recovery. The cloud remains authoritative. The retry UI and local timing display distinguish a failed operation from an acknowledgement. This release does not implement a complete cross-couple isolation assessment. The repository uses a single couple and globally named collections. Owner checks vary by collection, and hosted pairing and media endpoints were outside the emulator verification. Production rules, media authorization and dependency exposure still need deployment-specific review.

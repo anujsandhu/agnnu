@@ -1,0 +1,121 @@
+.app-lock-experience {
+  --lock-column: 21rem;
+  --lock-inset: clamp(1rem, 4dvh, 2.5rem);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  justify-items: center;
+  align-content: safe center;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: auto;
+  padding-block: calc(env(safe-area-inset-top, 0px) + var(--lock-inset)) calc(env(safe-area-inset-bottom, 0px) + var(--lock-inset));
+  padding-inline: max(1.25rem, env(safe-area-inset-left, 0px)) max(1.25rem, env(safe-area-inset-right, 0px));
+  background:
+    radial-gradient(ellipse at 50% 8%, var(--accent-tint), transparent 68%),
+    var(--surface-canvas);
+  color: var(--text-primary);
+  text-align: center;
+  overscroll-behavior: contain;
+}
+.app-lock-heading {
+  display: grid;
+  justify-items: center;
+  gap: .5rem;
+  width: min(100%, 26rem);
+  min-width: 0;
+}
+.app-lock-icon { display: block; width: clamp(64px, 11dvh, 88px); height: auto; }
+.app-lock-heading h1 {
+  margin: .125rem 0 0;
+  outline: none;
+  font: italic 500 clamp(1.875rem, 8vw, 2.5rem)/1.15 var(--font-serif, Georgia, serif);
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+.app-lock-heading p { margin: 0; color: var(--text-muted); font-size: .9375rem; }
+.app-lock-progress { display: flex; justify-content: center; gap: .5rem; margin-top: clamp(.875rem, 3.5dvh, 1.75rem); }
+.app-lock-progress > span {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: .625rem;
+  background: var(--surface-well);
+}
+.app-lock-progress > span::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+.app-lock-progress > span[data-filled] { border-color: var(--accent); background: var(--accent-tint); }
+.app-lock-progress > span[data-filled]::after { background: var(--accent); }
+.app-lock-status { min-height: 20px; margin: .5rem 0 .75rem; color: var(--text-muted); font-size: .8125rem; }
+.app-lock-status[data-error] { color: var(--status-danger); font-weight: 650; }
+.app-lock-keypad {
+  display: grid;
+  width: min(100%, var(--lock-column));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .625rem;
+}
+.app-lock-key {
+  display: grid;
+  height: clamp(46px, 9dvh, 72px);
+  place-items: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--surface-card) 56%, var(--surface-well));
+  color: var(--text-primary);
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+.app-lock-key-action { color: var(--accent); }
+.app-lock-key:active:not(:disabled) { background: var(--accent-tint); border-color: var(--accent); }
+.app-lock-experience button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.app-lock-experience button:disabled { opacity: .45; }
+.app-lock-footer, .app-lock-enrollment { display: grid; justify-items: center; gap: .25rem; width: min(100%, var(--lock-column)); }
+.app-lock-footer { margin-top: clamp(.375rem, 1.5dvh, .875rem); }
+.app-lock-footer > span { color: var(--text-muted); font-size: .75rem; }
+.app-lock-link, .app-lock-primary {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  border-radius: .75rem;
+  padding-inline: .75rem;
+  color: var(--accent);
+  font-size: .8125rem;
+  font-weight: 650;
+}
+.app-lock-primary { width: 100%; background: var(--accent); color: var(--accent-ink); }
+
+@media (max-height: 575px) {
+  .app-lock-experience { --lock-inset: .75rem; }
+  .app-lock-heading { gap: .25rem; }
+  .app-lock-heading h1 { font-size: clamp(1.5rem, 6vw, 1.875rem); }
+  .app-lock-heading p { font-size: .8125rem; }
+  .app-lock-icon { width: 48px; }
+  .app-lock-progress { margin-top: .625rem; }
+  .app-lock-progress > span { width: 34px; height: 34px; }
+  .app-lock-status { margin-block: .25rem .375rem; }
+  .app-lock-keypad { gap: .375rem; }
+}
+
+@media (orientation: landscape) and (max-height: 575px) and (min-width: 600px) {
+  .app-lock-experience:not([data-stage="bio-offer"]) {
+    grid-template-columns: minmax(0, 16rem) minmax(0, var(--lock-column));
+    justify-content: center;
+    column-gap: clamp(1.125rem, 6vw, 4rem);
+  }
+  .app-lock-experience:not([data-stage="bio-offer"]) > .app-lock-heading {
+    grid-area: 1 / 1 / 5 / 2;
+    align-self: center;
+  }
+  .app-lock-keypad, .app-lock-progress, .app-lock-footer,
+  .app-lock-experience:not([data-stage="bio-offer"]) > .app-lock-status {
+    grid-column: 2;
+  }
+}

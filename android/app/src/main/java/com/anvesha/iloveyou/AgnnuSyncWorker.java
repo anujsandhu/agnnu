@@ -42,7 +42,7 @@ public class AgnnuSyncWorker extends Worker {
 
     private static final String PERIODIC_WORK_NAME = "agnnu_v5_periodic_sync";
     private static final String ONE_TIME_WORK_NAME = "agnnu_v5_queued_flush";
-    private static final String CHANNEL_UPDATES = "agnnu_app_updates_v1";
+    private static final String CHANNEL_UPDATES = "agnnu_app_updates_v2";
     private static final String UPDATE_PREFS = "agnnu_update_notify_prefs";
     private static final int UPDATE_NOTIF_ID = 7201;
 
@@ -175,6 +175,7 @@ public class AgnnuSyncWorker extends Worker {
                         NotificationManager.IMPORTANCE_HIGH
                     );
                     ch.setDescription("Alerts when a new version of Agnnu is available on Google Play");
+                    ch.setSound(AgnnuNotificationSound.uri(ctx), AgnnuNotificationSound.attributes());
                     nm.createNotificationChannel(ch);
                 }
             }
@@ -212,6 +213,9 @@ public class AgnnuSyncWorker extends Worker {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setContentIntent(pi);
 
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                builder.setSound(AgnnuNotificationSound.uri(ctx));
+            }
             NotificationManagerCompat.from(ctx).notify(UPDATE_NOTIF_ID, builder.build());
             upPrefs.edit()
                 .putLong("last_notified_build", remoteBuild)
@@ -271,9 +275,12 @@ public class AgnnuSyncWorker extends Worker {
                 JSONObject docJson = new JSONObject(sb.toString());
                 JSONObject fields = docJson.optJSONObject("fields");
                 if (fields != null) {
-                    String me = prefs.getString("me", "");
-                    String partnerId = prefs.getString("partnerId", "anuj".equals(me) ? "anvesha" : "anuj");
-                    String partnerName = prefs.getString("partnerName", "anvesha".equals(partnerId) ? "Anvesha" : "Anuj");
+                    String me = PartnerSyncService.resolveEffectiveMe(prefs);
+                    String partnerId = ("anuj".equals(me) || "anvesha".equals(me))
+                        ? ("anuj".equals(me) ? "anvesha" : "anuj")
+                        : prefs.getString("partnerId", "anvesha");
+                    String defaultPartnerName = "anvesha".equals(partnerId) ? "Anvesha" : "Anuj";
+                    String partnerName = prefs.getString("partnerName", defaultPartnerName);
                     AgnnuWidgetStore.updateFromFirestoreFields(ctx, fields, me, partnerId, partnerName);
                     AgnnuWidgetStore.refreshLatestAlbumFromFirestore(ctx, projectId, apiKey);
                     AgnnuCoupleWidgetProvider.refreshAll(ctx);

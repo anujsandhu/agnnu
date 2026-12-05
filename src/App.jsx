@@ -1,22 +1,11 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import {
-  ArrowLeft,
-  Camera,
-  CircleNotch,
-  DownloadSimple,
-  MagnifyingGlassPlus,
-  Pause,
-  Play,
-  Plus,
-  Sparkle,
-  Trash,
-  WarningCircle,
-  WifiSlash,
-  X
-} from '@phosphor-icons/react';
+import { getDailyPhoto, includeAlbumDailyPhotos } from './utils/dailyPhoto.js';
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { animate, AnimatePresence, MotionConfig, motion, useMotionValue, useReducedMotion } from 'framer-motion';
+import OfflineModal from './components/OfflineModal.jsx';
+import { Sparkle, WifiSlash } from '@phosphor-icons/react';
 import AppLock from './components/AppLock.jsx';
-import { Album3D, Camera3D, Heart3D, StudyBook3D } from './components/Icons3D.jsx';
+import Premium3DIcon from './components/Premium3DIcon.jsx';
 import { TabSuspenseFallback } from './components/Skeletons.jsx';
 import {
   checkNativePlayStoreUpdate,
@@ -33,19 +22,25 @@ import {
   startNativePlayStoreUpdate,
   subscribeWebServiceWorkerUpdates
 } from './utils/appUpdater.js';
+import { IncomingShareSheet } from './components/IncomingShareSheet.jsx';
 import { isChatMuted } from './utils/chatPreferences.js';
 import { launchConfetti } from './utils/confetti.js';
 import { triggerHaptic } from './utils/haptics.js';
+import './components/localSky.css';
+import HeroCloudMovie from './components/HeroCloudMovie.jsx';
+import { WeatherMovieContext, weatherMovieScene } from './utils/weatherMovie.js';
+import { weatherPalette } from './utils/weatherPalette.js';
+import { useLocalSky } from './utils/localSky.js';
 import { useNativeChrome } from './utils/nativeChrome.js';
 import { captureSafeError, recordScreenTransition, recordStartupReady } from './utils/monitoring.js';
 import { warmPortraitWorker } from './workers/portraitWorkerClient.js';
 import { useAppStore } from './store/useAppStore.js';
 import { M3_SHARED_AXIS_X, M3_SPRING, M3_TOAST_MOTION } from './utils/androidMotion.js';
-import { getNavigatorOnline, probeInternetConnection } from './utils/network.js';
+import { getNavigatorOnline } from './utils/network.js';
 import { sanitizeImageUrl } from './utils/sanitizeUrl.js';
+import { getGestureAxis } from './utils/gestureDirection.js';
+import { normalizeNotificationTarget, NOTIFICATION_TABS, targetForPhotoActivity, targetForTyping } from './utils/notificationTargets.js';
 
-const PortraitCanvas = lazy(() => import('./components/PortraitCanvas.jsx'));
-const OfflineModal = lazy(() => import('./components/OfflineModal.jsx'));
 const UpdateModal = lazy(() => import('./components/UpdateModal.jsx'));
 const AlbumView = lazy(() => import('./components/AlbumView.jsx'));
 const DailyCheckinView = lazy(() => import('./components/DailyCheckinView.jsx'));
@@ -76,7 +71,6 @@ import {
 import { isCloudinaryConfigured, uploadToCloudinary, destroyCloudinaryMedia } from './services/cloudinary.js';
 import {
   attachAuthObserver,
-  ensureFirebaseAuth,
   getFirebaseAuthCredentials,
   subscribeIdTokenChanges
 } from './services/auth.js';
@@ -84,10 +78,13 @@ import {
   SyncEngine,
   NetworkMonitor,
   SyncStatusManager,
-  MemoriesRepo
+  MemoriesRepo,
+  CheckinsRepo,
+  LocalDatabase
 } from './services/offline/index.js';
 import {
   clearCoupleAlarm,
+  clearPoisonedPartnerTelemetry,
   deleteFirestorePortrait,
   detectDeviceBindingFromState,
   fetchAppReleaseDoc,
@@ -99,7 +96,9 @@ import {
   getFirebaseRestConfig,
   isFirebaseConfigured,
   normalizeUsername,
-  registerCoupleMember,
+  getCoupleAccess,
+  subscribeCoupleAccess,
+  verifyCoupleAccess,
   saveFirestorePortrait,
   subscribeAppRelease,
   subscribeCoupleState,
@@ -122,7 +121,6 @@ import { hasStoredPin, setLocalPinHash } from './utils/appLock.js';
 import {
   formatDistanceLabel,
   formatOrdinal,
-  getCurrentCheckinSlot,
   getIstDateKey,
   getUpcomingOccasions,
   haversineDistanceKm
@@ -146,29 +144,31 @@ import {
   stopNativeBackgroundService,
   syncNativeAuthTokens,
   syncNativeBackgroundService,
+  subscribeToNotificationTaps,
   syncScheduledReminders,
   updateNativeWidget
 } from './utils/notifications.js';
 import { getTypingContextLabel, isTypingFresh } from './utils/typingIndicator.js';
-
-const MOTIONS = [
-  { id: 'breathe', label: 'Breathe' },
-  { id: 'shimmer', label: 'Wave' },
-  { id: 'particles', label: 'Drift' },
-  { id: 'rain', label: 'Rain' }
-];
-
-const MODES = [
-  { id: 'phrase', label: 'i love you' },
-  { id: 'emoji', label: 'Emojis' }
-];
+import {
+  isPoisonedPartnerEntry,
+  isValidCoordinates,
+  resolveSafePartnerLocation
+} from './utils/locationOwnership.js';
 
 const TABS = [
-  { id: 'couple', label: 'Us', Icon: Heart3D },
-  { id: 'checkin', label: 'Daily', Icon: Camera3D },
-  { id: 'study', label: 'Study', Icon: StudyBook3D },
-  { id: 'portrait', label: 'Album', Icon: Album3D }
+  { id: 'couple', label: 'Us', icon: 'heart' },
+  { id: 'checkin', label: 'Daily', icon: 'camera' },
+  { id: 'study', label: 'Study', icon: 'study' },
+  { id: 'portrait', label: 'Album', icon: 'album' }
 ];
+
+const FEATURED_PORTRAITS = BUILT_IN_PORTRAITS.map((photo) => ({
+  ...photo,
+  src: photo.file,
+  img: null,
+  isCustom: false,
+  uploadedBy: 'featured'
+}));
 
 const TAB_SLIDE_VARIANTS = M3_SHARED_AXIS_X;
 
@@ -176,10 +176,9 @@ const ME_STORAGE_KEY = 'anvesha_active_partner_v1';
 const PAIRED_ONCE_KEY = 'anvesha_paired_once_v1';
 const PAIRED_CODE_KEY = 'anvesha_paired_code_v1';
 const DEVICE_ID_STORAGE_KEY = 'anvesha_device_id_v1';
-const THEME_STORAGE_KEY = 'anvesha_theme_pref_v1';
+const THEME_STORAGE_KEY = 'anvesha_theme_pref_v2';
 const WALLPAPER_STORAGE_KEY = 'anvesha_device_wallpaper_v1';
 const BG_STYLE_STORAGE_KEY = 'anvesha_device_bg_style_v1';
-const HOME_MODE_STORAGE_KEY = 'anvesha_home_mode_v1';
 const UNLOCK_SESSION_KEY = 'anvesha_unlock_session_v1';
 const PROC_UNLOCKED_KEY = 'anvesha_proc_unlocked_v1';
 const AUTO_LOCK_MINS_KEY = 'anvesha_auto_lock_mins_v1';
@@ -305,8 +304,6 @@ class TabErrorBoundary extends Component {
 }
 
 export default function App() {
-  const canvasApiRef = useRef(null);
-  const dayWrapRef = useRef(null);
   const swipeStartRef = useRef({ x: 0, y: 0 });
   const confettiFiredRef = useRef(null);
   const hiddenAtRef = useRef(0);
@@ -320,15 +317,21 @@ export default function App() {
   const lastOnlineNotifyAtRef = useRef(0);
   const activityCooldownRef = useRef({});
   const lastTypingAtRef = useRef(null);
+  const typingAlertActive = useRef(false);
   const lastTypingPushAtRef = useRef(0);
   const stopAlarmRef = useRef(null);
   const lastCheckinAtRef = useRef(0);
   const lastPhotoNotifAtRef = useRef(0);
   const activeTabRef = useRef('couple');
   const meRef = useRef('anuj');
-  const lastLocSentRef = useRef({ lat: 0, lng: 0, at: 0 });
-  const tabSwipeRef = useRef({ x: 0, y: 0, blocked: false });
-  const navPullRef = useRef({ y: 0 });
+  const lockedRoleRef = useRef(null);
+  const recoveredRoleMismatchRef = useRef(false);
+  const lastCleanupKeyRef = useRef('');
+  const lastLocSentRef = useRef({ lat: 0, lng: 0, at: 0, role: null });
+  const tabSwipeRef = useRef(null);
+  const navPullRef = useRef(null);
+  const tabOffset = useMotionValue(0);
+  const reduceMotion = useReducedMotion();
 
   const [autoLockMins, setAutoLockMins] = useState(getSavedAutoLockMins);
   const [lockState, setLockState] = useState(() => ({
@@ -340,12 +343,32 @@ export default function App() {
   const [tabDirection, setTabDirection] = useState(0);
   const [quickTrayOpen, setQuickTrayOpen] = useState(false);
   const [profileSettingsOpen, setProfileSettingsOpen] = useState(false);
+  const [pendingNotification, setPendingNotification] = useState(null);
+  const [notificationFocus, setNotificationFocus] = useState(null);
+  const notificationSequence = useRef(0);
+  const queueNotification = useCallback((value) => {
+    const route = normalizeNotificationTarget(value);
+    if (route) setPendingNotification({ ...route, token: ++notificationSequence.current });
+  }, []);
+  const [profileSettingsSection, setProfileSettingsSection] = useState(null);
+  const openProfileSettings = useCallback((section) => {
+    setProfileSettingsSection(section === 'notifications' || section === 'device' ? section : null);
+    setProfileSettingsOpen(true);
+  }, []);
   const [me, setMe] = useState(() => {
     const snap = readIdentitySync();
     return snap.me === 'anvesha' ? 'anvesha' : 'anuj';
   });
+  const [coupleAccessState, setCoupleAccessState] = useState(getCoupleAccess);
+  const lockedRole =
+    coupleAccessState?.status === 'ready' &&
+    (coupleAccessState.role === 'anuj' || coupleAccessState.role === 'anvesha')
+      ? coupleAccessState.role
+      : null;
+  const effectiveMe = lockedRole || me;
+  lockedRoleRef.current = lockedRole;
   activeTabRef.current = activeTab;
-  meRef.current = me;
+  meRef.current = effectiveMe;
   const [identityChosen, setIdentityChosen] = useState(() => {
     const snap = readIdentitySync();
     return Boolean(snap.pairedOnce || snap.me === 'anuj' || snap.me === 'anvesha');
@@ -358,10 +381,11 @@ export default function App() {
   coupleStateRef.current = coupleState;
   const [themePref, setThemePref] = useState(() => {
     try {
-      const saved = localStorage.getItem(THEME_STORAGE_KEY);
-      return ['system', 'dark', 'light', 'romance'].includes(saved) ? saved : 'system';
+      const legacy = localStorage.getItem('anvesha_theme_pref_v1');
+      const saved = localStorage.getItem(THEME_STORAGE_KEY) || (legacy === 'system' ? 'weather' : legacy);
+      return ['weather', 'system', 'dark', 'light', 'romance'].includes(saved) ? saved : 'weather';
     } catch {
-      return 'system';
+      return 'weather';
     }
   });
   const [deviceWallpaper, setDeviceWallpaper] = useState(() => {
@@ -395,7 +419,7 @@ export default function App() {
   const [pingToast, setPingToast] = useState(null);
   const [partnerTyping, setPartnerTyping] = useState(null);
   const [incomingAlarm, setIncomingAlarm] = useState(null);
-  const [checkins, setCheckins] = useState(getCachedCheckins);
+  const [remoteCheckins, setCheckins] = useState(getCachedCheckins);
   const [checkinsLoading, setCheckinsLoading] = useState(() => getCachedCheckins().length === 0);
   const [unreadCheckin, setUnreadCheckin] = useState(false);
   const [permStatus, setPermStatus] = useState({
@@ -415,18 +439,10 @@ export default function App() {
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [usArrangeMode, setUsArrangeMode] = useState(false);
 
-  const builtInInitial = BUILT_IN_PORTRAITS.map((p) => ({
-    ...p,
-    src: p.file,
-    img: null,
-    isCustom: false,
-    uploadedBy: 'featured'
-  }));
-  const [portraits, setPortraits] = useState(builtInInitial);
+  const [portraits, setPortraits] = useState(FEATURED_PORTRAITS);
   const [portraitsLoading, setPortraitsLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [portraitCamOpen, setPortraitCamOpen] = useState(false);
-  const [portraitZoom, setPortraitZoom] = useState(1);
   const pendingCamCaptionRef = useRef('');
   const loadedImgsRef = useRef(new Map());
   const cacheDecodedImage = useCallback((url, img) => {
@@ -438,24 +454,19 @@ export default function App() {
     }
     loadedImgsRef.current.set(url, img);
   }, []);
-  const builtInPortraitsRef = useRef([]);
-  const [homeMode, setHomeMode] = useState('album');
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [motionMode, setMotionMode] = useState('breathe');
-  const [renderMode, setRenderMode] = useState('phrase');
-  const [autoMorph, setAutoMorph] = useState(true);
   const [istStatus, setIstStatus] = useState(() => getIstStatus());
-  const [popoverOpen, setPopoverOpen] = useState(false);
-  const [dismissedMilestoneKey, setDismissedMilestoneKey] = useState(null);
 
-  const resolvedTheme = themePref === 'system' ? (systemDark ? 'dark' : 'light') : themePref;
-  const { keyboardOpen } = useNativeChrome(resolvedTheme);
+  const weatherTheme = themePref === 'weather';
+  const sky = useLocalSky(weatherTheme, permStatus.location === 'granted' && lockState.checked && !lockState.locked, isOnline);
+  const checkins = useMemo(() => includeAlbumDailyPhotos(remoteCheckins, portraits), [remoteCheckins, portraits]);
+  const resolvedTheme = weatherTheme ? sky.theme : themePref === 'system' ? (systemDark ? 'dark' : 'light') : themePref;
+  const palette = useMemo(() => weatherTheme ? weatherPalette(sky.condition, sky.theme) : null,
+    [weatherTheme, sky.condition, sky.theme]);
+  const { keyboardOpen } = useNativeChrome(resolvedTheme, palette?.['--surface-canvas']);
 
-  // Record startup readiness and warm Living Portrait Web Worker on idle
+  // Record startup readiness without starting the Album worker on the lock screen.
   useEffect(() => {
     recordStartupReady();
-    const id = setTimeout(() => warmPortraitWorker(), 350);
-    return () => clearTimeout(id);
   }, []);
 
   // Start AGNNU V5 Offline-First SyncEngine, Auth observer, & NetworkMonitor
@@ -482,27 +493,27 @@ export default function App() {
     };
   }, []);
 
-  // Ensure authenticated Firebase couple membership whenever online & unlocked
-  useEffect(() => {
-    if (lockState.locked || !identityChosen || !isOnline) return;
-    ensureFirebaseAuth()
-      .then((res) => {
-        if (res?.authenticated) {
-          return registerCoupleMember({ role: me, deviceId });
-        }
-        return null;
-      })
-      .catch(() => {});
-  }, [lockState.locked, identityChosen, isOnline, me, deviceId]);
+  // Keep coupleAccessState synchronized at all times so role enforcement & healing never lag
+  useEffect(() => subscribeCoupleAccess(setCoupleAccessState), []);
 
-  const handleChangeHomeMode = (nextMode) => {
-    setHomeMode(nextMode);
-    try {
-      localStorage.setItem(HOME_MODE_STORAGE_KEY, nextMode);
-    } catch {
-      // Ignore
-    }
-  };
+  // Recover cloud access after reconnecting, pairing, or a server configuration change.
+  useEffect(() => {
+    if (lockState.locked || !isOnline) return undefined;
+    const verify = () => verifyCoupleAccess().catch(() => {});
+    const unsubscribe = subscribeCoupleAccess((access) => {
+      setCoupleAccessState(access);
+      SyncStatusManager.refresh();
+      if (access.status === 'ready') SyncEngine.drainQueue();
+    });
+    verify();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible' && ['blocked', 'connecting'].includes(getCoupleAccess().status)) verify();
+    }, 20_000);
+    return () => {
+      clearInterval(timer);
+      unsubscribe();
+    };
+  }, [lockState.locked, isOnline]);
 
   const handleChangeTheme = (nextTheme) => {
     setThemePref(nextTheme);
@@ -556,24 +567,33 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = resolvedTheme;
-  }, [resolvedTheme]);
+    const root = document.documentElement;
+    root.dataset.theme = resolvedTheme;
+    if (!palette) return;
+    root.dataset.weatherPalette = sky.condition;
+    for (const [token, value] of Object.entries(palette)) root.style.setProperty(token, value);
+    return () => {
+      delete root.dataset.weatherPalette;
+      for (const token of Object.keys(palette)) root.style.removeProperty(token);
+    };
+  }, [resolvedTheme, palette, sky.condition]);
 
   const openIdentityPicker = useCallback(() => {
     setIdentityPickerOpen(true);
   }, []);
 
   const handleSelectIdentity = useCallback((nextMe, { pairingCode } = {}) => {
-    setMe(nextMe);
+    const resolvedMe = lockedRoleRef.current || nextMe;
+    setMe(resolvedMe);
     setIdentityChosen(true);
     setIdentityPickerOpen(false);
     persistIdentityEverywhere({
-      me: nextMe,
+      me: resolvedMe,
       pairedOnce: true,
       pairingCode,
       deviceId
     });
-    updatePartnerPresence(nextMe, {
+    updatePartnerPresence(resolvedMe, {
       deviceId,
       platform: getPlatformLabel(),
       online: true,
@@ -588,7 +608,8 @@ export default function App() {
       .then(({ identity }) => {
         if (!alive) return;
         if (identity && (identity.me === 'anuj' || identity.me === 'anvesha')) {
-          setMe(identity.me);
+          const resolvedMe = lockedRoleRef.current || identity.me;
+          setMe(resolvedMe);
           setIdentityChosen(true);
           setIdentityPickerOpen(false);
         }
@@ -601,26 +622,33 @@ export default function App() {
     };
   }, []);
 
-  // Preload lazy route chunks on idle so tab switches render without spinner delay
+  // Warm one route at a time after unlock so parsing stays out of the startup frame.
   useEffect(() => {
-    const scheduleIdle =
-      typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function'
-        ? (fn) => window.requestIdleCallback(fn, { timeout: 1200 })
-        : (fn) => window.setTimeout(fn, 450);
-    const cancelIdle =
-      typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function'
-        ? (id) => window.cancelIdleCallback(id)
-        : (id) => window.clearTimeout(id);
-
-    const idleId = scheduleIdle(() => {
-      import('./components/StudyTabView.jsx').catch(() => {});
-      import('./components/AlbumView.jsx').catch(() => {});
-      import('./components/DailyCheckinView.jsx').catch(() => {});
-      import('./components/PortraitCanvas.jsx').catch(() => {});
-      import('./components/ProfileSettingsView.jsx').catch(() => {});
-    });
-    return () => cancelIdle(idleId);
-  }, []);
+    if (lockState.locked || !identityChosen) return undefined;
+    const scheduleIdle = window.requestIdleCallback
+      ? (fn) => window.requestIdleCallback(fn, { timeout: 1800 })
+      : (fn) => window.setTimeout(fn, 450);
+    const cancelIdle = window.cancelIdleCallback
+      ? (id) => window.cancelIdleCallback(id)
+      : (id) => window.clearTimeout(id);
+    const routes = [
+      () => import('./components/DailyCheckinView.jsx'),
+      () => import('./components/AlbumView.jsx').then(() => warmPortraitWorker()),
+      () => import('./components/StudyTabView.jsx'),
+      () => import('./components/ProfileSettingsView.jsx')
+    ];
+    let idleId;
+    let stopped = false;
+    const warmNext = () => {
+      if (stopped || !routes.length) return;
+      idleId = scheduleIdle(() => routes.shift()().catch(() => {}).finally(warmNext));
+    };
+    warmNext();
+    return () => {
+      stopped = true;
+      cancelIdle(idleId);
+    };
+  }, [lockState.locked, identityChosen]);
 
   // Auto-pair device when opened from an invite link (?u=username)
   useEffect(() => {
@@ -633,7 +661,7 @@ export default function App() {
     const matchedId = ['anuj', 'anvesha'].find(
       (id) => normalizeUsername(profiles?.[id]?.username) === clean || id === clean
     );
-    if (matchedId) {
+    if (matchedId && (!lockedRole || matchedId === lockedRole)) {
       handleSelectIdentity(matchedId);
       try {
         window.history.replaceState({}, '', window.location.pathname);
@@ -641,11 +669,82 @@ export default function App() {
         // Ignore
       }
     }
-  }, [coupleState?.profiles, handleSelectIdentity]);
+  }, [coupleState?.profiles, handleSelectIdentity, lockedRole]);
+
+  // Auto-heal device identity to server-assigned role and purge any cross-profile telemetry leaks
+  useEffect(() => {
+    const activeRole = lockedRole || (coupleAccessState?.status === 'ready' ? me : null);
+    if (!activeRole) return;
+    const partnerOfActive = activeRole === 'anuj' ? 'anvesha' : 'anuj';
+    const storedIdentity = readIdentitySync();
+    const hadRoleMismatch = Boolean(
+      lockedRole &&
+      (me !== lockedRole || (storedIdentity.me && storedIdentity.me !== lockedRole))
+    );
+
+    if (hadRoleMismatch && lockedRole) {
+      recoveredRoleMismatchRef.current = true;
+      setMe(lockedRole);
+      setIdentityChosen(true);
+      setIdentityPickerOpen(false);
+      persistIdentityEverywhere({
+        me: lockedRole,
+        pairedOnce: true,
+        pairingCode: storedIdentity.pairingCode,
+        deviceId
+      });
+      lastLocSentRef.current = { lat: 0, lng: 0, at: 0, role: null };
+    }
+
+    const pLoc = coupleState?.locations?.[partnerOfActive];
+    const pPres = coupleState?.presence?.[partnerOfActive];
+    const pDev = coupleState?.deviceStatus?.[partnerOfActive];
+    const myUid = coupleAccessState?.uid || null;
+    const hasPoisonedPartnerState =
+      isPoisonedPartnerEntry(pPres, { myRole: activeRole, myDeviceId: deviceId, myUid }) ||
+      isPoisonedPartnerEntry(pLoc, { myRole: activeRole, myDeviceId: deviceId, myUid }) ||
+      isPoisonedPartnerEntry(pDev, { myRole: activeRole, myDeviceId: deviceId, myUid }) ||
+      (recoveredRoleMismatchRef.current && (
+        (pLoc && !pLoc.ownerRole && !pLoc.deviceId && !pLoc.uid) ||
+        (pDev && !pDev.ownerRole && !pDev.deviceId && !pDev.uid)
+      ));
+
+    const cleanupKey = `${activeRole}:${recoveredRoleMismatchRef.current}:${pLoc?.updatedAt || 0}:${pPres?.lastSeenAt || 0}:${pDev?.updatedAt || 0}`;
+    if ((hadRoleMismatch || hasPoisonedPartnerState) && lastCleanupKeyRef.current !== cleanupKey) {
+      lastCleanupKeyRef.current = cleanupKey;
+      clearPoisonedPartnerTelemetry(partnerOfActive, {
+        myRole: activeRole,
+        myDeviceId: deviceId,
+        myUid,
+        recoveredRoleMismatch: recoveredRoleMismatchRef.current
+      }).catch(() => {});
+    }
+  }, [
+    lockedRole,
+    coupleAccessState?.status,
+    coupleAccessState?.uid,
+    me,
+    deviceId,
+    coupleState?.locations,
+    coupleState?.presence,
+    coupleState?.deviceStatus
+  ]);
 
   // Prompt first-time device owner picker ONLY after vault + Firestore device binding checks confirm unpaired
   useEffect(() => {
     if (lockState.locked || identityChosen || !identityVaultChecked) return;
+    if (lockedRole) {
+      setMe(lockedRole);
+      setIdentityChosen(true);
+      setIdentityPickerOpen(false);
+      persistIdentityEverywhere({
+        me: lockedRole,
+        pairedOnce: true,
+        pairingCode: coupleState?.pairing?.code || '',
+        deviceId
+      });
+      return;
+    }
     const bound = detectDeviceBindingFromState(coupleState, deviceId);
     if (bound) {
       setMe(bound.me);
@@ -660,16 +759,16 @@ export default function App() {
       return;
     }
     setIdentityPickerOpen(true);
-  }, [lockState.locked, identityChosen, identityVaultChecked, coupleState, deviceId]);
+  }, [lockState.locked, identityChosen, identityVaultChecked, lockedRole, coupleState, deviceId]);
 
   const reportActivity = useCallback(
-    (kind, label) => {
+    (kind, label, destination) => {
       if (lockState.locked || !identityChosen || !isOnline || !kind || !label) return;
       const now = Date.now();
       const cooldownMs = kind.startsWith('viewed_') ? 8_000 : 25_000;
       if (now - (activityCooldownRef.current[kind] || 0) < cooldownMs) return;
       activityCooldownRef.current[kind] = now;
-      updatePartnerActivity(meRef.current, { kind, label }).catch(() => {});
+      updatePartnerActivity(meRef.current, { kind, label, destination }).catch(() => {});
     },
     [lockState.locked, identityChosen, isOnline]
   );
@@ -678,7 +777,7 @@ export default function App() {
   useEffect(() => {
     if (lockState.locked || !identityChosen) return undefined;
     const sendHeartbeat = (online) => {
-      updatePartnerPresence(me, {
+      updatePartnerPresence(effectiveMe, {
         deviceId,
         platform: getPlatformLabel(),
         online,
@@ -710,7 +809,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('online', onOnline);
     };
-  }, [lockState.locked, identityChosen, me, deviceId, reportActivity]);
+  }, [lockState.locked, identityChosen, effectiveMe, deviceId, reportActivity]);
 
   // Sync remote Firestore lock hash silently in background without ever gating the lock screen
   useEffect(() => {
@@ -756,10 +855,12 @@ export default function App() {
 
   // Keep persistent Firestore live listeners mounted once to eliminate tab-switch latency
   useEffect(() => {
+    let checkinWarmTimer;
+    const warmedCheckinUrls = new Set();
     const unsubCouple = subscribeCoupleState((next) => {
       setCoupleState(next);
       const bound = detectDeviceBindingFromState(next, deviceId);
-      if (bound && !readIdentitySync().me) {
+      if (bound && !readIdentitySync().me && !lockedRoleRef.current) {
         setMe(bound.me);
         setIdentityChosen(true);
         setIdentityPickerOpen(false);
@@ -801,13 +902,25 @@ export default function App() {
       }
 
       const lp = next?.lastPing;
-      if (lp && lp.id !== lastPingIdRef.current) {
-        const firstLoad = lastPingIdRef.current === null;
+      if (lp?.id && lp.id !== lastPingIdRef.current) {
         lastPingIdRef.current = lp.id;
-        if (!firstLoad && Date.now() - lp.at < 30000) {
-          setPingToast(lp);
-          haptic(15);
-          setTimeout(() => setPingToast(null), 4000);
+        if (lp.from !== currentMe && Date.now() - lp.at < 30_000) {
+          let alreadyShown = false;
+          try {
+            const key = `agnnu_last_ping_id_v1:${currentMe}`;
+            alreadyShown = localStorage.getItem(key) === lp.id;
+            localStorage.setItem(key, lp.id);
+          } catch {
+            // The in-memory ID still deduplicates snapshots.
+          }
+          if (!alreadyShown) {
+            setPingToast({
+              ...lp,
+              destination: lp.destination?.pingId === lp.id ? lp.destination : null
+            });
+            haptic(15);
+            setTimeout(() => setPingToast((current) => current?.id === lp.id ? null : current), 4000);
+          }
         }
       }
 
@@ -815,7 +928,7 @@ export default function App() {
       if (aiPush?.id && aiPush.id !== lastAiPushIdRef.current) {
         const firstAiLoad = lastAiPushIdRef.current === null;
         lastAiPushIdRef.current = aiPush.id;
-        if (!firstAiLoad && aiPush.from !== currentMe && Date.now() - (aiPush.at || 0) < 180_000) {
+        if ((!firstAiLoad || aiPush.triggerReason === 'weather_care') && aiPush.from !== currentMe && Date.now() - (aiPush.at || 0) < 180_000) {
           let alreadyNotified = false;
           try {
             if (localStorage.getItem('agnnu_last_aipush_id_v1') === aiPush.id) {
@@ -828,14 +941,18 @@ export default function App() {
           }
           if (!alreadyNotified && !isChatMuted()) {
             haptic(14);
+            const weatherCare = aiPush.triggerReason === 'weather_care';
+            const destination = { target: weatherCare ? 'checkin' : 'connection' };
             showInstantNotification(
               aiPush.title || `${aiPush.fromName || 'Partner'} 💘`,
-              aiPush.body
+              aiPush.body,
+              destination
             );
             setPingToast({
               id: aiPush.id,
               from: aiPush.from,
-              kind: `💘 ${aiPush.body}`,
+              kind: weatherCare ? aiPush.body : `💘 ${aiPush.body}`,
+              destination,
               at: aiPush.at
             });
             setTimeout(() => setPingToast(null), 5000);
@@ -852,8 +969,8 @@ export default function App() {
           if (!isChatMuted()) {
             const senderName = next?.profiles?.[sw.from]?.displayName || (sw.from === 'anuj' ? 'Anuj' : 'Anvesha');
             haptic(15);
-            showInstantNotification(`${senderName} sent a message`, sw.text || '📷 Photo');
-            setPingToast({ id: sw.id, from: sw.from, kind: `💌 ${sw.text || '📷 Photo'}`, at: swTs });
+            showInstantNotification(`${senderName} sent a message`, sw.text || '📷 Photo', { target: 'chat', itemId: sw.id });
+            setPingToast({ id: sw.id, from: sw.from, kind: `💌 ${sw.text || '📷 Photo'}`, at: swTs, destination: { target: 'chat', itemId: sw.id } });
             setTimeout(() => setPingToast(null), 4500);
           }
         }
@@ -874,7 +991,7 @@ export default function App() {
           setIncomingAlarm(alarm);
           stopAlarmRef.current = startAlarmFeedback(alarm.mode || 'both');
           const senderName = next?.profiles?.[alarm.from]?.displayName || alarm.fromName || 'Partner';
-          showAlarmNotification(`${senderName} is buzzing you`, alarm.message, alarm.mode || 'both');
+          showAlarmNotification(`${senderName} is buzzing you`, alarm.message, alarm.mode || 'both', alarm.id);
         }
       }
 
@@ -890,15 +1007,17 @@ export default function App() {
         const firstActLoad = lastActivityIdRef.current === null;
         lastActivityIdRef.current = act.id;
         if (!firstActLoad && act.who !== currentMe && act.kind === 'sent_photo' && Date.now() - (act.at || 0) < 120_000) {
+          const destination = targetForPhotoActivity(act);
           if (Date.now() - lastPhotoNotifAtRef.current > 8_000) {
             lastPhotoNotifAtRef.current = Date.now();
-            showInstantNotification(`${partnerName} sent a photo 📸`, act.label || 'New photo');
+            showInstantNotification(`${partnerName} sent a photo 📸`, act.label || 'New photo', destination);
           }
           setPingToast({
             id: act.id,
             from: act.who,
             kind: act.label || 'sent a photo 📸',
-            at: act.at
+            at: act.at,
+            destination
           });
           setTimeout(() => setPingToast(null), 3500);
         }
@@ -909,33 +1028,39 @@ export default function App() {
       if (isTypingFresh(pt)) {
         const isNewEvent = pt.at !== lastTypingAtRef.current;
         lastTypingAtRef.current = pt.at;
-        setPartnerTyping({ who: partnerKey, target: pt.target, at: pt.at });
+        typingAlertActive.current = true;
+        if (isNewEvent) setPartnerTyping({ who: partnerKey, target: pt.target, at: pt.at });
         if (!firstTypingLoad && isNewEvent && !isChatMuted() && Date.now() - lastTypingPushAtRef.current >= 10_000) {
           lastTypingPushAtRef.current = Date.now();
           haptic(6);
-          showTypingNotification(partnerName, getTypingContextLabel(pt.target));
+          showTypingNotification(partnerName, getTypingContextLabel(pt.target), targetForTyping(pt.target));
         }
       } else {
         if (firstTypingLoad) lastTypingAtRef.current = 0;
-        setPartnerTyping(null);
-        clearTypingNotification();
+        if (typingAlertActive.current) {
+          typingAlertActive.current = false;
+          setPartnerTyping(null);
+          clearTypingNotification();
+        }
       }
     });
 
     const unsubCheckins = subscribeDailyCheckins((days) => {
       setCheckins(days);
       setCheckinsLoading(false);
-      // Warm recent daily check-in photos lazily after startup so UI interactions stay unblocked
-      setTimeout(() => {
-        days.slice(0, 4).forEach((day) => {
-          ['morning', 'evening'].forEach((slot) => {
-            ['anuj', 'anvesha'].forEach((who) => {
-              const url = day?.[slot]?.[who]?.imageUrl;
-              if (url) cacheRemoteMedia(url).catch(() => {});
-            });
-          });
-        });
-      }, 1200);
+      clearTimeout(checkinWarmTimer);
+      checkinWarmTimer = setTimeout(() => {
+        if (warmedCheckinUrls.size >= 24) warmedCheckinUrls.clear();
+        const latest = days[0];
+        for (const slot of ['morning', 'evening']) {
+          for (const who of ['anuj', 'anvesha']) {
+            const url = latest?.[slot]?.[who]?.imageUrl;
+            if (!url || warmedCheckinUrls.has(url)) continue;
+            warmedCheckinUrls.add(url);
+            cacheRemoteMedia(url).catch(() => warmedCheckinUrls.delete(url));
+          }
+        }
+      }, 1800);
 
       const currentMe = meRef.current;
       const partner = currentMe === 'anuj' ? 'anvesha' : 'anuj';
@@ -950,18 +1075,21 @@ export default function App() {
         lastCheckinAtRef.current = latestAt || Date.now();
       } else if (latestAt > lastCheckinAtRef.current) {
         lastCheckinAtRef.current = latestAt;
-        const slotLabel = morningAt >= eveningAt ? 'Morning photo' : 'Evening photo';
+        const slot = morningAt >= eveningAt ? 'morning' : 'evening';
+        const slotLabel = slot === 'morning' ? 'Morning photo' : 'Evening photo';
+        const destination = { target: 'checkin', slot, dateKey: todayKey };
         if (activeTabRef.current !== 'checkin') setUnreadCheckin(true);
         setPingToast({
           id: `checkin-${latestAt}`,
           from: partner,
           kind: `sent ${slotLabel} 📸`,
-          at: latestAt
+          at: latestAt,
+          destination
         });
         haptic(15);
         if (Date.now() - lastPhotoNotifAtRef.current > 8_000) {
           lastPhotoNotifAtRef.current = Date.now();
-          showInstantNotification(`${partnerName} sent a photo 📸`, slotLabel);
+          showInstantNotification(`${partnerName} sent a photo 📸`, slotLabel, destination);
         }
         setTimeout(() => setPingToast(null), 4000);
       }
@@ -972,6 +1100,7 @@ export default function App() {
     });
 
     return () => {
+      clearTimeout(checkinWarmTimer);
       unsubCouple?.();
       unsubCheckins?.();
       unsubDates?.();
@@ -1004,8 +1133,12 @@ export default function App() {
       const myDevice = cur?.deviceStatus?.[currentMe] || null;
       const partnerDevice = cur?.deviceStatus?.[partnerKey] || null;
       const myLoc = cur?.locations?.[currentMe];
-      const partnerLoc = cur?.locations?.[partnerKey];
-      const distanceKm = (myLoc?.lat && myLoc?.lng && partnerLoc?.lat && partnerLoc?.lng)
+      const partnerLoc = resolveSafePartnerLocation(cur?.locations?.[partnerKey], {
+        myRole: currentMe,
+        myDeviceId: deviceId,
+        myUid: coupleAccessState?.uid || null
+      });
+      const distanceKm = (isValidCoordinates(myLoc) && partnerLoc)
         ? haversineDistanceKm(myLoc.lat, myLoc.lng, partnerLoc.lat, partnerLoc.lng)
         : null;
       const period = getIstStatus()?.greeting?.period || 'evening';
@@ -1059,6 +1192,7 @@ export default function App() {
     if (!partnerTyping) return undefined;
     const id = setInterval(() => {
       if (!isTypingFresh(partnerTyping)) {
+        typingAlertActive.current = false;
         setPartnerTyping(null);
         clearTypingNotification();
       }
@@ -1071,12 +1205,25 @@ export default function App() {
     const lng = Number(Number(rawLng).toFixed(5));
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return;
     const now = updatedAt || Date.now();
+    const access = getCoupleAccess();
+    if (isFirebaseConfigured() && access.status !== 'ready') return;
+    const targetRole =
+      access.status === 'ready' && (access.role === 'anuj' || access.role === 'anvesha')
+        ? access.role
+        : meRef.current;
     const prev = lastLocSentRef.current;
     const movedKm = prev.at ? haversineDistanceKm(prev.lat, prev.lng, lat, lng) : 999;
-    if (!force && prev.at && movedKm < 0.025 && Date.now() - prev.at < 25_000) return;
-    lastLocSentRef.current = { lat, lng, at: Date.now() };
-    updatePartnerLocation(meRef.current, { lat, lng, updatedAt: now }).catch(() => {});
-  }, []);
+    if (!force && prev.at && prev.role === targetRole && movedKm < 0.025 && Date.now() - prev.at < 25_000) return;
+    lastLocSentRef.current = { lat, lng, at: Date.now(), role: targetRole };
+    updatePartnerLocation(targetRole, {
+      lat,
+      lng,
+      updatedAt: now,
+      deviceId,
+      ownerRole: targetRole,
+      ...(access.uid ? { uid: access.uid } : {})
+    }).catch(() => {});
+  }, [deviceId]);
 
   const syncCurrentLocationOnce = useCallback(async (force = false) => {
     const res = await getNativeCurrentLocation(Boolean(force));
@@ -1172,7 +1319,7 @@ export default function App() {
         navigator.geolocation.clearWatch(watchId);
       }
     };
-  }, [sharingLocation, me, pushCoordinates, syncCurrentLocationOnce]);
+  }, [sharingLocation, effectiveMe, pushCoordinates, syncCurrentLocationOnce]);
 
   // Keep native scheduled daily Morning/Night & Special Occasion alarms synced
   useEffect(() => {
@@ -1191,7 +1338,7 @@ export default function App() {
     const restCfg = getFirebaseRestConfig();
     if (!restCfg.projectId || !restCfg.apiKey) return undefined;
     let alive = true;
-    const partnerId = me === 'anuj' ? 'anvesha' : 'anuj';
+    const partnerId = effectiveMe === 'anuj' ? 'anvesha' : 'anuj';
     const partnerName =
       coupleState?.profiles?.[partnerId]?.displayName || (partnerId === 'anvesha' ? 'Anvesha' : 'Anuj');
 
@@ -1200,7 +1347,9 @@ export default function App() {
       syncNativeBackgroundService({
         projectId: restCfg.projectId,
         apiKey: restCfg.apiKey,
-        me,
+        me: effectiveMe,
+        ownerRole: lockedRole || '',
+        deviceId,
         partnerId,
         partnerName,
         sharingLocation: permStatus.location === 'granted' ? sharingLocation : false,
@@ -1221,34 +1370,15 @@ export default function App() {
     lockState.locked,
     identityChosen,
     bgSyncEnabled,
-    me,
+    effectiveMe,
+    lockedRole,
+    deviceId,
     coupleState?.profiles,
     sharingLocation,
     permStatus.location,
     permStatus.locationBackground,
     permStatus.battery
   ]);
-
-  // Track real online / offline state silently; only prompt modal on online-only actions
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const handleOnline = () => {
-      setIsOnline(true);
-      setOfflineModalOpen(false);
-    };
-    const handleOffline = () => {
-      setIsOnline(false);
-    };
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    if (!getNavigatorOnline()) {
-      setIsOnline(false);
-    }
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
 
   // Push local phone status (sound/vibrate/silent, DND, flight mode, battery & health, network) to Firestore
   useEffect(() => {
@@ -1261,7 +1391,7 @@ export default function App() {
         if (isNative) {
           const st = await getNativeDeviceStatus();
           if (!alive || !st) return;
-          await updatePartnerDeviceStatus(me, {
+          await updatePartnerDeviceStatus(effectiveMe, {
             ringerMode: st.ringerMode || 'normal',
             dndActive: Boolean(st.dndActive),
             airplaneMode: Boolean(st.airplaneMode),
@@ -1271,6 +1401,7 @@ export default function App() {
             network: st.network || 'online',
             powerState: 'on',
             platform: 'Android',
+            deviceId,
             updatedAt: Date.now()
           });
           return;
@@ -1291,13 +1422,13 @@ export default function App() {
           }
         }
         if (!alive) return;
-        const prevMine = coupleStateRef.current?.deviceStatus?.[me] || {};
+        const prevMine = coupleStateRef.current?.deviceStatus?.[effectiveMe] || {};
         const recentAndroid =
           prevMine?.platform === 'Android' &&
           Date.now() - (prevMine?.updatedAt || 0) < 300_000;
         if (recentAndroid) return;
 
-        await updatePartnerDeviceStatus(me, {
+        await updatePartnerDeviceStatus(effectiveMe, {
           ringerMode: prevMine?.ringerMode || 'normal',
           dndActive: Boolean(prevMine?.dndActive),
           airplaneMode: Boolean(prevMine?.airplaneMode),
@@ -1307,6 +1438,7 @@ export default function App() {
           network: navigator.onLine ? 'wifi' : 'offline',
           powerState: 'on',
           platform: 'Web',
+          deviceId,
           updatedAt: Date.now()
         });
       } catch {
@@ -1342,7 +1474,7 @@ export default function App() {
       webBatteryObj?.removeEventListener?.('chargingchange', syncLocalStatus);
       webBatteryObj?.removeEventListener?.('levelchange', syncLocalStatus);
     };
-  }, [lockState.locked, identityChosen, me]);
+  }, [lockState.locked, identityChosen, effectiveMe, deviceId]);
 
   const requireInternetFor = useCallback((featureText = 'use this online feature') => {
     setOfflinePromptMsg(`You have to turn on your internet to ${featureText}.`);
@@ -1350,10 +1482,10 @@ export default function App() {
   }, []);
 
   const handleRetryInternet = useCallback(async () => {
-    const ok = await probeInternetConnection();
+    const ok = await NetworkMonitor.verifyConnectivity();
     if (ok) {
-      setIsOnline(true);
       setOfflineModalOpen(false);
+      SyncEngine.manualRetry({ forceVerify: false });
     }
     return ok;
   }, []);
@@ -1491,32 +1623,10 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     let unsubPortraits = () => {};
-    let idlePreloadTimer = null;
-
-    const ensureImageDecoded = async (url) => {
-      if (!url) return null;
-      const cached = loadedImgsRef.current.get(url);
-      if (cached) return cached;
-      try {
-        const img = await loadImage(url);
-        cacheDecodedImage(url, img);
-        return img;
-      } catch {
-        return null;
-      }
-    };
+    let generation = 0;
 
     const syncMergedPortraits = async (remoteRaw) => {
-      if (!builtInPortraitsRef.current.length) {
-        builtInPortraitsRef.current = BUILT_IN_PORTRAITS.map((p) => ({
-          ...p,
-          src: p.file,
-          img: loadedImgsRef.current.get(p.file) || null,
-          isCustom: false,
-          uploadedBy: 'featured'
-        }));
-      }
-
+      const request = ++generation;
       const localRaw = await loadCachedPortraits().catch(() => []);
       const mergedMap = new Map();
       for (const item of localRaw) {
@@ -1540,6 +1650,8 @@ export default function App() {
           uploadedBy: item.uploadedBy || 'anuj',
           liked: Boolean(item.liked),
           createdAt: item.createdAt || 0,
+          dailyDateKey: item.dailyDateKey,
+          dailySlot: item.dailySlot,
           width: Number(item.width) || null,
           height: Number(item.height) || null,
           bytes: Number(item.bytes) || null,
@@ -1551,38 +1663,15 @@ export default function App() {
           focal: item.focal || { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.72 }
         }));
 
-      if (!alive) return;
-      const mergedList = [...builtInPortraitsRef.current, ...customPortraits];
+      if (!alive || request !== generation) return;
+      const mergedList = [...FEATURED_PORTRAITS, ...customPortraits];
       setPortraits(mergedList);
       setPortraitsLoading(false);
-
-      // Eagerly decode ONLY the Picture-of-the-Day portrait so canvas paints fast without stalling other views
-      const todayKey = getIstDateKey();
-      const todaysCustom = mergedList.find(
-        (p) => p.isCustom && p.createdAt && getIstDateKey(new Date(p.createdAt)) === todayKey
-      );
-      const featuredFallback = mergedList[Math.abs(istStatus?.days || 0) % Math.max(1, mergedList.length)];
-      const heroTarget = todaysCustom || featuredFallback;
-      if (heroTarget && !heroTarget.img) {
-        ensureImageDecoded(heroTarget.src).then((img) => {
-          if (!alive || !img) return;
-          setPortraits((prev) =>
-            prev.map((p) => (p.src === heroTarget.src && !p.img ? { ...p, img } : p))
-          );
-        });
-      }
     };
 
     // Paint cached portrait metadata synchronously on first frame before IndexedDB + cloud sync finish
     const cachedRemoteMeta = getCachedPortraitsMeta();
-    if (cachedRemoteMeta.length && !builtInPortraitsRef.current.length) {
-      builtInPortraitsRef.current = BUILT_IN_PORTRAITS.map((p) => ({
-        ...p,
-        src: p.file,
-        img: loadedImgsRef.current.get(p.file) || null,
-        isCustom: false,
-        uploadedBy: 'featured'
-      }));
+    if (cachedRemoteMeta.length) {
       const quickCustom = cachedRemoteMeta
         .filter((item) => Boolean(item?.imageUrl || item?.src))
         .map((item) => ({
@@ -1592,6 +1681,8 @@ export default function App() {
           uploadedBy: item.uploadedBy || 'anuj',
           liked: Boolean(item.liked),
           createdAt: item.createdAt || 0,
+          dailyDateKey: item.dailyDateKey,
+          dailySlot: item.dailySlot,
           width: Number(item.width) || null,
           height: Number(item.height) || null,
           bytes: Number(item.bytes) || null,
@@ -1602,69 +1693,25 @@ export default function App() {
           isCustom: true,
           focal: item.focal || { x: 0.5, y: 0.45, zoom: 1.0, portraitAspect: 0.82, vignette: 0.72 }
         }));
-      setPortraits([...builtInPortraitsRef.current, ...quickCustom]);
+      setPortraits([...FEATURED_PORTRAITS, ...quickCustom]);
     }
     syncMergedPortraits(cachedRemoteMeta).then(() => {
       if (!alive) return;
-      unsubPortraits = subscribeFirestorePortraits((remoteRaw) => {
-        syncMergedPortraits(remoteRaw);
-        // Warm phone storage cache lazily so future loads need no download without contending with launch
-        setTimeout(() => {
-          if (!alive) return;
-          remoteRaw.slice(-10).forEach((item) => {
-            if (item?.imageUrl) cacheRemoteMedia(item.imageUrl).catch(() => {});
-          });
-        }, 1000);
-      });
-      idlePreloadTimer = setTimeout(() => {
-        BUILT_IN_PORTRAITS.forEach((p) => {
-          ensureImageDecoded(p.file).then((img) => {
-            if (!alive || !img) return;
-            setPortraits((prev) =>
-              prev.map((item) => (item.src === p.file && !item.img ? { ...item, img } : item))
-            );
-          });
-        });
-      }, 800);
+      unsubPortraits = subscribeFirestorePortraits(syncMergedPortraits);
     });
 
     return () => {
       alive = false;
-      clearTimeout(idlePreloadTimer);
       unsubPortraits?.();
     };
   }, []);
 
-  // Ensure the active Living Portrait image is decoded whenever the user selects or advances it
   useEffect(() => {
-    const active = portraits[currentIndex];
-    if (!active || active.img || !active.src) return;
-    let alive = true;
-    const cached = loadedImgsRef.current.get(active.src);
-    if (cached) {
-      setPortraits((prev) => prev.map((p, idx) => (idx === currentIndex ? { ...p, img: cached } : p)));
-      return undefined;
-    }
-    loadImage(active.src)
-      .then((img) => {
-        loadedImgsRef.current.set(active.src, img);
-        if (!alive) return;
-        setPortraits((prev) => prev.map((p) => (p.src === active.src && !p.img ? { ...p, img } : p)));
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [portraits, currentIndex]);
-
-  useEffect(() => {
-    const tickSeconds = activeTab === 'portrait' && homeMode === 'living' && popoverOpen;
-    const intervalMs = tickSeconds ? 1000 : 30_000;
     const id = setInterval(() => {
       const next = getIstStatus();
       setIstStatus((prev) => {
         if (
-          !tickSeconds &&
+          prev.dateKey === next.dateKey &&
           prev.dayLabel === next.dayLabel &&
           prev.greeting?.title === next.greeting?.title &&
           prev.milestone?.key === next.milestone?.key
@@ -1673,9 +1720,9 @@ export default function App() {
         }
         return next;
       });
-    }, intervalMs);
+    }, 30_000);
     return () => clearInterval(id);
-  }, [activeTab, homeMode, popoverOpen]);
+  }, []);
 
   useEffect(() => {
     const m = istStatus.milestone;
@@ -1690,56 +1737,23 @@ export default function App() {
     }
   }, [istStatus.milestone, lockState.locked]);
 
-  useEffect(() => {
-    if (!popoverOpen) return undefined;
-    const onDown = (e) => {
-      if (dayWrapRef.current && !dayWrapRef.current.contains(e.target)) {
-        setPopoverOpen(false);
-      }
-    };
-    document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
-  }, [popoverOpen]);
-
-  const handleAutoAdvance = useCallback(() => {
-    setCurrentIndex((prev) => (portraits.length ? (prev + 1) % portraits.length : 0));
-  }, [portraits.length]);
-
-  // Laptop / desktop keyboard shortcuts on Living Portrait view
-  useEffect(() => {
-    if (lockState.locked || activeTab !== 'portrait' || homeMode !== 'living' || portraitCamOpen) {
-      return undefined;
-    }
-    const onKeyDown = (e) => {
-      if (/^(INPUT|TEXTAREA)$/.test(e.target?.tagName)) return;
-      if (e.key === 'ArrowRight' && portraits.length > 1) {
-        setCurrentIndex((prev) => (prev + 1) % portraits.length);
-      } else if (e.key === 'ArrowLeft' && portraits.length > 1) {
-        setCurrentIndex((prev) => (prev - 1 + portraits.length) % portraits.length);
-      } else if (e.key === ' ') {
-        e.preventDefault();
-        setAutoMorph((v) => !v);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lockState.locked, activeTab, homeMode, portraitCamOpen, portraits.length]);
-
-  const activePortrait = portraits[currentIndex];
-  const partnerKey = me === 'anuj' ? 'anvesha' : 'anuj';
+  const partnerKey = effectiveMe === 'anuj' ? 'anvesha' : 'anuj';
   const partnerMood = coupleState?.moods?.[partnerKey] || '';
-  const partnerPresence = coupleState?.presence?.[partnerKey] || null;
-  const todayOccasion = getUpcomingOccasions(specialDates).find((o) => o.isToday);
-  const milestone = istStatus.milestone || (todayOccasion ? {
-    key: todayOccasion.id,
-    title: `${todayOccasion.emoji} ${todayOccasion.title}`,
-    line: todayOccasion.line
-  } : null);
-  const showMilestoneBanner = Boolean(milestone && dismissedMilestoneKey !== milestone.key);
-
-  const myLoc = coupleState?.locations?.[me];
-  const partnerLoc = coupleState?.locations?.[partnerKey];
-  const liveDistanceText = (myLoc?.lat && partnerLoc?.lat)
+  const rawPartnerPresence = coupleState?.presence?.[partnerKey] || null;
+  const partnerPresence = isPoisonedPartnerEntry(rawPartnerPresence, {
+    myRole: effectiveMe,
+    myDeviceId: deviceId,
+    myUid: coupleAccessState?.uid || null
+  })
+    ? null
+    : rawPartnerPresence;
+  const myLoc = coupleState?.locations?.[effectiveMe];
+  const partnerLoc = resolveSafePartnerLocation(coupleState?.locations?.[partnerKey], {
+    myRole: effectiveMe,
+    myDeviceId: deviceId,
+    myUid: coupleAccessState?.uid || null
+  });
+  const liveDistanceText = (isValidCoordinates(myLoc) && partnerLoc)
     ? formatDistanceLabel(haversineDistanceKm(myLoc.lat, myLoc.lng, partnerLoc.lat, partnerLoc.lng))
     : null;
 
@@ -1748,7 +1762,14 @@ export default function App() {
     const pName =
       coupleState?.profiles?.[partnerKey]?.displayName ||
       (partnerKey === 'anvesha' ? 'Anvesha' : 'Anuj');
-    const pDev = coupleState?.deviceStatus?.[partnerKey] || null;
+    const rawPDev = coupleState?.deviceStatus?.[partnerKey] || null;
+    const pDev = isPoisonedPartnerEntry(rawPDev, {
+      myRole: effectiveMe,
+      myDeviceId: deviceId,
+      myUid: coupleAccessState?.uid || null
+    })
+      ? null
+      : rawPDev;
     const pOnline =
       Boolean(partnerPresence?.online) && Date.now() - (partnerPresence?.lastSeenAt || 0) < 90_000;
     const sw = coupleState?.secretWhisper;
@@ -1764,9 +1785,9 @@ export default function App() {
     const latestPhoto = customPortraits[0] || (Array.isArray(portraits) ? portraits[0] : null);
 
     const todayCheckinDoc = checkins.find((c) => c?.dateKey === getIstDateKey());
-    const mDone = Boolean(todayCheckinDoc?.morning?.[me]?.imageUrl && todayCheckinDoc?.morning?.[partnerKey]?.imageUrl);
-    const eDone = Boolean(todayCheckinDoc?.evening?.[me]?.imageUrl && todayCheckinDoc?.evening?.[partnerKey]?.imageUrl);
-    const dailyStatusLine = `☀️ Morning ${mDone ? '✓' : '⏳'} · 🌙 Evening ${eDone ? '✓' : '⏳'}`;
+    const photoCount = Number(Boolean(getDailyPhoto(todayCheckinDoc, effectiveMe))) +
+      Number(Boolean(getDailyPhoto(todayCheckinDoc, partnerKey)));
+    const dailyStatusLine = `${photoCount} of 2 daily photos shared`;
 
     const upcomingList = getUpcomingOccasions(specialDates);
     const nextOcc = upcomingList[0] || null;
@@ -1793,44 +1814,31 @@ export default function App() {
       albumImageUrl: latestPhoto?.src || '',
       albumLabel: latestPhoto?.label || 'Our Album'
     });
-  }, [coupleState, partnerKey, me, partnerMood, partnerPresence, liveDistanceText, istStatus?.days, portraits, checkins, specialDates]);
+  }, [coupleState, partnerKey, effectiveMe, deviceId, coupleAccessState?.uid, partnerMood, partnerPresence, liveDistanceText, istStatus?.days, portraits, checkins, specialDates]);
 
   useEffect(() => {
-    if (lockState.locked) return undefined;
-    const handleTarget = (target) => {
-      if (!target) return;
-      try {
-        delete window.__agnnuPendingWidgetTarget;
-      } catch {
-        // Ignore
-      }
-      if (target === 'portrait') {
-        setActiveTab('portrait');
-        setHomeMode('album');
-      } else if (target === 'checkin') {
-        setActiveTab('checkin');
-      } else if (target === 'chat') {
-        setActiveTab('couple');
-        setTimeout(() => {
-          window.dispatchEvent(new CustomEvent('agnnu:open-whisper-chat'));
-        }, 80);
-      } else if (target === 'couple') {
-        setActiveTab('couple');
-      }
+    const widgetDestinations = { portrait: 'album', checkin: 'checkin', chat: 'chat', couple: 'connection' };
+    const openWidgetTarget = (target) => {
+      if (Object.hasOwn(widgetDestinations, target)) queueNotification({ target: widgetDestinations[target] });
     };
-    if (typeof window !== 'undefined' && window.__agnnuPendingWidgetTarget) {
-      handleTarget(window.__agnnuPendingWidgetTarget);
-    } else if (isNativeAppPlatform()) {
-      window.Capacitor?.Plugins?.AppPermissions?.consumePendingWidgetTarget?.()
-        .then((res) => {
-          if (res?.target) handleTarget(res.target);
-        })
-        .catch(() => {});
-    }
-    const onWidgetEvent = (e) => handleTarget(e?.detail);
+    const resolveWidgetTarget = (fallback) => {
+      const consume = window.Capacitor?.Plugins?.AppPermissions?.consumePendingWidgetTarget;
+      if (isNativeAppPlatform() && consume) {
+        consume().then((result) => openWidgetTarget(result?.target || fallback)).catch(() => openWidgetTarget(fallback));
+      } else {
+        openWidgetTarget(fallback);
+      }
+      delete window.__agnnuPendingWidgetTarget;
+    };
+    const stop = subscribeToNotificationTaps(queueNotification);
+    resolveWidgetTarget(window.__agnnuPendingWidgetTarget);
+    const onWidgetEvent = (event) => resolveWidgetTarget(event.detail);
     window.addEventListener('agnnu:widget-action', onWidgetEvent);
-    return () => window.removeEventListener('agnnu:widget-action', onWidgetEvent);
-  }, [lockState.locked]);
+    return () => {
+      stop();
+      window.removeEventListener('agnnu:widget-action', onWidgetEvent);
+    };
+  }, [queueNotification]);
 
   const handleRequestLocationPermission = useCallback(async () => {
     haptic(8);
@@ -1881,7 +1889,7 @@ export default function App() {
     setNotifEnabled(granted);
     if (granted) {
       await syncScheduledReminders(getUpcomingOccasions(specialDates));
-      await showInstantNotification('Alerts Enabled ❤️', 'Morning, night, chat, and special day alerts are ready');
+      await showInstantNotification('Alerts Enabled ❤️', 'Morning, night, chat, and special day alerts are ready', { target: 'settings' });
     }
   };
 
@@ -1899,14 +1907,16 @@ export default function App() {
     } else {
       const restCfg = getFirebaseRestConfig();
       if (restCfg.projectId && restCfg.apiKey) {
-        const partnerId = me === 'anuj' ? 'anvesha' : 'anuj';
+        const partnerId = effectiveMe === 'anuj' ? 'anvesha' : 'anuj';
         const partnerName =
           coupleState?.profiles?.[partnerId]?.displayName || (partnerId === 'anvesha' ? 'Anvesha' : 'Anuj');
         const creds = await getFirebaseAuthCredentials(false).catch(() => ({}));
         await syncNativeBackgroundService({
           projectId: restCfg.projectId,
           apiKey: restCfg.apiKey,
-          me,
+          me: effectiveMe,
+          ownerRole: lockedRole || '',
+          deviceId,
           partnerId,
           partnerName,
           sharingLocation: permStatus.location === 'granted' ? sharingLocation : false,
@@ -1941,8 +1951,8 @@ export default function App() {
 
   const acknowledgeIncomingAlarm = useCallback(async () => {
     await stopIncomingAlarm();
-    await sendCouplePing(me, 'Coming ✓').catch(() => {});
-  }, [stopIncomingAlarm, me]);
+    await sendCouplePing(effectiveMe, 'Coming ✓', { target: 'signal' }).catch(() => {});
+  }, [stopIncomingAlarm, effectiveMe]);
 
   const triggerLock = () => {
     haptic(8);
@@ -1962,31 +1972,6 @@ export default function App() {
     }
   };
 
-  const handleSave = async () => {
-    haptic(10);
-    const filename = `iloveyou-${activePortrait ? activePortrait.id : 'portrait'}.png`;
-    if (navigator.canShare && canvasApiRef.current) {
-      try {
-        const blob = await canvasApiRef.current.toBlob();
-        if (blob) {
-          const file = new File([blob], filename, { type: 'image/png' });
-          if (navigator.canShare({ files: [file] })) {
-            await navigator.share({ files: [file], title: 'Agnnu' });
-            return;
-          }
-        }
-      } catch (err) {
-        if (err?.name === 'AbortError') return;
-      }
-    }
-    const url = canvasApiRef.current?.toDataURL();
-    if (!url) return;
-    const link = document.createElement('a');
-    link.download = filename;
-    link.href = url;
-    link.click();
-  };
-
   const handleRemovePhoto = async (photo) => {
     if (!photo?.isCustom) return;
     haptic(10);
@@ -1998,14 +1983,9 @@ export default function App() {
         ? destroyCloudinaryMedia(photo.cloudinaryPublicId).catch(() => {})
         : Promise.resolve()
     ]);
-    setPortraits((prev) => {
-      const next = prev.filter((p) => p.id !== photo.id);
-      setCurrentIndex((idx) => Math.max(0, Math.min(idx, Math.max(0, next.length - 1))));
-      return next;
-    });
+    setPortraits((prev) => prev.filter((p) => p.id !== photo.id));
   };
 
-  const handleRemoveCustom = () => handleRemovePhoto(activePortrait);
 
   const handleTogglePhotoLike = async (photo) => {
     if (!photo) return;
@@ -2026,16 +2006,6 @@ export default function App() {
         toggleFirestorePortraitLike(photo.id, nextLiked).catch(() => {});
       }
     }
-  };
-
-  const handlePlayPortrait = (photoId) => {
-    const idx = portraits.findIndex((p) => p.id === photoId);
-    if (idx >= 0) setCurrentIndex(idx);
-    handleChangeHomeMode('living');
-  };
-
-  const handleSetAlbumWallpaper = async (srcUrl) => {
-    handleChangeWallpaper({ id: 'custom', customUrl: srcUrl });
   };
 
   const handleUpdatePortraitPhoto = async (photo, editedFile, { caption = '', filterLabel = '' } = {}) => {
@@ -2087,7 +2057,7 @@ export default function App() {
       id: photo.id,
       label: caption || photo.label || 'Album Memory',
       caption: caption ?? photo.caption ?? '',
-      uploadedBy: photo.uploadedBy || me,
+      uploadedBy: photo.uploadedBy || effectiveMe,
       liked: Boolean(photo.liked),
       src: localDataUrl,
       imageUrl: nextSrc,
@@ -2159,7 +2129,7 @@ export default function App() {
               id,
               label,
               caption,
-              uploadedBy: me,
+              uploadedBy: effectiveMe,
               liked: false,
               createdAt,
               width: Number(width) || localImg?.naturalWidth || null,
@@ -2211,7 +2181,7 @@ export default function App() {
               id,
               label,
               caption,
-              uploadedBy: me,
+              uploadedBy: effectiveMe,
               liked: false,
               src: localDataUrl,
               cloudinaryPublicId,
@@ -2233,7 +2203,7 @@ export default function App() {
                 id,
                 label,
                 caption,
-                uploadedBy: me,
+                uploadedBy: effectiveMe,
                 localDataUrl,
                 remoteUrl: cloudSynced || finalUrl !== localDataUrl ? finalUrl : null,
                 cloudinaryPublicId,
@@ -2249,18 +2219,18 @@ export default function App() {
         })
       );
 
-      if (results.some(Boolean)) {
-        setCurrentIndex((prev) => prev);
-        reportActivity('sent_photo', 'Added a new photo 📸');
+      const latestPhoto = results.filter(Boolean).at(-1);
+      if (latestPhoto) {
+        reportActivity('sent_photo', 'Added a new photo 📸', { target: 'album', itemId: latestPhoto });
       }
     } finally {
       setUploading(false);
     }
   };
 
-  const handleSaveDailyToAlbum = async ({ localDataUrl, finalUrl, img, cloudinaryPublicId, slot }) => {
+  const handleSaveDailyToAlbum = async ({ localDataUrl, finalUrl, img, cloudinaryPublicId, dateKey, slot }) => {
     const id = `daily-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const label = slot === 'morning' ? 'Morning glow' : 'Evening glow';
+    const label = 'Daily photo';
     const createdAt = Date.now();
     loadedImgsRef.current.set(finalUrl, img);
 
@@ -2272,9 +2242,10 @@ export default function App() {
           id,
           label,
           caption: '',
-          uploadedBy: me,
+          uploadedBy: effectiveMe,
           liked: false,
           createdAt,
+          dailyDateKey: dateKey, dailySlot: slot,
           src: finalUrl,
           cloudinaryPublicId: cloudinaryPublicId || null,
           img,
@@ -2288,8 +2259,9 @@ export default function App() {
       id,
       label,
       caption: '',
-      uploadedBy: me,
+      uploadedBy: effectiveMe,
       liked: false,
+      dailyDateKey: dateKey, dailySlot: slot,
       src: localDataUrl,
       cloudinaryPublicId: cloudinaryPublicId || null,
       createdAt
@@ -2319,25 +2291,40 @@ export default function App() {
         permStatus.locationBackground === 'granted' &&
         permStatus.battery === 'granted'));
 
-  const currentSlot = getCurrentCheckinSlot();
   const todayIstKey = getIstDateKey();
   const todayCheckinDoc = checkins.find((d) => d.dateKey === todayIstKey);
-  const myCurrentSlotMissing = !todayCheckinDoc?.[currentSlot]?.[me]?.imageUrl;
-  const myDailyAnswerMissing = !coupleState?.dailyAnswers?.[todayIstKey]?.[me];
+  const [localDailyPhoto, setLocalDailyPhoto] = useState(null);
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      CheckinsRepo.listByDate(todayIstKey).then((photos) => {
+        if (active) setLocalDailyPhoto(photos.find((photo) => photo.who === effectiveMe && photo.imageUrl) || null);
+      }).catch(() => {});
+    };
+    refresh();
+    const unsubscribe = LocalDatabase.subscribe('checkins', refresh);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [todayIstKey, effectiveMe]);
+  const hasLocalDailyPhoto = localDailyPhoto?.dateKey === todayIstKey && localDailyPhoto.who === effectiveMe;
+  const myCurrentSlotMissing = !hasLocalDailyPhoto && !getDailyPhoto(todayCheckinDoc, effectiveMe);
+  const myDailyAnswerMissing = !coupleState?.dailyAnswers?.[todayIstKey]?.[effectiveMe];
 
-  // Notify once per slot when daily photo task or reflection question is still left
+  // Notify once per day when daily photo task or reflection question is still left
   useEffect(() => {
     if (lockState.locked || !identityChosen || !notifEnabled || checkinsLoading) return;
     const pendingTasks = [];
     if (myCurrentSlotMissing) {
-      pendingTasks.push(`${currentSlot === 'morning' ? 'Morning' : 'Evening'} check-in photo`);
+      pendingTasks.push('Today’s check-in photo');
     }
     if (myDailyAnswerMissing) {
       pendingTasks.push("Today's reflection question");
     }
     if (pendingTasks.length === 0) return;
 
-    const slotStamp = `${todayIstKey}:${currentSlot}`;
+    const slotStamp = `${todayIstKey}:${effectiveMe}`;
     try {
       if (localStorage.getItem('agnnu_task_left_notified_v1') === slotStamp) return;
       localStorage.setItem('agnnu_task_left_notified_v1', slotStamp);
@@ -2346,7 +2333,9 @@ export default function App() {
     }
 
     const timer = setTimeout(() => {
-      showInstantNotification('Task left today ✨', pendingTasks.join(' & '));
+      showInstantNotification('Task left today ✨', pendingTasks.join(' & '), myCurrentSlotMissing
+        ? { target: 'checkin', dateKey: todayIstKey }
+        : { target: 'reflection' });
     }, 3500);
     return () => clearTimeout(timer);
   }, [
@@ -2355,28 +2344,42 @@ export default function App() {
     notifEnabled,
     checkinsLoading,
     todayIstKey,
-    currentSlot,
+    effectiveMe,
     myCurrentSlotMissing,
     myDailyAnswerMissing
   ]);
 
-  const switchToTab = useCallback((nextTab) => {
-    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    setActiveTab((prev) => {
-      if (prev === nextTab) return prev;
-      const prevIdx = TABS.findIndex((t) => t.id === prev);
-      const nextIdx = TABS.findIndex((t) => t.id === nextTab);
-      setTabDirection(nextIdx >= prevIdx ? 1 : -1);
-      return nextTab;
-    });
+  const switchToTab = useCallback((nextTab, focus = null) => {
+    setNotificationFocus(focus);
+    const current = TABS.findIndex((tab) => tab.id === activeTabRef.current);
+    const next = TABS.findIndex((tab) => tab.id === nextTab);
     if (nextTab === 'checkin') setUnreadCheckin(false);
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => {
-        const dt = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
-        recordScreenTransition(nextTab, dt);
-      });
-    }
+    if (current === next) return;
+    const startedAt = performance.now();
+    activeTabRef.current = nextTab;
+    setTabDirection(next >= current ? 1 : -1);
+    setActiveTab(nextTab);
+    requestAnimationFrame(() => recordScreenTransition(nextTab, performance.now() - startedAt));
   }, []);
+
+  useEffect(() => {
+    if (!pendingNotification || lockState.locked || !identityChosen || !permsChecked || !allPermissionsGranted) return;
+    const { target } = pendingNotification;
+    setPendingNotification(null);
+    setQuickTrayOpen(false);
+    setOfflineModalOpen(false);
+    setUsArrangeMode(false);
+    if (target === 'settings' || (target === 'update' && (!availableUpdate || !isNativeAppPlatform()))) {
+      setNotificationFocus(pendingNotification);
+      openProfileSettings(target === 'settings' ? 'notifications' : 'device');
+    } else if (target === 'update') {
+      setNotificationFocus(pendingNotification);
+      setUpdateModalOpen(true);
+    } else {
+      setProfileSettingsOpen(false);
+      switchToTab(NOTIFICATION_TABS[target], pendingNotification);
+    }
+  }, [pendingNotification, lockState.locked, identityChosen, permsChecked, allPermissionsGranted, availableUpdate, openProfileSettings, switchToTab]);
 
   // Android predictive/hardware Back gesture handler
   useEffect(() => {
@@ -2414,10 +2417,6 @@ export default function App() {
         setUsArrangeMode(false);
         return true;
       }
-      if (activeTab === 'portrait' && homeMode === 'living') {
-        handleChangeHomeMode('album');
-        return true;
-      }
       if (activeTab !== 'portrait') {
         switchToTab('portrait');
         return true;
@@ -2437,14 +2436,21 @@ export default function App() {
     identityChosen,
     usArrangeMode,
     activeTab,
-    homeMode,
     handleDismissUpdate,
     switchToTab
   ]);
 
-  const handleViewportTouchStart = (e) => {
+  const resetTabSwipe = (immediate = false) => {
+    tabSwipeRef.current = null;
+    tabOffset.stop();
+    if (immediate || reduceMotion || tabOffset.get() === 0) tabOffset.set(0);
+    else animate(tabOffset, 0, M3_SPRING);
+  };
+
+  const handleViewportTouchStart = (event) => {
+    resetTabSwipe(true);
     if (
-      e.touches.length !== 1 ||
+      event.touches.length !== 1 ||
       lockState.locked ||
       identityPickerOpen ||
       quickTrayOpen ||
@@ -2452,56 +2458,78 @@ export default function App() {
       portraitCamOpen ||
       incomingAlarm ||
       (activeTab === 'couple' && usArrangeMode) ||
-      (activeTab === 'portrait' && homeMode === 'living')
-    ) {
-      tabSwipeRef.current = { x: 0, y: 0, blocked: true };
+      !event.currentTarget.contains(event.target) ||
+      event.target.closest('.overflow-x-auto, input, textarea, select, canvas, [data-no-tab-swipe]')
+    ) return;
+
+    const { clientX, clientY } = event.touches[0];
+    tabSwipeRef.current = { x: clientX, y: clientY, axis: null, tab: activeTab };
+  };
+
+  const handleViewportTouchMove = (event) => {
+    const start = tabSwipeRef.current;
+    if (!start || event.touches.length !== 1) return;
+    const dx = event.touches[0].clientX - start.x;
+    const dy = event.touches[0].clientY - start.y;
+    start.axis ||= getGestureAxis(dx, dy);
+    if (start.axis === 'y') resetTabSwipe();
+    if (start.axis !== 'x' || reduceMotion) return;
+
+    const index = TABS.findIndex((tab) => tab.id === start.tab);
+    const atEdge = (dx > 0 && index === 0) || (dx < 0 && index === TABS.length - 1);
+    const travel = atEdge ? 11 : 36;
+    tabOffset.set(Math.max(-travel, Math.min(travel, dx * (atEdge ? 0.1 : 0.2))));
+  };
+
+  const handleViewportTouchEnd = (event) => {
+    const start = tabSwipeRef.current;
+    if (!start || start.tab !== activeTab || event.changedTouches.length !== 1) {
+      resetTabSwipe();
       return;
     }
-    const target = e.target;
-    const blocked = Boolean(
-      target?.closest?.('.overflow-x-auto, input, textarea, select, canvas, [data-no-tab-swipe]')
-    );
-    tabSwipeRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, blocked };
-  };
-
-  const handleViewportTouchEnd = (e) => {
-    const start = tabSwipeRef.current;
-    if (start.blocked || e.changedTouches.length !== 1) return;
-    const dx = e.changedTouches[0].clientX - start.x;
-    const dy = e.changedTouches[0].clientY - start.y;
-    if (Math.abs(dx) < 62 || Math.abs(dx) < Math.abs(dy) * 1.65) return;
-
-    const curIdx = TABS.findIndex((t) => t.id === activeTab);
-    if (curIdx < 0) return;
-    const nextIdx = dx < 0 ? curIdx + 1 : curIdx - 1;
-    if (nextIdx >= 0 && nextIdx < TABS.length) {
+    const dx = event.changedTouches[0].clientX - start.x;
+    const dy = event.changedTouches[0].clientY - start.y;
+    const index = TABS.findIndex((tab) => tab.id === activeTab);
+    const next = getGestureAxis(dx, dy, 62, 1.65) === 'x' && TABS[index + (dx < 0 ? 1 : -1)];
+    resetTabSwipe(Boolean(next));
+    if (next) {
       haptic(8);
-      switchToTab(TABS[nextIdx].id);
+      switchToTab(next.id);
     }
   };
+
+  const appLockVisible = lockState.checked && lockState.locked;
 
   return (
     <MotionConfig reducedMotion="user">
+    <WeatherMovieContext.Provider value={weatherTheme ? weatherMovieScene(sky.condition, sky.theme) : 'cloud'}>
     <main
-      data-theme={resolvedTheme}
+      inert={appLockVisible}
+      data-sky={weatherTheme ? sky.condition : undefined}
+      data-sky-period={weatherTheme ? sky.theme : undefined}
       onTouchStart={handleViewportTouchStart}
+      onTouchMove={handleViewportTouchMove}
       onTouchEnd={handleViewportTouchEnd}
+      onTouchCancel={() => resetTabSwipe()}
       className="fixed inset-0 overflow-hidden opacity-100"
       style={{
-        backgroundColor:
-          resolvedTheme === 'light'
-            ? '#FAF6F2'
-            : resolvedTheme === 'romance'
-              ? '#140B0F'
-              : '#121113'
+        '--sky-background': weatherTheme ? sky.background : undefined,
+        backgroundColor: 'var(--surface-canvas)'
       }}
     >
+      {lockState.checked && !lockState.locked && identityChosen && permsChecked && allPermissionsGranted &&
+        <IncomingShareSheet onChoose={(tab, focus) => {
+          setProfileSettingsOpen(false);
+          setQuickTrayOpen(false);
+          setUsArrangeMode(false);
+          switchToTab(tab, focus);
+        }} />}
       {/* Subtle Ambient Theme Surface Layer (Non-Personal) */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 transition-opacity duration-500"
         style={
-          bgImageUrl
+          weatherTheme ? { background: sky.background } : bgImageUrl
             ? {
                 backgroundImage: `url("${bgImageUrl}")`,
                 backgroundSize: 'cover',
@@ -2510,19 +2538,19 @@ export default function App() {
             : { background: activeWallpaperPreset.background }
         }
       />
+      {weatherTheme && <HeroCloudMovie backdrop />}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 transition-colors duration-200"
         style={{
-          background: activeTab === 'portrait' && homeMode === 'living'
-            ? 'rgba(10, 8, 10, 0.44)'
-            : resolvedTheme === 'light'
+          background: weatherTheme ? (resolvedTheme === 'light' ? 'rgba(250,248,245,0.24)' : 'rgba(12,14,22,0.28)') : resolvedTheme === 'light'
               ? (bgStyle === 'soft' ? 'rgba(250, 246, 242, 0.88)' : 'rgba(250, 246, 242, 0.78)')
               : resolvedTheme === 'romance'
                 ? (bgStyle === 'soft' ? 'rgba(20, 11, 15, 0.78)' : 'rgba(20, 11, 15, 0.68)')
                 : (bgStyle === 'soft' ? 'rgba(18, 17, 19, 0.82)' : 'rgba(18, 17, 19, 0.72)')
         }}
       />
+
       {/* Live Partner Typing Push Pill (when partner is actively typing) */}
       <AnimatePresence>
         {partnerTyping && !pingToast && !lockState.locked && (
@@ -2549,16 +2577,8 @@ export default function App() {
             {...M3_TOAST_MOTION}
             onClick={() => {
               haptic(6);
-              const kind = String(pingToast.kind || '').toLowerCase();
               setPingToast(null);
-              if (kind.includes('photo')) {
-                switchToTab('checkin');
-              } else if (kind.includes('whisper') || kind.includes('message')) {
-                switchToTab('couple');
-                setTimeout(() => window.dispatchEvent(new CustomEvent('agnnu:open-whisper-chat')), 80);
-              } else {
-                switchToTab('couple');
-              }
+              queueNotification(pingToast.destination || { target: 'connection' });
             }}
             className="pointer-events-auto fixed left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-card-strong)] px-3.5 py-2 text-left text-[var(--text-primary)] shadow-[0_14px_34px_rgba(0,0,0,0.48)] active:scale-97 cursor-pointer"
             style={{ top: 'calc(env(safe-area-inset-top, 10px) + 56px)' }}
@@ -2581,37 +2601,31 @@ export default function App() {
 
       {/* Directional Compositor-Only Tab Transitions (No Forced popLayout Reflow) */}
       <TabErrorBoundary resetKey={activeTab}>
-        <motion.div
-          key={activeTab === 'portrait' ? `portrait-${homeMode}` : activeTab}
-          initial={{ opacity: 0.72, x: tabDirection >= 0 ? 12 : -12 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.14, ease: [0.2, 0, 0, 1] }}
-          style={{ willChange: 'transform, opacity' }}
-          className="h-full w-full"
-        >
-          <Suspense fallback={<TabSuspenseFallback activeTab={activeTab} />}>
+        <motion.div className="h-full w-full" style={{ x: tabOffset }} data-tab-swipe-surface>
+          <motion.div
+            key={activeTab}
+            custom={tabDirection}
+            variants={TAB_SLIDE_VARIANTS}
+            initial="enter"
+            animate="center"
+            className="h-full w-full"
+          >
+            <Suspense fallback={<TabSuspenseFallback activeTab={activeTab} />}>
               {/* Tab 3A: Home Shared Photo Album */}
-              {activeTab === 'portrait' && homeMode === 'album' && (
+              {activeTab === 'portrait' && (
                 <AlbumView
+                  notificationFocus={notificationFocus}
                   portraits={portraits}
                   loadingPortraits={portraitsLoading}
-                  me={me}
+                  me={effectiveMe}
                   profiles={coupleState?.profiles}
-                  isOnline={isOnline}
-                  onRequireInternet={requireInternetFor}
-                  onTrackActivity={reportActivity}
-                  onOpenSettings={() => setProfileSettingsOpen(true)}
+                  onOpenSettings={openProfileSettings}
                   onSwitchMe={openIdentityPicker}
-                  onChangeHomeMode={handleChangeHomeMode}
-                  istStatus={istStatus}
                   uploading={uploading}
-                  onUploadFiles={processPortraitFiles}
                   onOpenCamera={(cap) => {
                     pendingCamCaptionRef.current = cap || '';
                     setPortraitCamOpen(true);
                   }}
-                  onPlayPortrait={handlePlayPortrait}
-                  onSetWallpaper={handleSetAlbumWallpaper}
                   onUpdatePhoto={handleUpdatePortraitPhoto}
                   onDeletePhoto={handleRemovePhoto}
                   onToggleLike={handleTogglePhotoLike}
@@ -2619,368 +2633,13 @@ export default function App() {
                 />
               )}
 
-      {/* Tab 1B: Living Portrait */}
-      {activeTab === 'portrait' && homeMode === 'living' && (
-        <>
-          <div
-            className="fixed inset-0 z-0 transition-transform duration-300 ease-out"
-            style={{ transform: `scale(${portraitZoom})`, transformOrigin: 'center center' }}
-          >
-            <Suspense
-              fallback={
-                <div className="flex h-full w-full items-center justify-center bg-[#0D0A0C]">
-                  <CircleNotch className="h-7 w-7 animate-spin text-[var(--accent)]" />
-                </div>
-              }
-            >
-              <PortraitCanvas
-                ref={canvasApiRef}
-                portraits={portraits}
-                currentIndex={currentIndex}
-                motion={motionMode}
-                renderMode={renderMode}
-                autoMorph={autoMorph && !lockState.locked && !portraitCamOpen}
-                onAutoAdvance={handleAutoAdvance}
-              />
-            </Suspense>
-          </div>
-
-          <header
-            className="pointer-events-none fixed inset-x-0 top-0 z-30 flex justify-center bg-gradient-to-b from-black/88 via-black/50 to-transparent px-3 pb-5"
-            style={{ paddingTop: 'calc(env(safe-area-inset-top, 8px) + 8px)' }}
-          >
-            <div className="flex w-full max-w-[460px] md:max-w-[600px] flex-col items-center gap-2">
-              <div className="pointer-events-auto flex w-full items-center justify-between gap-1.5 rounded-full border border-white/14 bg-[#141114]/94 px-1.5 py-1.5 backdrop-blur-xl shadow-[0_12px_32px_rgba(0,0,0,0.6)]">
-                <div className="flex shrink-0 items-center gap-1">
-                  <motion.button
-                    whileTap={{ scale: 0.94 }}
-                    type="button"
-                    onClick={() => {
-                      haptic(6);
-                      handleChangeHomeMode('album');
-                    }}
-                    title="Back to Album"
-                    aria-label="Back to Album"
-                    className="inline-flex h-8 items-center gap-1 rounded-full bg-white/10 px-2.5 text-[11.5px] font-semibold text-[#F6F1EE] transition-colors hover:bg-white/16 cursor-pointer"
-                  >
-                    <ArrowLeft className="h-3.5 w-3.5 shrink-0 text-[#D98A99]" weight="bold" />
-                    <span>Back</span>
-                  </motion.button>
-                  {!isOnline && (
-                    <span
-                      title="Offline"
-                      aria-label="Offline"
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber-300/25 bg-amber-500/12 text-amber-200"
-                    >
-                      <WifiSlash className="h-3.5 w-3.5" />
-                    </span>
-                  )}
-                </div>
-
-                <div
-                  ref={dayWrapRef}
-                  className="relative flex min-w-0 flex-col items-center justify-center"
-                  onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPopoverOpen(true)}
-                  onMouseLeave={() => window.matchMedia('(hover: hover)').matches && setPopoverOpen(false)}
-                >
-                  <motion.button
-                    whileTap={{ scale: 0.95 }}
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      haptic(6);
-                      setPopoverOpen((o) => !o);
-                    }}
-                    aria-expanded={popoverOpen}
-                    aria-haspopup="dialog"
-                    className={`font-mono-num inline-flex h-8 shrink-0 items-center rounded-full border px-2.5 text-[11px] font-semibold tracking-wide transition-colors cursor-pointer ${
-                      milestone || popoverOpen
-                        ? 'border-[#D98A99]/60 bg-[#D98A99] text-[#180D11]'
-                        : 'border-white/14 bg-white/8 text-[#F6F1EE] hover:bg-white/14'
-                    }`}
-                  >
-                    {istStatus.dayLabel}
-                  </motion.button>
-
-                  <AnimatePresence>
-                    {popoverOpen && (
-                      <motion.div
-                        initial={{ opacity: 0, y: -6, scale: 0.95 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: -4, scale: 0.96 }}
-                        transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                        role="dialog"
-                        aria-label="Propose Day Details"
-                        className="absolute top-[calc(100%+12px)] left-1/2 z-[90] w-[244px] -translate-x-1/2 rounded-2xl border border-white/15 bg-[#161316] px-4 py-3.5 text-center text-[#F6F1EE] shadow-[0_20px_48px_rgba(0,0,0,0.88)]"
-                      >
-                        <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#D98A99]">
-                          Propose Day
-                        </div>
-                        <div className="font-editorial mb-2 text-[17px] italic font-medium tracking-tight text-[#F6F1EE]">
-                          18 November 2026
-                        </div>
-                        <div className="font-mono-num mb-1.5 rounded-xl bg-white/8 px-2.5 py-1.5 text-[11px] font-medium text-[#D98A99]">
-                          {istStatus.liveText}
-                        </div>
-                        {liveDistanceText && (
-                          <div className="mb-1 text-[11px] font-semibold text-[#F6F1EE]/90">
-                            {liveDistanceText}
-                          </div>
-                        )}
-                        <div className="text-[11px] text-[#B7ADB1]">
-                          Shared live counter
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-1">
-                  <motion.button
-                    whileTap={{ scale: 0.9 }}
-                    type="button"
-                    onClick={() => {
-                      haptic(6);
-                      setPortraitZoom((z) => (z === 1 ? 1.18 : z === 1.18 ? 1.38 : 1));
-                    }}
-                    title="Cycle portrait zoom"
-                    aria-label="Cycle portrait zoom"
-                    className={`inline-flex h-8 items-center justify-center gap-1 rounded-full px-2 text-[10.5px] font-mono-num font-semibold transition-colors cursor-pointer ${
-                      portraitZoom > 1
-                        ? 'bg-[#D98A99] text-[#180D11]'
-                        : 'bg-white/10 text-[#F6F1EE] hover:bg-white/16'
-                    }`}
-                  >
-                    <MagnifyingGlassPlus className="h-3.5 w-3.5" />
-                    <span>{portraitZoom === 1 ? '1x' : `${portraitZoom.toFixed(1)}x`}</span>
-                  </motion.button>
-
-                  <motion.button
-                    whileTap={{ scale: 0.9 }}
-                    type="button"
-                    onClick={() => {
-                      haptic(8);
-                      setAutoMorph((v) => !v);
-                    }}
-                    title={autoMorph ? 'Pause cycle' : 'Play cycle'}
-                    aria-label="Toggle auto-cycle"
-                    className={`inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors cursor-pointer ${
-                      autoMorph
-                        ? 'bg-[#D98A99] text-[#180D11]'
-                        : 'bg-white/10 text-[#F6F1EE] hover:bg-white/16'
-                    }`}
-                  >
-                    {autoMorph ? <Pause className="h-3.5 w-3.5" weight="fill" /> : <Play className="h-3.5 w-3.5 pl-0.5" weight="fill" />}
-                  </motion.button>
-
-                  {activePortrait?.isCustom && (
-                    <motion.button
-                      whileTap={{ scale: 0.9 }}
-                      type="button"
-                      onClick={handleRemoveCustom}
-                      title="Remove photo"
-                      aria-label="Remove saved photo"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-[#F6F1EE] transition-colors hover:bg-red-500/25 hover:text-red-200 cursor-pointer"
-                    >
-                      <Trash className="h-3.5 w-3.5" />
-                    </motion.button>
-                  )}
-
-                  <motion.button
-                    whileTap={{ scale: 0.9 }}
-                    type="button"
-                    onClick={handleSave}
-                    title="Save snapshot"
-                    aria-label="Save snapshot"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-[#F6F1EE] transition-colors hover:bg-white/16 cursor-pointer"
-                  >
-                    <DownloadSimple className="h-3.5 w-3.5" />
-                  </motion.button>
-                </div>
-              </div>
-
-              <AnimatePresence>
-                {showMilestoneBanner && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -6, scale: 0.96 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                    className="pointer-events-auto flex w-[min(312px,86vw)] items-start justify-between gap-2.5 rounded-2xl border border-white/15 bg-[#1A181B]/97 px-3.5 py-2.5 text-left text-[#F6F1EE] shadow-[0_14px_34px_rgba(0,0,0,0.65)]"
-                  >
-                    <div className="min-w-0">
-                      <div className="mb-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#D98A99]">
-                        {milestone.title}
-                      </div>
-                      <div className="font-editorial text-[13px] italic leading-snug text-[#F6F1EE]">
-                        {milestone.line}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        haptic(6);
-                        setDismissedMilestoneKey(milestone.key);
-                      }}
-                      aria-label="Dismiss reminder"
-                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#F6F1EE]/80 cursor-pointer"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          </header>
-
-          {/* Editorial Dark Gallery Console above Floating Navigation */}
-          <div
-            className="pointer-events-none fixed inset-x-0 z-10 flex justify-center px-3 bottom-[calc(env(safe-area-inset-bottom,0px)+92px)] md:bottom-[100px]"
-          >
-            <div
-              onTouchStart={(e) => {
-                if (e.touches.length === 1) {
-                  swipeStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-                }
-              }}
-              onTouchEnd={(e) => {
-                if (e.changedTouches.length !== 1 || portraits.length < 2) return;
-                const dx = e.changedTouches[0].clientX - swipeStartRef.current.x;
-                const dy = e.changedTouches[0].clientY - swipeStartRef.current.y;
-                if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-                  haptic(8);
-                  setCurrentIndex((prev) => (prev + (dx < 0 ? 1 : -1) + portraits.length) % portraits.length);
-                }
-              }}
-              className="pointer-events-auto flex w-full max-w-[440px] md:max-w-[540px] flex-col gap-2.5 rounded-2xl border border-white/14 bg-[#161316]/94 p-2.5 text-[#F6F1EE] shadow-[0_18px_42px_rgba(0,0,0,0.68)]"
-            >
-              <div className="flex w-full flex-wrap items-center justify-center gap-2 px-0.5 py-0.5" role="tablist" aria-label="Portraits">
-                {portraits.map((p, idx) => {
-                  const isActive = idx === currentIndex;
-                  return (
-                    <motion.button
-                      key={p.id}
-                      type="button"
-                      whileTap={{ scale: 0.92 }}
-                      animate={{ scale: isActive ? 1.07 : 1, opacity: isActive ? 1 : 0.55 }}
-                      transition={{ type: 'spring', stiffness: 450, damping: 28 }}
-                      role="tab"
-                      aria-label={p.label}
-                      aria-selected={isActive}
-                      onClick={() => {
-                        haptic(6);
-                        setCurrentIndex(idx);
-                      }}
-                      className={`h-9 w-9 max-[350px]:h-[32px] max-[350px]:w-[32px] shrink-0 overflow-hidden rounded-[9px] bg-[#242024] cursor-pointer ${
-                        isActive
-                          ? 'ring-2 ring-[#D98A99] shadow-[0_4px_12px_rgba(0,0,0,0.4)]'
-                          : 'ring-1 ring-white/15'
-                      }`}
-                    >
-                      <img
-                        src={p.src}
-                        alt={p.label}
-                        className="block h-full w-full object-cover"
-                        style={p.thumbPos ? { objectPosition: p.thumbPos } : undefined}
-                      />
-                    </motion.button>
-                  );
-                })}
-              </div>
-
-              <div className="h-px w-full bg-white/10" aria-hidden="true" />
-
-              <div className="grid grid-cols-4 rounded-xl bg-white/6 p-[3px]" role="group" aria-label="Motion">
-                {MOTIONS.map((m) => {
-                  const active = motionMode === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => {
-                        haptic(6);
-                        setMotionMode(m.id);
-                      }}
-                      className={`relative z-0 h-[28px] rounded-[9px] px-1 text-[11.5px] whitespace-nowrap transition-colors cursor-pointer ${
-                        active ? 'font-semibold text-[#180D11]' : 'font-medium text-[#A69CA0]'
-                      }`}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="motion-pill"
-                          transition={{ type: 'spring', stiffness: 480, damping: 34 }}
-                          className="absolute inset-0 -z-10 rounded-[9px] bg-[#D98A99] shadow-sm"
-                        />
-                      )}
-                      {m.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="grid w-full grid-cols-[1.15fr_1fr] gap-1.5">
-                <div className="grid grid-cols-2 rounded-xl bg-white/6 p-[3px]" role="group" aria-label="Portrait style">
-                  {MODES.map((m) => {
-                    const active = renderMode === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => {
-                          haptic(8);
-                          setRenderMode(m.id);
-                        }}
-                        className={`relative z-0 h-[30px] rounded-[9px] px-1.5 text-[11px] whitespace-nowrap transition-colors cursor-pointer ${
-                          active ? 'font-semibold text-[#180D11]' : 'font-medium text-[#A69CA0]'
-                        }`}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId="mode-pill"
-                            transition={{ type: 'spring', stiffness: 480, damping: 34 }}
-                            className="absolute inset-0 -z-10 rounded-[9px] bg-[#D98A99] shadow-sm"
-                          />
-                        )}
-                        {m.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <motion.button
-                  whileTap={{ scale: 0.97 }}
-                  type="button"
-                  disabled={uploading}
-                  onClick={() => {
-                    haptic(8);
-                    setPortraitCamOpen(true);
-                  }}
-                  title="Camera or add photos directly"
-                  className="inline-flex h-[36px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#D98A99] px-2.5 text-[11.5px] font-semibold tracking-wide text-[#180D11] whitespace-nowrap transition-opacity disabled:opacity-65"
-                >
-                  {uploading ? (
-                    <>
-                      <CircleNotch className="h-3.5 w-3.5 animate-spin" />
-                      <span>Saving…</span>
-                    </>
-                  ) : (
-                    <>
-                      <Camera className="h-3.5 w-3.5" weight="bold" />
-                      <span>Add photo</span>
-                    </>
-                  )}
-                </motion.button>
-              </div>
-            </div>
-          </div>
-        </>
-      )}
-
               {/* Tab 2, Study Tab & Tab 3 */}
               {activeTab === 'study' && (
                 <StudyTabView
-                  me={me}
+                  notificationFocus={notificationFocus}
+                  me={effectiveMe}
                   coupleState={coupleState}
-                  onOpenSettings={() => setProfileSettingsOpen(true)}
+                  onOpenSettings={openProfileSettings}
                   isOnline={isOnline}
                   haptic={haptic}
                 />
@@ -2988,9 +2647,10 @@ export default function App() {
 
               {activeTab === 'checkin' && (
                 <DailyCheckinView
-                  me={me}
+                  notificationFocus={notificationFocus}
+                  me={effectiveMe}
                   profiles={coupleState?.profiles}
-                  onOpenSettings={() => setProfileSettingsOpen(true)}
+                  onOpenSettings={openProfileSettings}
                   onSwitchMe={openIdentityPicker}
                   checkins={checkins}
                   specialDates={specialDates}
@@ -2998,6 +2658,8 @@ export default function App() {
                   isOnline={isOnline}
                   onRequireInternet={requireInternetFor}
                   onTrackActivity={reportActivity}
+                  myLocation={sharingLocation ? myLoc : null}
+                  partnerLocation={coupleState?.deviceStatus?.[partnerKey]?.sharingLocation === false ? null : partnerLoc}
                   onSaveDailyToAlbum={handleSaveDailyToAlbum}
                   haptic={haptic}
                 />
@@ -3005,27 +2667,26 @@ export default function App() {
 
               {activeTab === 'couple' && (
                 <CoupleSpaceView
-                  me={me}
-                  onOpenSettings={() => setProfileSettingsOpen(true)}
+                  localForecast={sky.forecast}
+                  notificationFocus={notificationFocus}
+                  me={effectiveMe}
+                  deviceId={deviceId}
+                  myUid={coupleAccessState?.uid || null}
+                  cloudAccessStatus={coupleAccessState?.status}
+                  cloudAccessReason={coupleAccessState?.reason}
+                  onOpenSettings={openProfileSettings}
                   coupleState={coupleState}
                   specialDates={specialDates}
                   istStatus={istStatus}
+                  todayCheckinDoc={todayCheckinDoc}
+                  hasLocalDailyPhoto={hasLocalDailyPhoto}
+                  checkinsLoading={checkinsLoading}
                   sharingLocation={sharingLocation}
                   locationPermStatus={permStatus.location}
                   onRequestLocation={handleRequestLocationPermission}
                   onRefreshLocation={() => syncCurrentLocationOnce(true)}
-                  myCurrentSlotMissing={myCurrentSlotMissing}
-                  currentSlot={currentSlot}
                   portraits={portraits}
                   onOpenDaily={() => switchToTab('checkin')}
-                  onOpenAlbum={() => {
-                    switchToTab('portrait');
-                    handleChangeHomeMode('album');
-                  }}
-                  onOpenLiving={() => {
-                    switchToTab('portrait');
-                    handleChangeHomeMode('living');
-                  }}
                   resolvedTheme={resolvedTheme}
                   isOnline={isOnline}
                   onRequireInternet={requireInternetFor}
@@ -3037,6 +2698,7 @@ export default function App() {
               )}
             </Suspense>
           </motion.div>
+        </motion.div>
       </TabErrorBoundary>
 
       {/* Flutter-Style Draggable Quick Tray Sheet (Swipe up from bottom bar or tap handle) */}
@@ -3044,18 +2706,14 @@ export default function App() {
         <Suspense fallback={null}>
           <QuickTraySheet
             open={quickTrayOpen}
-            me={me}
+            isOnline={isOnline}
+            me={effectiveMe}
             coupleState={coupleState}
             istStatus={istStatus}
-            myCurrentSlotMissing={myCurrentSlotMissing}
-            currentSlot={currentSlot}
             onClose={() => setQuickTrayOpen(false)}
             onOpenDaily={() => switchToTab('checkin')}
-            onOpenLiving={() => {
-              switchToTab('portrait');
-              handleChangeHomeMode('living');
-            }}
-            onOpenSettings={() => setProfileSettingsOpen(true)}
+            onOpenAlbum={() => switchToTab('portrait')}
+            onOpenSettings={openProfileSettings}
             onSwitchMe={openIdentityPicker}
             haptic={haptic}
           />
@@ -3066,8 +2724,10 @@ export default function App() {
       {!lockState.locked && (
         <Suspense fallback={null}>
           <ProfileSettingsView
+            notificationFocus={notificationFocus}
             open={profileSettingsOpen}
-            me={me}
+            initialSection={profileSettingsSection}
+            me={effectiveMe}
             deviceId={deviceId}
             coupleState={coupleState}
             portraits={portraits}
@@ -3115,7 +2775,8 @@ export default function App() {
           <IdentityPickerModal
             open={identityPickerOpen}
             required={!identityChosen}
-            currentMe={me}
+            currentMe={effectiveMe}
+            lockedRole={lockedRole}
             deviceId={deviceId}
             presence={coupleState?.presence}
             profiles={coupleState?.profiles}
@@ -3152,17 +2813,14 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Contextual Offline / Turn-On-Internet Popup (for online-only Albums, Settings & Cloud Actions) */}
       {offlineModalOpen && (
-        <Suspense fallback={null}>
-          <OfflineModal
-            open
-            featureMessage={offlinePromptMsg}
-            onRetry={handleRetryInternet}
-            onDismiss={() => setOfflineModalOpen(false)}
-            haptic={haptic}
-          />
-        </Suspense>
+        <OfflineModal
+          open
+          featureMessage={offlinePromptMsg}
+          onRetry={handleRetryInternet}
+          onDismiss={() => setOfflineModalOpen(false)}
+          haptic={haptic}
+        />
       )}
 
       {/* Background sync runs silently; no sync status banners shown in UI */}
@@ -3171,6 +2829,7 @@ export default function App() {
       {isNativeAppPlatform() && !lockState.locked && updateModalOpen && availableUpdate && (
         <Suspense fallback={null}>
           <UpdateModal
+            notificationFocus={notificationFocus}
             open={updateModalOpen}
             updateInfo={availableUpdate}
             onUpdateNow={handleApplyUpdate}
@@ -3202,21 +2861,27 @@ export default function App() {
       {!keyboardOpen && !portraitCamOpen && (
       <nav
         aria-label="Primary navigation"
-        onTouchStart={(e) => {
-          if (e.touches.length === 1) navPullRef.current = { y: e.touches[0].clientY };
+        data-no-tab-swipe
+        onTouchStart={(event) => {
+          const touch = event.touches[0];
+          navPullRef.current = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
         }}
-        onTouchEnd={(e) => {
-          if (e.changedTouches.length !== 1) return;
-          const dy = e.changedTouches[0].clientY - navPullRef.current.y;
-          if (dy < -28) {
+        onTouchCancel={() => { navPullRef.current = null; }}
+        onTouchEnd={(event) => {
+          const start = navPullRef.current;
+          navPullRef.current = null;
+          if (!start || event.changedTouches.length !== 1) return;
+          const dx = event.changedTouches[0].clientX - start.x;
+          const dy = event.changedTouches[0].clientY - start.y;
+          if (dy < 0 && getGestureAxis(dx, dy, 32) === 'y') {
             haptic(10);
             setQuickTrayOpen(true);
           }
         }}
-        className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] md:bottom-[20px] left-1/2 z-30 w-[min(calc(100vw-24px),400px)] -translate-x-1/2 rounded-full border border-[var(--border-strong)] bg-[var(--surface-nav)] p-1.5 shadow-[var(--shadow-nav)] transition-colors duration-150"
+        className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+14px)] md:bottom-[20px] left-1/2 z-30 w-[min(calc(100vw-24px),400px)] -translate-x-1/2 rounded-[1.5rem] border border-[var(--border-subtle)] bg-[var(--surface-card-strong)] p-1.5 shadow-[var(--shadow-card)] transition-colors duration-150"
       >
         <div className="grid h-[54px] w-full grid-cols-4 items-stretch gap-1">
-          {TABS.map(({ id, label, Icon }) => {
+          {TABS.map(({ id, label, icon }) => {
             const active = activeTab === id;
             const showDot = id === 'checkin' && (unreadCheckin || myCurrentSlotMissing);
             return (
@@ -3227,10 +2892,9 @@ export default function App() {
                 aria-current={active ? 'page' : undefined}
                 onClick={() => {
                   haptic(6);
-                  if (id === 'portrait') handleChangeHomeMode('album');
                   switchToTab(id);
                 }}
-                className={`relative flex h-full w-full flex-col items-center justify-center gap-0.5 rounded-full select-none transition-colors duration-200 cursor-pointer ${
+                className={`relative flex h-full w-full flex-col items-center justify-center gap-0.5 rounded-[1.1rem] select-none transition-colors duration-200 cursor-pointer ${
                   active
                     ? 'text-[var(--accent)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -3239,8 +2903,8 @@ export default function App() {
                 {active && (
                   <motion.span
                     layoutId="flutter-nav-pill"
-                    transition={{ type: 'spring', stiffness: 500, damping: 36, mass: 0.7 }}
-                    className="absolute inset-0 rounded-full border border-[var(--accent)]/25 bg-[var(--accent-tint)]"
+                    transition={M3_SPRING}
+                    className="absolute inset-0 rounded-[1.1rem] bg-[var(--accent-tint)]"
                   />
                 )}
                 <span className="relative z-10 inline-flex h-[27px] w-[27px] items-center justify-center">
@@ -3251,7 +2915,7 @@ export default function App() {
                       active ? 'opacity-100' : 'opacity-72 saturate-75'
                     }`}
                   >
-                    <Icon className="h-[26px] w-[26px]" active={active} />
+                    <Premium3DIcon name={icon} size={27} selected={active} />
                   </motion.span>
                   {showDot && (
                     <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-[var(--accent)] ring-2 ring-[var(--surface-nav)]" />
@@ -3296,15 +2960,16 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* App Lock Overlay */}
+    </main>
+    {typeof document !== 'undefined' && createPortal(
       <AnimatePresence>
-        {lockState.checked && lockState.locked && (
+        {appLockVisible && (
           <motion.div
-            initial={{ opacity: 0 }}
+            initial={false}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
-            className="fixed inset-0 z-50"
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-[200]"
           >
             <AppLock
               initialMode={lockState.mode}
@@ -3313,8 +2978,10 @@ export default function App() {
             />
           </motion.div>
         )}
-      </AnimatePresence>
-    </main>
+      </AnimatePresence>,
+      document.body
+    )}
+    </WeatherMovieContext.Provider>
     </MotionConfig>
   );
 }

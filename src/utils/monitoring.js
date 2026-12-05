@@ -176,7 +176,7 @@ export function recordImageCacheEvent({ hit = false, durationMs = null } = {}) {
   });
 }
 
-export function recordSyncTelemetry({ durationMs = 0, success = true } = {}) {
+export function recordSyncTelemetry({ durationMs = 0, success = true, feature, attempts = 0, queueMs = 0 } = {}) {
   if (!monitoringEnabled) return;
   if (success) {
     syncSamples += 1;
@@ -186,6 +186,7 @@ export function recordSyncTelemetry({ durationMs = 0, success = true } = {}) {
   }
   const syncAvgMs = syncSamples > 0 ? Math.round(syncTotalMs / syncSamples) : null;
   useAppStore.getState().recordPerfTelemetry({
+    lastSyncOperation: feature ? { feature, elapsedMs: Math.round(durationMs), queueMs, attempts, success } : null,
     syncAvgMs,
     syncFailureCount: syncFailures
   });

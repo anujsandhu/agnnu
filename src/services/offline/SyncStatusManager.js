@@ -2,6 +2,7 @@ import { useAppStore } from '../../store/useAppStore.js';
 import { LocalDatabase } from './LocalDatabase.js';
 import { CONNECTION_STATE, NetworkMonitor } from './NetworkMonitor.js';
 import { SyncQueue } from './SyncQueue.js';
+import { getCoupleAccess } from '../firestore.js';
 
 export const SYNC_UI_STATE = Object.freeze({
   ONLINE: 'ONLINE',
@@ -27,6 +28,7 @@ class SyncStatusService {
     };
     this.listeners = new Set();
     this.isDraining = false;
+    this.refreshRevision = 0;
   }
 
   getSnapshot() {
@@ -45,13 +47,16 @@ class SyncStatusService {
   }
 
   async refresh({ lastSyncAt = null, lastError = null } = {}) {
-    const net = NetworkMonitor.getSnapshot();
+    const revision = ++this.refreshRevision;
+    if (lastSyncAt) this.snapshot.lastSyncAt = lastSyncAt;
     const summary = await SyncQueue.getPendingSummary().catch(() => ({
       activeCount: 0,
       failed: 0
     }));
-    const attachments = await LocalDatabase.getAll('attachments').catch(() => []);
-    const uploadingAttachments = attachments.filter((a) => a.uploadStatus === 'UPLOADING');
+    const uploadingAttachments = await LocalDatabase.query('attachments', { where: { uploadStatus: 'UPLOADING' } }).catch(() => []);
+    if (revision !== this.refreshRevision) return this.snapshot;
+    const net = NetworkMonitor.getSnapshot();
+    const access = getCoupleAccess();
     const uploadingCount = uploadingAttachments.length;
     const avgProgress =
       uploadingCount > 0
@@ -67,10 +72,12 @@ class SyncStatusService {
       state = SYNC_UI_STATE.OFFLINE;
     } else if (net.state === CONNECTION_STATE.RECONNECTING) {
       state = SYNC_UI_STATE.RECONNECTING;
-    } else if (this.isDraining || uploadingCount > 0 || summary.activeCount > 0) {
-      state = SYNC_UI_STATE.SYNCING;
-    } else if (summary.failed > 0) {
+    } else if (access.status === 'blocked' || summary.failed > 0) {
       state = SYNC_UI_STATE.SYNC_ERROR;
+    } else if (access.status === 'connecting') {
+      state = SYNC_UI_STATE.RECONNECTING;
+    } else if (access.status === 'ready' && (this.isDraining || uploadingCount > 0 || summary.activeCount > 0)) {
+      state = SYNC_UI_STATE.SYNCING;
     }
 
     this.snapshot = {
@@ -80,13 +87,14 @@ class SyncStatusService {
       uploadProgress: avgProgress,
       failedCount: summary.failed,
       lastSyncAt: lastSyncAt || this.snapshot.lastSyncAt,
-      lastError: lastError !== null ? lastError : summary.failed > 0 ? this.snapshot.lastError : ''
+      lastError: access.status === 'blocked' ? access.error : lastError ?? (summary.failed ? this.snapshot.lastError : '')
     };
 
     const store = useAppStore.getState();
     store.setPendingActionsCount(summary.activeCount);
     store.setSyncTelemetry?.({
       connectionState: state,
+      failedType: summary.failedTypes?.length === 1 ? summary.failedTypes[0] : null,
       uploadingCount,
       uploadProgress: avgProgress,
       failedCount: summary.failed,
@@ -96,7 +104,7 @@ class SyncStatusService {
     if (state === SYNC_UI_STATE.OFFLINE) store.setSyncStatus('offline');
     else if (state === SYNC_UI_STATE.SYNCING || state === SYNC_UI_STATE.RECONNECTING) store.setSyncStatus('syncing');
     else if (state === SYNC_UI_STATE.SYNC_ERROR) store.setSyncStatus('error');
-    else store.setSyncStatus('synced');
+    else store.setSyncStatus(access.status === 'local' ? 'cached' : 'synced');
 
     this.listeners.forEach((fn) => {
       try {

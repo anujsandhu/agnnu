@@ -372,6 +372,7 @@ public class AppPermissionsPlugin extends Plugin {
     @PluginMethod
     public void startBackgroundSync(PluginCall call) {
         SharedPreferences prefs = AgnnuSecurePrefs.open(getContext(), PartnerSyncService.PREFS_NAME);
+        String previousMe = PartnerSyncService.resolveEffectiveMe(prefs);
         SharedPreferences.Editor ed = prefs.edit();
         ed.putBoolean("enabled", call.getBoolean("enabled", true));
         if (call.getData().has("sharingLocation")) {
@@ -379,11 +380,20 @@ public class AppPermissionsPlugin extends Plugin {
         }
         String projectId = call.getString("projectId", "");
         String apiKey = call.getString("apiKey", "");
+        String ownerRole = call.getString("ownerRole", "");
+        String deviceId = call.getString("deviceId", "");
         String me = call.getString("me", "");
-        String partnerId = call.getString("partnerId", "");
+        if ("anuj".equals(ownerRole) || "anvesha".equals(ownerRole)) {
+            me = ownerRole;
+            ed.putString("ownerRole", ownerRole);
+        }
+        String partnerId = ("anuj".equals(me) || "anvesha".equals(me))
+            ? ("anuj".equals(me) ? "anvesha" : "anuj")
+            : call.getString("partnerId", "");
         String partnerName = call.getString("partnerName", "");
         if (!projectId.isEmpty()) ed.putString("projectId", projectId);
         if (!apiKey.isEmpty()) ed.putString("apiKey", apiKey);
+        if (!deviceId.isEmpty()) ed.putString("deviceId", deviceId);
         if (!me.isEmpty()) ed.putString("me", me);
         if (!partnerId.isEmpty()) ed.putString("partnerId", partnerId);
         if (!partnerName.isEmpty()) ed.putString("partnerName", partnerName);
@@ -394,8 +404,9 @@ public class AppPermissionsPlugin extends Plugin {
         long expiresAt = call.getData().optLong("expiresAt", 0L);
         AgnnuFirebaseAuthClient.saveTokens(getContext(), idToken, refreshToken, expiresAt);
 
+        boolean identityChanged = !me.isEmpty() && !me.equals(previousMe);
         if (prefs.getBoolean("enabled", true)) {
-            PartnerSyncService.start(getContext());
+            PartnerSyncService.start(getContext(), identityChanged);
             AgnnuSyncWorker.schedulePeriodicSync(getContext());
         } else {
             PartnerSyncService.stop(getContext());
@@ -786,6 +797,27 @@ public class AppPermissionsPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void syncWeatherPreferences(PluginCall call) {
+        Context ctx = getContext();
+        JSObject result = new JSObject();
+        synchronized (WeatherForecastWorker.class) {
+            SharedPreferences prefs = WeatherForecastWorker.prefs(ctx);
+            String grid = call.getString("grid", "");
+            if (!Boolean.TRUE.equals(call.getBoolean("enabled", false)) || !isLocationGranted()) {
+                prefs.edit().clear().apply();
+                androidx.work.WorkManager.getInstance(ctx).cancelUniqueWork(WeatherForecastWorker.NAME);
+            } else {
+                if (grid.matches("-?[0-9]{1,3}\\.[0-9],-?[0-9]{1,3}\\.[0-9]")) {
+                    if (!grid.equals(prefs.getString("grid", ""))) prefs.edit().putString("grid", grid).remove("forecast").apply();
+                    WeatherForecastWorker.schedule(ctx);
+                }
+                result.put("forecast", prefs.getString("forecast", ""));
+            }
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void getCurrentLocation(PluginCall call) {
         if (!isLocationGranted()) {
             JSObject ret = new JSObject();
@@ -1041,6 +1073,12 @@ public class AppPermissionsPlugin extends Plugin {
         } catch (Throwable t) {
             call.resolve(new JSObject().put("opened", false));
         }
+    }
+
+    @PluginMethod
+    public void consumePendingNotificationTarget(PluginCall call) {
+        JSObject target = MainActivity.pendingNotification.getAndSet(null);
+        call.resolve(target != null ? target : new JSObject());
     }
 
     @PluginMethod

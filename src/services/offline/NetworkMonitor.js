@@ -18,6 +18,7 @@ class NetworkMonitorService {
     this.started = false;
     this.probeFn = probeInternetConnection;
     this.probeInFlight = null;
+    this.probeRevision = 0;
   }
 
   setProbeFn(fn) {
@@ -62,19 +63,22 @@ class NetworkMonitorService {
     }
     if (this.probeInFlight) return this.probeInFlight;
 
-    this.probeInFlight = (async () => {
+    const revision = this.probeRevision;
+    const probe = (async () => {
       if (this.state === CONNECTION_STATE.OFFLINE) {
         this.setState(CONNECTION_STATE.RECONNECTING);
       }
-      const reachable = await this.probeFn().catch(() => false);
+      const reachable = await this.probeFn().catch(() => false) && getNavigatorOnline();
+      if (revision !== this.probeRevision) return false;
       this.setState(reachable ? CONNECTION_STATE.ONLINE : CONNECTION_STATE.OFFLINE);
       return reachable;
     })();
+    this.probeInFlight = probe;
 
     try {
-      return await this.probeInFlight;
+      return await probe;
     } finally {
-      this.probeInFlight = null;
+      if (this.probeInFlight === probe) this.probeInFlight = null;
     }
   }
 
@@ -87,6 +91,8 @@ class NetworkMonitorService {
       this.verifyConnectivity();
     };
     const onOffline = () => {
+      this.probeRevision += 1;
+      this.probeInFlight = null;
       this.setState(CONNECTION_STATE.OFFLINE);
     };
     const onVisible = () => {
@@ -116,6 +122,8 @@ class NetworkMonitorService {
 
     return () => {
       this.started = false;
+      this.probeRevision += 1;
+      this.probeInFlight = null;
       clearInterval(recoveryTimer);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);

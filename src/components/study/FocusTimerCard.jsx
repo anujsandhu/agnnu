@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowClockwise, CheckCircle, Pause, Play } from '@phosphor-icons/react';
-import { StudyTimer3D } from '../Icons3D.jsx';
+import StudyIcon from './StudyIcon.jsx';
 import { CardArtwork } from '../ui/CardArtwork.jsx';
 import { InAppSelect } from '../ui/InAppSelect.jsx';
 import { m3CardProps } from '../../utils/androidMotion.js';
@@ -10,9 +10,9 @@ import { showInstantNotification } from '../../utils/notifications.js';
 import { loadActiveStudyTimer, saveActiveStudyTimer } from '../../utils/studyStorage.js';
 
 const PRESET_DURATIONS = [
-  { id: '15', mins: 15, label: '15m Sprint' },
-  { id: '25', mins: 25, label: '25m Pomodoro' },
-  { id: '50', mins: 50, label: '50m Deep' },
+  { id: '15', mins: 15, label: '15 min' },
+  { id: '25', mins: 25, label: '25 min' },
+  { id: '50', mins: 50, label: '50 min' },
   { id: '0', mins: 0, label: 'Stopwatch' }
 ];
 
@@ -45,6 +45,8 @@ export const FocusTimerCard = memo(function FocusTimerCard({
   selectSubjectOptions = [],
   partnerName = 'Partner',
   partnerStudy = null,
+  todayMinutes = 0,
+  streakDays = 0,
   haptic,
   onLogLearningEntry,
   onShowToast,
@@ -110,7 +112,7 @@ export const FocusTimerCard = memo(function FocusTimerCard({
               `Completed ${minsLogged}m focus timer`
             );
             launchConfetti({ particleCount: 36, spread: 60, origin: { y: 0.45 } });
-            showInstantNotification('Study session complete! 🎉', `Logged ${minsLogged}m of ${finishedSubject}`);
+            showInstantNotification('Study session complete! 🎉', `Logged ${minsLogged}m of ${finishedSubject}`, { target: 'study' });
             callbacksRef.current.onShowToast?.(`+${minsLogged}m logged in Learning Tracker 🎉`);
           });
           return {
@@ -171,28 +173,22 @@ export const FocusTimerCard = memo(function FocusTimerCard({
   };
 
   return (
-    <motion.div {...m3CardProps(1)} className="app-card-strong relative overflow-hidden p-4 sm:p-5 md:col-span-2">
-      <CardArtwork src="/us-cards/hero.webp" opacity={0.18} />
+    <motion.section {...m3CardProps(0)} className="study-card study-panel study-focus-timer relative overflow-hidden" aria-labelledby="study-focus-title">
+      <CardArtwork src="/us-cards/editorial-sky.webp" opacity={0.32} />
       <div className="relative z-10">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
-            <StudyTimer3D className="h-10 w-10 shrink-0" active={timerState.running} />
-            <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-                Study time
-              </div>
-              <h2 className="m-0 text-[15px] font-semibold">Focus Timer</h2>
-            </div>
+        <div className="study-focus-heading">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <StudyIcon name="timer" className="h-10 w-10 shrink-0" active={timerState.running} />
+            <h2 id="study-focus-title">Focus timer</h2>
           </div>
-          {partnerStudy && (
-            <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-muted)]">
-              {partnerName}: {partnerStudy.studyingNow ? `Studying ${partnerStudy.activeSubject || ''} 📚` : `${partnerStudy.todayMinutes || 0}m today`}
-            </span>
-          )}
+          <div className="study-focus-stats">
+            <span>{todayMinutes} min today</span>
+            {streakDays > 0 && <span>{streakDays}d streak</span>}
+          </div>
         </div>
 
         {/* Preset Pills */}
-        <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        <div className="study-timer-presets" role="group" aria-label="Timer presets">
           {PRESET_DURATIONS.map((p) => {
             const active = p.mins === 0 ? timerState.mode === 'stopwatch' : (timerState.mode === 'countdown' && timerState.targetMins === p.mins);
             return (
@@ -200,11 +196,7 @@ export const FocusTimerCard = memo(function FocusTimerCard({
                 key={p.id}
                 type="button"
                 onClick={() => handleSelectTimerPreset(p.mins)}
-                className={`rounded-full px-3 py-1 text-[11px] font-semibold cursor-pointer ${
-                  active
-                    ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                    : 'border border-[var(--border-subtle)] bg-[var(--surface-well)] text-[var(--text-muted)]'
-                }`}
+                aria-pressed={active}
               >
                 {p.label}
               </button>
@@ -213,15 +205,14 @@ export const FocusTimerCard = memo(function FocusTimerCard({
         </div>
 
         {/* Big Timer Readout */}
-        <div className="app-well flex flex-col items-center py-5 text-center">
-          <div className="font-mono-num text-[42px] font-semibold tracking-tight text-[var(--text-primary)]">
+        <div className="study-timer-face">
+          <div className="font-mono-num study-timer-clock" role="timer">
             {timerState.mode === 'stopwatch'
               ? formatTimerClock(timerState.elapsedSec)
               : formatTimerClock(timerState.remainingSec)}
           </div>
           <div className="mt-1 text-[11.5px] text-[var(--text-muted)]">
-            Topic: <span className="font-semibold text-[var(--accent)]">{timerState.subject}</span>
-            {timerState.running ? ' · Focusing now…' : ''}
+            {timerState.mode === 'stopwatch' ? 'Stopwatch' : timerState.running ? 'Focusing now' : 'Focus session'}
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -235,7 +226,7 @@ export const FocusTimerCard = memo(function FocusTimerCard({
                   lastTickAt: !prev.running ? Date.now() : 0
                 }));
               }}
-              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--accent)] px-5 text-[13px] font-semibold text-[var(--accent-ink)] shadow-sm active:scale-95 cursor-pointer"
+              className="study-primary"
             >
               {timerState.running ? <Pause className="h-4 w-4" weight="fill" /> : <Play className="h-4 w-4" weight="fill" />}
               <span>{timerState.running ? 'Pause' : 'Start Focus'}</span>
@@ -263,26 +254,35 @@ export const FocusTimerCard = memo(function FocusTimerCard({
           </div>
         </div>
 
-        {/* Subject & Custom Duration */}
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <InAppSelect
-            value={timerState.subject}
-            options={selectSubjectOptions}
-            onChange={(nextSubj) => setTimerState((p) => ({ ...p, subject: nextSubj }))}
-            title="Select focus topic"
-            onHaptic={haptic}
-            className="h-9.5 px-3 text-[12px]"
-          />
-          <InAppSelect
-            value={String(timerState.targetMins || 25)}
-            options={CUSTOM_MINUTE_OPTIONS}
-            onChange={(val) => handleSelectTimerPreset(Number(val))}
-            title="Custom focus duration"
-            onHaptic={haptic}
-            className="h-9.5 px-3 text-[12px]"
-          />
+        <div className="study-fields mt-3">
+          <div className="study-field">
+            <span>Subject</span>
+            <InAppSelect
+              value={timerState.subject}
+              options={selectSubjectOptions}
+              onChange={(nextSubj) => setTimerState((prev) => ({ ...prev, subject: nextSubj }))}
+              title="Select focus topic"
+              onHaptic={haptic}
+              className="h-11 min-w-0 px-3 text-[12px]"
+            />
+          </div>
+          <div className="study-field">
+            <span>Custom duration</span>
+            <InAppSelect
+              value={String(timerState.targetMins)}
+              options={timerState.mode === 'stopwatch' ? [{ id: '0', label: 'Stopwatch' }, ...CUSTOM_MINUTE_OPTIONS] : CUSTOM_MINUTE_OPTIONS}
+              onChange={(value) => handleSelectTimerPreset(Number(value))}
+              title="Custom focus duration"
+              onHaptic={haptic}
+              className="h-11 min-w-0 px-3 text-[12px]"
+            />
+          </div>
         </div>
+
+        {partnerStudy?.studyingNow && (
+          <p className="study-partner-focus">{partnerName} is focusing{partnerStudy.activeSubject ? ` on ${partnerStudy.activeSubject}` : ''}</p>
+        )}
       </div>
-    </motion.div>
+    </motion.section>
   );
 });

@@ -1,31 +1,29 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { AnimatePresence, motion, useDragControls } from 'framer-motion';
+import './editorial.css';
+import './settings.css';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useSectionSwipe } from './gestures/GesturePrimitives.jsx';
+import { BottomSheet } from './ui/BottomSheet';
 import {
   ArrowsClockwise,
-  ArrowsDownUp,
-  At,
-  Bell,
-  BellSlash,
   Camera,
   Check,
-  CheckCircle,
   CircleNotch,
   Copy,
   Fingerprint,
   Images,
   Key,
   LockSimple,
-  NavigationArrow,
   ShareNetwork,
-  Sparkle,
   UserSwitch,
-  WifiSlash
+  WifiSlash,
+  X
 } from '@phosphor-icons/react';
 import {
   BUILT_IN_WALLPAPERS,
   THEME_OPTIONS
 } from '../data/themesAndWallpapers.js';
 import { isCloudinaryConfigured, uploadToCloudinary } from '../services/cloudinary.js';
+import { buildProfileInviteUrl } from '../services/appApi.js';
 import {
   createSecretPairingCode,
   normalizeUsername,
@@ -39,13 +37,63 @@ import {
 } from '../utils/appLock.js';
 import { CURRENT_APP_BUILD, CURRENT_APP_VERSION, isNativeAppPlatform } from '../utils/appUpdater.js';
 import { useAppStore } from '../store/useAppStore.js';
+import { SyncEngine } from '../services/offline/SyncEngine.js';
 import { compressImageForCache } from '../utils/imageCache.js';
+import { useNotificationHighlight } from '../utils/useNotificationHighlight.js';
 import { getNativeBackgroundSyncStatus } from '../utils/notifications.js';
 import AvatarChip from './AvatarChip.jsx';
-import { LockHeart3D, Palette3D, ShieldLock3D, SparkStar3D } from './Icons3D.jsx';
+import SettingsIcon from './SettingsIcon.jsx';
 import { CardArtwork } from './ui/CardArtwork.jsx';
 
 const CameraCaptureModal = lazy(() => import('./CameraCaptureModal.jsx'));
+
+const SETTINGS_SECTIONS = [
+  { id: 'account', label: 'Account', icon: 'account' },
+  { id: 'appearance', label: 'Appearance', icon: 'appearance' },
+  { id: 'device', label: 'Device', icon: 'settings' }
+];
+
+const AUTO_LOCK_OPTIONS = [
+  { mins: -1, label: 'Always' },
+  { mins: 1, label: '1 min' },
+  { mins: 10, label: '10 min' },
+  { mins: 0, label: 'Off' }
+];
+
+function SettingsCard({ title, icon, action, notificationAnchor, children }) {
+  return (
+    <section className="settings-card" data-notification-anchor={notificationAnchor}>
+      <header className="settings-card-header">
+        <SettingsIcon name={icon} />
+        <h3>{title}</h3>
+        {action}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+function SettingsRow({ icon, label, description, children }) {
+  return (
+    <div className="settings-row">
+      <SettingsIcon name={icon} />
+      <div className="settings-row-copy">
+        <span>{label}</span>
+        {description && <small>{description}</small>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function SettingsToggle({ label, enabled, onClick, toggleRef, disabled }) {
+  return (
+    <button type="button" role="switch" aria-checked={enabled} aria-label={label} ref={toggleRef}
+      className="settings-toggle" onClick={onClick} disabled={disabled}>
+      <span aria-hidden="true" />
+    </button>
+  );
+}
 
 async function prepareAvatarUploadUrl(file) {
   const { src: localDataUrl } = await compressImageForCache(file, { maxDim: 720, quality: 0.9 });
@@ -61,6 +109,8 @@ async function prepareAvatarUploadUrl(file) {
 
 export default function ProfileSettingsView({
   open,
+  initialSection,
+  notificationFocus,
   me,
   deviceId = '',
   coupleState,
@@ -102,8 +152,11 @@ export default function ProfileSettingsView({
   const hapticsEnabled = useAppStore((s) => s.hapticsEnabled);
   const toggleHapticsEnabled = useAppStore((s) => s.toggleHapticsEnabled);
   const syncStatus = useAppStore((s) => s.syncStatus);
+  const syncError = useAppStore((s) => s.lastError);
+  const pendingActions = useAppStore((s) => s.pendingActionsCount);
   const perfTelemetry = useAppStore((s) => s.perfTelemetry);
   const [profileError, setProfileError] = useState('');
+  const [inviteError, setInviteError] = useState('');
   const [profileMsg, setProfileMsg] = useState('');
   const [appearanceMsg, setAppearanceMsg] = useState('');
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -121,7 +174,35 @@ export default function ProfileSettingsView({
     native: false
   });
   const [bgBusy, setBgBusy] = useState(false);
-  const dragControls = useDragControls();
+  const [section, setSection] = useState('account');
+  const notificationToggleRef = useRef(null);
+  const closeRef = useRef(null);
+  const bodyRef = useRef(null);
+  const focusNotifications = useRef(false);
+  const settingsNotice = open && ['settings', 'update'].includes(notificationFocus?.target) ? notificationFocus : null;
+  useNotificationHighlight(settingsNotice, settingsNotice?.target, bodyRef);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const previousFocus = document.activeElement;
+    const openNotifications = initialSection === 'notifications';
+    focusNotifications.current = openNotifications;
+    setSection(openNotifications || initialSection === 'device' ? 'device' : 'account');
+    bodyRef.current?.scrollTo(0, 0);
+    const frame = requestAnimationFrame(() => {
+      if (!openNotifications) closeRef.current?.focus({ preventScroll: true });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    };
+  }, [open, initialSection]);
+
+  useEffect(() => {
+    if (!open || section !== 'device' || !focusNotifications.current) return;
+    focusNotifications.current = false;
+    notificationToggleRef.current?.focus({ preventScroll: true });
+  }, [open, section, initialSection]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -245,27 +326,21 @@ export default function ProfileSettingsView({
       onRequireInternet?.('send a partner invite');
       return;
     }
-    setProfileError('');
+    setInviteError('');
     const cleanPartnerUser = normalizeUsername(partnerUserDraft || partnerProfile.username);
     if (cleanPartnerUser.length < 3) {
-      setProfileError('Username needs at least 3 characters.');
+      setInviteError('Username needs at least 3 characters.');
       return;
     }
     if (cleanPartnerUser === normalizeUsername(myProfile.username)) {
-      setProfileError(`Use a different @username from @${myProfile.username}.`);
+      setInviteError(`Use a different @username from @${myProfile.username}.`);
       return;
     }
     haptic?.(10);
     if (cleanPartnerUser !== partnerProfile.username) {
       await updatePartnerProfile(partnerKey, { username: cleanPartnerUser });
     }
-    const webInviteUrl =
-      typeof window !== 'undefined' && window.location.protocol.startsWith('http')
-        ? `${window.location.origin}/?u=${encodeURIComponent(cleanPartnerUser)}`
-        : '';
-    const message = webInviteUrl
-      ? `Open Agnnu as @${cleanPartnerUser}: ${webInviteUrl}`
-      : `Open Agnnu with our pairing code as @${cleanPartnerUser}.`;
+    const message = `Open Agnnu as @${cleanPartnerUser}: ${buildProfileInviteUrl(cleanPartnerUser)}`;
 
     if (navigator.share) {
       try {
@@ -283,725 +358,428 @@ export default function ProfileSettingsView({
     }
   };
 
+  const handleCopyCode = async () => {
+    haptic?.(6);
+    try {
+      await navigator.clipboard.writeText(coupleState.pairing.code);
+      setCodeCopied(true);
+      setTimeout(() => setCodeCopied(false), 1800);
+    } catch {
+      flashProfile('Could not copy the code');
+    }
+  };
+
+  const handleNewCode = async () => {
+    if (!isOnline) {
+      onRequireInternet?.('create a secret pairing code');
+      return;
+    }
+    haptic?.(8);
+    setCodeBusy(true);
+    try {
+      await createSecretPairingCode({ hostId: me, deviceId });
+      flashProfile('New code created');
+    } finally {
+      setCodeBusy(false);
+    }
+  };
+
+  const handleBackgroundSync = async () => {
+    haptic?.(8);
+    setBgBusy(true);
+    try {
+      const updated = await onToggleBgSync?.();
+      if (updated) setBgStatus(updated);
+    } finally {
+      setBgBusy(false);
+    }
+  };
+
+  const handleUpdateCheck = async () => {
+    if (!isOnline) {
+      onRequireInternet?.('check for updates');
+      return;
+    }
+    haptic?.(6);
+    setCheckingUpdate(true);
+    setUpdateCheckStatus('Checking…');
+    try {
+      const result = await onCheckUpdates?.();
+      setUpdateCheckStatus(result?.available ? 'Update ready' : 'Up to date');
+      if (result?.available) onClose?.();
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const selectSection = (id) => {
+    haptic?.(5);
+    setSection(id);
+    bodyRef.current?.scrollTo(0, 0);
+  };
+  const sectionSwipe = useSectionSwipe((direction) => {
+    const index = SETTINGS_SECTIONS.findIndex(({ id }) => id === section);
+    const next = SETTINGS_SECTIONS[index + direction];
+    if (!camOpen && next) selectSection(next.id);
+  });
+
+  const pairing = coupleState?.pairing;
+  const isNative = isNativeAppPlatform();
+
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
-          onClick={onClose}
-          className="fixed inset-0 z-40 flex items-end justify-center bg-black/65 md:items-center md:p-4"
-        >
-          <motion.section
-            initial={{ y: '100%' }}
-            animate={{ y: 0 }}
-            exit={{ y: '100%' }}
-            transition={{ type: 'spring', stiffness: 400, damping: 36, mass: 0.85 }}
-            drag="y"
-            dragListener={false}
-            dragControls={dragControls}
-            dragConstraints={{ top: 0, bottom: 320 }}
-            dragElastic={{ top: 0.04, bottom: 0.45 }}
-            onDragEnd={(_, info) => {
-              if (info.offset.y > 75 || info.velocity.y > 380) {
+    <>
+      <BottomSheet
+        open={open}
+        portal={false}
+        label="Settings"
+        layer={40}
+        className="settings-experience"
+        bodyClassName="settings-body"
+        bodyRef={bodyRef}
+        bodyGestures={sectionSwipe}
+        manageFocus={false}
+        onBack={false}
+        onClose={onClose}
+        onDragClose={() => {
+          haptic?.(6);
+          onClose?.();
+        }}
+        header={(
+          <header className="settings-header">
+            <div className="settings-title-row">
+              <SettingsIcon name="settings" />
+              <h2>Settings</h2>
+              <button type="button" ref={closeRef} aria-label="Close settings" className="tray-close" onClick={() => {
                 haptic?.(6);
                 onClose?.();
-              }
-            }}
-            onClick={(e) => e.stopPropagation()}
-            aria-label="Settings"
-            className="flex h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[28px] border border-[var(--border-strong)] bg-[var(--surface-card-strong)] text-[var(--text-primary)] shadow-[var(--shadow-strong)] md:h-auto md:max-h-[88dvh] md:rounded-[28px]"
-          >
-            {/* Draggable Header Bar */}
-            <div
-              onPointerDown={(e) => {
-                if (e.target.closest('button')) return;
-                dragControls.start(e);
-              }}
-              style={{ touchAction: 'none' }}
-              className="border-b border-[var(--border-subtle)] bg-[var(--surface-header)] px-5 pt-2.5 pb-3.5 select-none"
-            >
-              <div className="mb-2.5 flex cursor-grab justify-center active:cursor-grabbing">
-                <span className="h-1 w-11 rounded-full bg-[var(--text-muted)]/35" />
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="font-editorial m-0 text-[21px] font-medium italic text-[var(--text-primary)]">
-                    Settings
-                  </h2>
-                  <p className="m-0 text-[11.5px] text-[var(--text-muted)]">
-                    {myDisplayName} · @{myProfile.username}
-                  </p>
-                </div>
+              }}>
+                <X size={20} aria-hidden="true" />
+              </button>
+            </div>
+            <nav className="settings-section-nav" aria-label="Settings sections">
+              {SETTINGS_SECTIONS.map(({ id, label, icon }) => (
+                <button key={id} type="button" aria-pressed={id === section} onClick={() => selectSection(id)}>
+                  <SettingsIcon name={icon} />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </nav>
+          </header>
+        )}
+      >
+        {!isOnline && (
+          <div className="settings-offline" role="status">
+            <WifiSlash size={17} aria-hidden="true" />
+            <span>Offline. Device settings are available.</span>
+          </div>
+        )}
 
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      haptic?.(6);
-                      onClose();
-                      onSwitchIdentity?.();
-                    }}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] px-3 text-[11.5px] font-semibold text-[var(--text-primary)] active:scale-95 cursor-pointer"
-                  >
-                    <UserSwitch className="h-3.5 w-3.5 text-[var(--accent)]" />
-                    <span>Switch</span>
-                  </button>
+        {section === 'account' && (
+          <>
+            <div className="settings-card settings-account-hero">
+              <CardArtwork src="/us-cards/editorial-sky.webp" opacity={0.5} />
+              <div className="settings-account-summary">
+                <AvatarChip src={myProfile.avatarUrl} name={myDisplayName} size="size-14"
+                  textSize="text-lg" isPartner={me === 'anvesha'} />
+                <div className="settings-account-name">
+                  <strong>{myDisplayName}</strong>
+                  {myProfile.username && <span>@{myProfile.username}</span>}
                 </div>
+                <button type="button" className="settings-action" aria-label="Switch profile" onClick={() => {
+                  haptic?.(6);
+                  onClose?.();
+                  onSwitchIdentity?.();
+                }}>
+                  <UserSwitch size={16} aria-hidden="true" /> Switch
+                </button>
               </div>
             </div>
 
-            {/* Clean Uncluttered Settings Body */}
-            <div className="flex-1 space-y-4 overflow-y-auto px-4.5 py-4 pb-[calc(env(safe-area-inset-bottom,12px)+22px)]">
-              {!isOnline && (
-                <div
-                  className="flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-[11.5px] text-[var(--text-primary)]"
-                  style={{
-                    border: '1px solid rgba(224, 168, 101, 0.32)',
-                    background: 'rgba(224, 168, 101, 0.1)'
-                  }}
-                >
-                  <WifiSlash className="h-4 w-4 shrink-0 text-[var(--status-warning)]" weight="bold" />
-                  <span>Offline mode · Local settings &amp; PIN active.</span>
+            <SettingsCard title="Edit profile" icon="account"
+              action={profileMsg && <span role="status" className="settings-feedback">{profileMsg}</span>}>
+              <form onSubmit={handleSaveMyProfile} className="settings-form">
+                <div className="settings-form-fields">
+                  <label>Display name
+                    <input type="text" value={profileNameDraft} onChange={(event) => setProfileNameDraft(event.target.value)}
+                      placeholder="Name" />
+                  </label>
+                  <label>Username
+                    <input type="text" value={profileUserDraft} autoCapitalize="none" spellCheck={false}
+                      onChange={(event) => {
+                        setProfileUserDraft(event.target.value);
+                        setProfileError('');
+                      }} placeholder="Username" />
+                  </label>
                 </div>
-              )}
-
-              {/* 1. Profile */}
-              <div className="app-card relative overflow-hidden p-4">
-                <CardArtwork src="/us-cards/hero.webp" opacity={0.18} />
-                <div className="relative z-10">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <SparkStar3D className="h-7 w-7 shrink-0" />
-                    <h3 className="m-0 text-[13.5px] font-semibold">Profile</h3>
-                  </div>
-                  {profileMsg && <span className="text-[11px] font-medium text-[var(--accent)]">{profileMsg}</span>}
-                </div>
-
-                <div className="mb-3 flex items-center gap-3">
-                  <AvatarChip
-                    src={myProfile.avatarUrl}
-                    name={myDisplayName}
-                    size="h-12 w-12"
-                    textSize="text-[17px]"
-                    isPartner={me === 'anvesha'}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13.5px] font-semibold">{myDisplayName}</div>
-                    <div className="font-mono-num text-[11px] text-[var(--accent)]">@{myProfile.username}</div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={uploadingAvatar}
-                      onClick={() => {
-                        if (!isOnline) {
-                          onRequireInternet?.('upload a new avatar photo');
-                          return;
-                        }
-                        haptic?.(8);
-                        setCamOpen(true);
-                      }}
-                      aria-label="Take avatar photo"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--accent)]"
-                    >
-                      <Camera className="h-3.5 w-3.5" />
+                {profileError && <p role="alert" className="settings-error">{profileError}</p>}
+                <div className="settings-form-actions">
+                  <div className="settings-inline-actions" role="group" aria-label="Profile photo">
+                    <button type="button" className="settings-action" disabled={uploadingAvatar} onClick={() => {
+                      if (!isOnline) {
+                        onRequireInternet?.('upload a new avatar photo');
+                        return;
+                      }
+                      haptic?.(8);
+                      setCamOpen(true);
+                    }} aria-label="Take avatar photo">
+                      <Camera size={16} aria-hidden="true" /> Camera
                     </button>
-                    <label
-                      onClick={(e) => {
-                        if (!isOnline) {
-                          e.preventDefault();
-                          onRequireInternet?.('upload a gallery photo');
-                        }
-                      }}
-                      className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 text-[11px] font-medium"
-                    >
-                      {uploadingAvatar ? (
-                        <CircleNotch className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Images className="h-3.5 w-3.5 text-[var(--accent)]" />
-                      )}
-                      <span>{uploadingAvatar ? 'Saving' : 'Photo'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        hidden
-                        disabled={uploadingAvatar}
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
+                    <label className="settings-action settings-file-button" onClick={(event) => {
+                      if (!isOnline) {
+                        event.preventDefault();
+                        onRequireInternet?.('upload a gallery photo');
+                      }
+                    }}>
+                      {uploadingAvatar ? <CircleNotch size={16} className="animate-spin" /> : <Images size={16} aria-hidden="true" />}
+                      {uploadingAvatar ? 'Saving…' : 'Gallery'}
+                      <input type="file" accept="image/*" aria-label="Choose profile photo" disabled={uploadingAvatar}
+                        onChange={async (event) => {
+                          const file = event.target.files?.[0];
+                          event.target.value = '';
                           await uploadAvatarFile(file);
-                        }}
-                      />
+                        }} />
                     </label>
                   </div>
+                  <button type="submit" className="settings-action settings-primary">Save profile</button>
                 </div>
+              </form>
+            </SettingsCard>
 
-                <form onSubmit={handleSaveMyProfile} className="grid grid-cols-[1fr_1fr_auto] gap-2">
-                  <input
-                    type="text"
-                    value={profileNameDraft}
-                    onChange={(e) => setProfileNameDraft(e.target.value)}
-                    placeholder="Name"
-                    className="h-9 min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[12px] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
-                  />
-                  <div className="relative min-w-0">
-                    <At className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-                    <input
-                      type="text"
-                      value={profileUserDraft}
-                      onChange={(e) => {
-                        setProfileUserDraft(e.target.value);
-                        setProfileError('');
-                      }}
-                      placeholder="username"
-                      className="font-mono-num h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] pr-2.5 pl-7 text-[11.5px] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="h-9 shrink-0 rounded-xl bg-[var(--accent)] px-3.5 text-[11.5px] font-semibold text-[var(--accent-ink)] active:scale-95"
-                  >
-                    Save
-                  </button>
-                </form>
-
-                {profileError && <p className="m-0 mt-1.5 text-[11px] font-medium text-red-400">{profileError}</p>}
+            <SettingsCard title="Partner pairing" icon="pairing" action={
+              <button type="button" className="settings-action" aria-expanded={showInvite} onClick={() => setShowInvite((value) => !value)}>
+                {showInvite ? 'Hide invite' : 'Invite link'}
+              </button>
+            }>
+              <div className="settings-pairing-code">
+                <div>
+                  {pairing?.code && <strong className="font-mono-num">{pairing.code}</strong>}
+                  <p>{pairing?.pairedAt ? `Connected with ${partnerName}` : pairing?.code ? 'Share this code with your partner' : 'No pairing code yet'}</p>
                 </div>
-              </div>
-
-              {/* 2. Partner Pairing */}
-              <div className="app-card relative overflow-hidden p-4">
-                <CardArtwork src="/us-cards/whisper.webp" opacity={0.18} />
-                <div className="relative z-10">
-                <div className="mb-2.5 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <LockHeart3D className="h-7 w-7 shrink-0" />
-                    <h3 className="m-0 text-[13.5px] font-semibold">Partner pairing</h3>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowInvite((v) => !v)}
-                    className="text-[11px] font-medium text-[var(--accent)]"
-                  >
-                    {showInvite ? 'Hide invite' : 'Invite link'}
-                  </button>
-                </div>
-
-                <div className="app-well flex items-center justify-between gap-2 px-3.5 py-2.5">
-                  <div className="min-w-0">
-                    <div className="font-mono-num text-[16px] font-bold tracking-[0.2em] text-[var(--text-primary)]">
-                      {coupleState?.pairing?.code || '------'}
-                    </div>
-                    <div className="text-[10.5px] text-[var(--text-muted)]">
-                      {coupleState?.pairing?.pairedAt
-                        ? `Connected with ${partnerName}`
-                        : coupleState?.pairing?.code
-                          ? 'Share once with your partner'
-                          : 'Generate a 6-character code'}
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {coupleState?.pairing?.code && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          haptic?.(6);
-                          try {
-                            await navigator.clipboard?.writeText(coupleState.pairing.code);
-                            setCodeCopied(true);
-                            setTimeout(() => setCodeCopied(false), 1800);
-                          } catch {
-                            // Ignore
-                          }
-                        }}
-                        className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-2.5 text-[11px] font-medium"
-                      >
-                        {codeCopied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
-                        <span>{codeCopied ? 'Copied' : 'Copy'}</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={codeBusy}
-                      onClick={async () => {
-                        if (!isOnline) {
-                          onRequireInternet?.('create a secret pairing code');
-                          return;
-                        }
-                        haptic?.(8);
-                        setCodeBusy(true);
-                        try {
-                          await createSecretPairingCode({ hostId: me, deviceId });
-                          flashProfile('New code created');
-                        } finally {
-                          setCodeBusy(false);
-                        }
-                      }}
-                      className="inline-flex h-8 items-center rounded-full bg-[var(--accent)] px-3 text-[11px] font-semibold text-[var(--accent-ink)] disabled:opacity-50"
-                    >
-                      {codeBusy ? 'Wait…' : 'New'}
+                <div className="settings-inline-actions">
+                  {pairing?.code && (
+                    <button type="button" className="settings-action" onClick={handleCopyCode}>
+                      {codeCopied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+                      {codeCopied ? 'Copied' : 'Copy'}
                     </button>
-                  </div>
-                </div>
-
-                {showInvite && (
-                  <div className="mt-2.5 flex items-center gap-2">
-                    <div className="relative min-w-0 flex-1">
-                      <At className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-                      <input
-                        type="text"
-                        value={partnerUserDraft}
-                        onChange={(e) => {
-                          setPartnerUserDraft(e.target.value);
-                          setProfileError('');
-                        }}
-                        placeholder="partner_username"
-                        className="font-mono-num h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] pr-2.5 pl-7 text-[11.5px] placeholder:text-[var(--text-muted)] focus:outline-none select-text"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleSharePartnerInvite}
-                      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 text-[11.5px] font-semibold text-[var(--accent-ink)]"
-                    >
-                      <ShareNetwork className="h-3.5 w-3.5" weight="bold" />
-                      <span>Share</span>
-                    </button>
-                  </div>
-                )}
-                </div>
-              </div>
-
-              {/* 3. Controls & Security (Clean Divided Rows) */}
-              <div className="app-card relative overflow-hidden p-4">
-                <CardArtwork src="/us-cards/alarm.webp" opacity={0.18} />
-                <div className="relative z-10">
-                <div className="mb-2 flex items-center gap-2.5">
-                  <ShieldLock3D className="h-7 w-7 shrink-0" />
-                  <h3 className="m-0 text-[13.5px] font-semibold">Privacy &amp; controls</h3>
-                </div>
-
-                <div className="divide-y divide-[var(--border-subtle)]">
-                  <div className="flex items-center justify-between gap-2 py-2.5">
-                    <span className="text-[12.5px]">Notifications</span>
-                    <button
-                      type="button"
-                      onClick={onToggleNotif}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
-                        notifEnabled
-                          ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-muted)]'
-                      }`}
-                    >
-                      {notifEnabled ? <Bell className="h-3.5 w-3.5" weight="fill" /> : <BellSlash className="h-3.5 w-3.5" />}
-                      <span>{notifEnabled ? 'On' : 'Off'}</span>
-                    </button>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 py-2.5">
-                    <div>
-                      <div className="text-[12.5px]">Live GPS distance</div>
-                      <div className="text-[10.5px] text-[var(--text-muted)]">
-                        {locationPermStatus === 'granted'
-                          ? sharingLocation
-                            ? 'Starts automatically whenever Location is allowed'
-                            : 'Paused on this device'
-                          : 'Allow Location once to share automatically'}
-                      </div>
-                      {locationError && <div className="text-[10.5px] text-red-400">{locationError}</div>}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!isOnline && !sharingLocation) {
-                          onRequireInternet?.('share live GPS distance');
-                          return;
-                        }
-                        onToggleLocation();
-                      }}
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                        sharingLocation
-                          ? 'bg-emerald-600 text-white'
-                          : 'border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)]'
-                      }`}
-                    >
-                      <NavigationArrow className="h-3.5 w-3.5" weight={sharingLocation ? 'fill' : 'regular'} />
-                      <span>
-                        {locationPermStatus !== 'granted'
-                          ? 'Allow GPS'
-                          : sharingLocation
-                            ? 'Auto · On'
-                            : 'Paused'}
-                      </span>
-                    </button>
-                  </div>
-
-                  <div className="flex flex-col gap-2 border-b border-[var(--border-subtle)] py-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="text-[12.5px]">Background activity &amp; live sync</div>
-                        <div className="text-[10.5px] text-[var(--text-muted)]">
-                          {bgStatus.native
-                            ? bgSyncEnabled
-                              ? bgStatus.running
-                                ? 'Active · Live battery, charging & GPS sync'
-                                : 'Enabled · Starts when awake'
-                              : 'Paused on this device'
-                            : bgSyncEnabled
-                              ? 'Enabled · Syncs while app is open'
-                              : 'Paused'}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={bgBusy}
-                        onClick={async () => {
-                          haptic?.(8);
-                          setBgBusy(true);
-                          try {
-                            const updated = await onToggleBgSync?.();
-                            if (updated) setBgStatus(updated);
-                          } finally {
-                            setBgBusy(false);
-                          }
-                        }}
-                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
-                          bgSyncEnabled
-                            ? 'bg-emerald-600 text-white'
-                            : 'border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-primary)]'
-                        }`}
-                      >
-                        <span>{bgBusy ? '…' : bgSyncEnabled ? 'Active · On' : 'Paused'}</span>
-                      </button>
-                    </div>
-
-                    {bgStatus.native && !bgStatus.ignoringBatteryOptimizations && (
-                      <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px]">
-                        <span className="text-[var(--text-primary)]">
-                          Allow unrestricted battery so live GPS &amp; alerts never sleep
-                        </span>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const next = await onRequestBatteryUnrestricted?.();
-                            if (next) setBgStatus(next);
-                          }}
-                          className="shrink-0 rounded-full bg-[var(--accent)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--accent-ink)] cursor-pointer"
-                        >
-                          Allow
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="py-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[12.5px]">Auto-lock</span>
-                      <div className="grid grid-cols-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--input-bg)] p-0.5 text-[10.5px]">
-                        {[
-                          { mins: -1, label: 'Always' },
-                          { mins: 1, label: '1m' },
-                          { mins: 10, label: '10m' },
-                          { mins: 0, label: 'Off' }
-                        ].map((opt) => (
-                          <button
-                            key={opt.mins}
-                            type="button"
-                            onClick={() => {
-                              haptic?.(5);
-                              onChangeAutoLockMins?.(opt.mins);
-                            }}
-                            className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
-                              autoLockMins === opt.mins
-                                ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                                : 'text-[var(--text-muted)]'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11.5px] text-[var(--text-muted)]">
-                        {bioMsg || 'Biometric & PIN'}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        {onLock && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onClose();
-                              onLock();
-                            }}
-                            className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 text-[11px] font-medium"
-                          >
-                            <LockSimple className="h-3 w-3" />
-                            <span>Lock</span>
-                          </button>
-                        )}
-                        {onOpenChangePin && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              haptic?.(6);
-                              onOpenChangePin();
-                            }}
-                            className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-2.5 text-[11px] font-medium"
-                          >
-                            <Key className="h-3 w-3" />
-                            <span>PIN</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={!bioSupported || bioBusy}
-                          onClick={handleToggleBioSetting}
-                          className={`inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium disabled:opacity-45 ${
-                            bioEnabled
-                              ? 'border-[var(--accent)]/40 bg-[var(--accent)]/15 text-[var(--accent)]'
-                              : 'border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-muted)]'
-                          }`}
-                        >
-                          <Fingerprint className="h-3 w-3" />
-                          <span>{bioBusy ? '...' : bioEnabled ? 'Bio On' : 'Bio Off'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {onOpenArrangeTiles && (
-                    <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] py-2.5">
-                      <span className="text-[12.5px]">Rearrange Us cards</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          haptic?.(8);
-                          onClose?.();
-                          onOpenArrangeTiles?.();
-                        }}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[11px] font-semibold text-[var(--accent)]"
-                      >
-                        <ArrowsDownUp className="h-3.5 w-3.5" weight="bold" />
-                        <span>Customize</span>
-                      </button>
-                    </div>
                   )}
-
-                  <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] py-2.5">
-                    <div>
-                      <div className="text-[12.5px]">Haptic feedback</div>
-                      <div className="text-[10.5px] text-[var(--text-muted)]">
-                        Tactile vibration for gestures &amp; celebrations
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = !hapticsEnabled;
-                        toggleHapticsEnabled(next);
-                        if (next) haptic?.(8);
-                      }}
-                      className={`inline-flex h-8 items-center rounded-full px-3 text-[11px] font-semibold cursor-pointer ${
-                        hapticsEnabled
-                          ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                          : 'border border-[var(--border-subtle)] bg-[var(--input-bg)] text-[var(--text-muted)]'
-                      }`}
-                    >
-                      {hapticsEnabled ? 'Haptics On' : 'Haptics Off'}
+                  <button type="button" className="settings-action settings-primary" disabled={codeBusy} onClick={handleNewCode}>
+                    {codeBusy ? 'Creating…' : 'New code'}
+                  </button>
+                </div>
+              </div>
+              {showInvite && (
+                <>
+                  <div className="settings-invite">
+                    <label>Partner username
+                      <input type="text" value={partnerUserDraft} autoCapitalize="none" spellCheck={false}
+                        onChange={(event) => {
+                          setPartnerUserDraft(event.target.value);
+                          setInviteError('');
+                        }} />
+                    </label>
+                    <button type="button" className="settings-action settings-primary" onClick={handleSharePartnerInvite}>
+                      <ShareNetwork size={16} aria-hidden="true" /> Share
                     </button>
                   </div>
+                  {inviteError && <p role="alert" className="settings-error">{inviteError}</p>}
+                </>
+              )}
+            </SettingsCard>
+          </>
+        )}
 
-                  <div className="flex items-center justify-between gap-2 pt-2.5">
-                    <div>
-                      <div className="font-mono-num text-[11.5px] font-medium">
-                        v{CURRENT_APP_VERSION} (#{CURRENT_APP_BUILD}) · {syncStatus}
-                      </div>
-                      {perfTelemetry?.bootMs != null && (
-                        <div className="font-mono-num text-[10px] text-[var(--text-muted)]">
-                          Boot {perfTelemetry.bootMs}ms {perfTelemetry.workerActive ? '· Worker active' : ''}
-                        </div>
-                      )}
-                      {isNativeAppPlatform() && updateCheckStatus && (
-                        <div className="text-[10.5px] text-[var(--text-muted)]">{updateCheckStatus}</div>
-                      )}
-                    </div>
+        {section === 'appearance' && (
+          <>
+            <SettingsCard title="App theme" icon="appearance">
+              {themePref === 'weather' && <p className="text-sm text-[var(--text-muted)]">Local sky follows your hourly forecast. Android refreshes it in the background for your last known area. Up to 72 hours are saved for offline use.</p>}
+              <div className="settings-theme-grid" role="group" aria-label="App theme">
+                {THEME_OPTIONS.map((option) => (
+                  <button key={option.id} type="button" data-theme-option={option.id} aria-pressed={themePref === option.id}
+                    onClick={() => {
+                      haptic?.(6);
+                      onChangeTheme(option.id);
+                    }}>
+                    <span className="settings-theme-preview" aria-hidden="true">
+                      <i /><i /><i />
+                      {themePref === option.id && <Check size={14} />}
+                    </span>
+                    <span>{option.label}</span>
+                  </button>
+                ))}
+              </div>
+            </SettingsCard>
 
-                    {isNativeAppPlatform() ? (
-                      availableUpdate ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            haptic?.(8);
-                            onClose?.();
-                            onOpenUpdateModal?.();
-                          }}
-                          className="inline-flex h-8 items-center gap-1 rounded-full bg-[var(--accent)] px-3 text-[11px] font-semibold text-[var(--accent-ink)]"
-                        >
-                          <Sparkle className="h-3.5 w-3.5" weight="fill" />
-                          <span>Update</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={checkingUpdate}
-                          onClick={async () => {
-                            if (!isOnline) {
-                              onRequireInternet?.('check for updates');
-                              return;
-                            }
-                            haptic?.(6);
-                            setCheckingUpdate(true);
-                            setUpdateCheckStatus('Checking…');
-                            try {
-                              const res = await onCheckUpdates?.();
-                              setUpdateCheckStatus(res?.available ? 'Update ready!' : 'Up to date');
-                              if (res?.available) onClose?.();
-                            } finally {
-                              setCheckingUpdate(false);
-                            }
-                          }}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--input-bg)] px-3 text-[11px] font-medium"
-                        >
-                          <ArrowsClockwise className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
-                          <span>Check updates</span>
-                        </button>
-                      )
-                    ) : (
-                      <span className="rounded-full bg-[var(--input-bg)] px-2.5 py-0.5 text-[10.5px] text-[var(--text-muted)]">
-                        Web
-                      </span>
-                    )}
-                  </div>
-                </div>
+            <SettingsCard title="Wallpaper" icon="wallpaper"
+              action={appearanceMsg && <span role="status" className="settings-feedback">{appearanceMsg}</span>}>
+              <div className="settings-wallpaper-grid" role="group" aria-label="Wallpaper">
+                {BUILT_IN_WALLPAPERS.map((wallpaper) => (
+                  <button key={wallpaper.id} type="button" aria-pressed={activeWallpaper.id === wallpaper.id} onClick={() => {
+                    haptic?.(8);
+                    if (themePref === 'weather') onChangeTheme(wallpaper.isDark ? 'dark' : 'light');
+                    onChangeWallpaper?.({ id: wallpaper.id, customUrl: null });
+                    flashAppearance(wallpaper.name);
+                  }}>
+                    <span className="settings-wallpaper-preview" style={{ background: wallpaper.preview }} aria-hidden="true">
+                      {activeWallpaper.id === wallpaper.id && <Check size={14} />}
+                    </span>
+                    <span>{wallpaper.name}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="settings-appearance-row">
+                <span>Backdrop blur</span>
+                <div className="settings-segment" role="group" aria-label="Backdrop blur">
+                  {[{ id: 'crisp', label: 'Crisp' }, { id: 'soft', label: 'Soft' }].map(({ id, label }) => (
+                    <button key={id} type="button" aria-pressed={bgStyle === id} onClick={() => {
+                      haptic?.(5);
+                      onChangeBgStyle?.(id);
+                    }}>{label}</button>
+                  ))}
                 </div>
               </div>
+            </SettingsCard>
 
-              {/* 4. Theme & Non-Personal Backdrops */}
-              <div className="app-card relative overflow-hidden p-4">
-                <CardArtwork src="/us-cards/mood.webp" opacity={0.18} />
-                <div className="relative z-10">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <Palette3D className="h-7 w-7 shrink-0" />
-                    <h3 className="m-0 text-[13.5px] font-semibold">Appearance</h3>
-                  </div>
-                  {appearanceMsg && <span className="text-[11px] font-medium text-[var(--accent)]">{appearanceMsg}</span>}
+            {onOpenArrangeTiles && (
+              <SettingsCard title="Us layout" icon="layout">
+                <div className="settings-appearance-row">
+                  <span>Rearrange Us cards</span>
+                  <button type="button" className="settings-action" onClick={() => {
+                    haptic?.(8);
+                    onClose?.();
+                    onOpenArrangeTiles();
+                  }}>Customize</button>
                 </div>
-
-                <div
-                  className="grid grid-cols-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--input-bg)] p-1"
-                  role="group"
-                  aria-label="App theme"
-                >
-                  {THEME_OPTIONS.map((opt) => {
-                    const active = themePref === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          haptic?.(6);
-                          onChangeTheme(opt.id);
-                        }}
-                        className={`h-8 rounded-lg px-1 text-[11.5px] font-medium whitespace-nowrap transition-all ${
-                          active
-                            ? 'bg-[var(--accent)] font-semibold text-[var(--accent-ink)] shadow-sm'
-                            : 'text-[var(--text-muted)]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="mt-2.5 flex items-center justify-between gap-2">
-                  <span className="text-[11.5px] text-[var(--text-muted)]">Backdrop blur</span>
-                  <div className="grid grid-cols-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--input-bg)] p-0.5 text-[10.5px]">
-                    {[
-                      { id: 'crisp', label: 'Crisp' },
-                      { id: 'soft', label: 'Soft' }
-                    ].map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          haptic?.(5);
-                          onChangeBgStyle?.(opt.id);
-                        }}
-                        className={`rounded-md px-2.5 py-0.5 font-medium transition-colors ${
-                          bgStyle === opt.id ? 'bg-[var(--accent)] text-[var(--accent-ink)]' : 'text-[var(--text-muted)]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="mt-3 grid grid-cols-4 gap-2">
-                  {BUILT_IN_WALLPAPERS.map((wp) => {
-                    const isSelected = activeWallpaper.id === wp.id;
-                    return (
-                      <button
-                        key={wp.id}
-                        type="button"
-                        onClick={() => {
-                          haptic?.(8);
-                          onChangeWallpaper?.({ id: wp.id, customUrl: null });
-                          flashAppearance(wp.name);
-                        }}
-                        className={`relative flex aspect-[4/3] flex-col justify-end overflow-hidden rounded-xl p-1.5 text-left transition-transform active:scale-95 ${
-                          isSelected
-                            ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-transparent'
-                            : 'border border-[var(--border-subtle)]'
-                        }`}
-                        style={{ background: wp.preview }}
-                      >
-                        {wp.imageUrl && (
-                          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-black/65 to-transparent" />
-                        )}
-                        {isSelected && (
-                          <CheckCircle
-                            className="absolute top-1.5 right-1.5 h-3.5 w-3.5 text-white drop-shadow"
-                            weight="fill"
-                          />
-                        )}
-                        <span
-                          className={`relative truncate text-[9.5px] font-semibold leading-tight ${
-                            wp.isDark || wp.imageUrl ? 'text-white/95 drop-shadow-sm' : 'text-[#2b141b]/85'
-                          }`}
-                        >
-                          {wp.name}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                </div>
-              </div>
-            </div>
-
-            {camOpen && (
-              <Suspense fallback={null}>
-                <CameraCaptureModal
-                  open={camOpen}
-                  title="Click profile photo"
-                  onClose={() => setCamOpen(false)}
-                  onCapture={uploadAvatarFile}
-                  haptic={haptic}
-                />
-              </Suspense>
+              </SettingsCard>
             )}
-          </motion.section>
-        </motion.div>
+          </>
+        )}
+
+        {section === 'device' && (
+          <>
+            <SettingsCard title="Notifications & sync" icon="sync" notificationAnchor="settings">
+              <SettingsRow icon="notifications" label="Notifications" description="Alerts on this device">
+                <SettingsToggle label="Notifications" enabled={notifEnabled} onClick={onToggleNotif} toggleRef={notificationToggleRef} />
+              </SettingsRow>
+              <SettingsRow icon="sync" label="Background sync" description={bgSyncEnabled
+                ? bgStatus.native
+                  ? bgStatus.running ? 'Syncing battery, charging and location' : 'Starts when the device is awake'
+                  : 'Syncs while Agnnu is open'
+                : 'Paused on this device'}>
+                <SettingsToggle label="Background sync" enabled={bgSyncEnabled} onClick={handleBackgroundSync} disabled={bgBusy} />
+              </SettingsRow>
+              {bgStatus.native && !bgStatus.ignoringBatteryOptimizations && (
+                <div className="settings-offline">
+                  <span>Allow unrestricted battery use for background alerts and location.</span>
+                  <button type="button" className="settings-action" onClick={async () => {
+                    const next = await onRequestBatteryUnrestricted?.();
+                    if (next) setBgStatus(next);
+                  }}>Allow</button>
+                </div>
+              )}
+            </SettingsCard>
+
+            <SettingsCard title="Privacy & security" icon="privacy">
+              <SettingsRow icon="location" label="Live GPS distance" description={locationError || (locationPermStatus === 'granted'
+                ? sharingLocation ? 'Sharing distance with your partner' : 'Paused on this device'
+                : 'Location permission is required')}>
+                <button type="button" className="settings-action" onClick={() => {
+                  if (!isOnline && !sharingLocation) {
+                    onRequireInternet?.('share live GPS distance');
+                    return;
+                  }
+                  onToggleLocation();
+                }}>
+                  {locationPermStatus !== 'granted' ? 'Allow GPS' : sharingLocation ? 'Pause' : 'Resume'}
+                </button>
+              </SettingsRow>
+              <SettingsRow icon="privacy" label="Auto-lock">
+                <div className="settings-segment" role="group" aria-label="Auto-lock">
+                  {AUTO_LOCK_OPTIONS.map(({ mins, label }) => (
+                    <button key={mins} type="button" aria-pressed={autoLockMins === mins} onClick={() => {
+                      haptic?.(5);
+                      onChangeAutoLockMins?.(mins);
+                    }}>{label}</button>
+                  ))}
+                </div>
+              </SettingsRow>
+              <div className="settings-lock-actions">
+                <div className="settings-inline-actions">
+                  {onLock && <button type="button" className="settings-action" onClick={() => {
+                    onClose?.();
+                    onLock();
+                  }}><LockSimple size={15} aria-hidden="true" /> Lock now</button>}
+                  {onOpenChangePin && <button type="button" className="settings-action" onClick={() => {
+                    haptic?.(6);
+                    onOpenChangePin();
+                  }}><Key size={15} aria-hidden="true" /> Change PIN</button>}
+                  <button type="button" className="settings-action" disabled={!bioSupported || bioBusy} aria-pressed={bioEnabled}
+                    onClick={handleToggleBioSetting}>
+                    <Fingerprint size={15} aria-hidden="true" /> {bioBusy ? 'Checking…' : bioEnabled ? 'Biometrics on' : 'Biometrics off'}
+                  </button>
+                </div>
+                {bioMsg && <p className="settings-feedback" role="status">{bioMsg}</p>}
+              </div>
+            </SettingsCard>
+
+            <SettingsCard title="App preferences" icon="settings" notificationAnchor="update">
+              <SettingsRow icon="haptics" label="Haptic feedback" description="Vibration for gestures and celebrations">
+                <SettingsToggle label="Haptic feedback" enabled={hapticsEnabled} onClick={() => {
+                  const next = !hapticsEnabled;
+                  toggleHapticsEnabled(next);
+                  if (next) haptic?.(8);
+                }} />
+              </SettingsRow>
+              <SettingsRow icon="updates" label="Version & updates"
+                description={`v${CURRENT_APP_VERSION} · Build ${CURRENT_APP_BUILD}`}>
+                {isNative ? availableUpdate ? (
+                  <button type="button" className="settings-action settings-primary" onClick={() => {
+                    haptic?.(8);
+                    onClose?.();
+                    onOpenUpdateModal?.();
+                  }}>Update</button>
+                ) : (
+                  <button type="button" className="settings-action" disabled={checkingUpdate} onClick={handleUpdateCheck}>
+                    <ArrowsClockwise size={15} className={checkingUpdate ? 'animate-spin' : undefined} aria-hidden="true" />
+                    {checkingUpdate ? 'Checking…' : 'Check updates'}
+                  </button>
+                ) : <span className="settings-platform">Web</span>}
+              </SettingsRow>
+              <div className="settings-version-status">
+                <span>{{
+                  cached: 'Saved on this device', syncing: 'Syncing changes…', synced: 'Cloud sync connected',
+                  offline: 'Offline', error: 'Cloud sync paused'
+                }[syncStatus]}</span>
+                {pendingActions > 0 && <span>{pendingActions} pending {pendingActions === 1 ? 'change' : 'changes'}</span>}
+                {syncError && <span role="status">{syncError}</span>}
+                {syncStatus === 'error' && (
+                  <button type="button" className="settings-action" onClick={() => SyncEngine.manualRetry().catch(() => {})}>
+                    Retry sync
+                  </button>
+                )}
+                {isNative && updateCheckStatus && <span role="status">{updateCheckStatus}</span>}
+                {perfTelemetry?.lastSyncOperation && <span>
+                  {perfTelemetry.lastSyncOperation.feature.toLowerCase().replaceAll('_', ' ')} · {perfTelemetry.lastSyncOperation.success ? 'Synced' : 'Attempt failed'} ·
+                  {' '}{perfTelemetry.lastSyncOperation.queueMs} ms queued · {perfTelemetry.lastSyncOperation.elapsedMs} ms processing
+                </span>}
+                {perfTelemetry?.bootMs != null && (
+                  <span>Startup {perfTelemetry.bootMs} ms{perfTelemetry.workerActive ? ' · Worker active' : ''}</span>
+                )}
+              </div>
+            </SettingsCard>
+          </>
+        )}
+      </BottomSheet>
+      {open && camOpen && (
+        <Suspense fallback={null}>
+          <CameraCaptureModal
+            open={camOpen}
+            title="Take profile photo"
+            onClose={() => setCamOpen(false)}
+            onCapture={uploadAvatarFile}
+            haptic={haptic}
+          />
+        </Suspense>
       )}
-    </AnimatePresence>
+    </>
   );
 }

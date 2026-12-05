@@ -1,5 +1,5 @@
 import { LocalDatabase } from './LocalDatabase.js';
-import { COALESCIBLE_OPS, createOperationId, OP_PRIORITY, validateOperationSpec } from './OperationRegistry.js';
+import { COALESCIBLE_OPS, createOperationId, OP_PRIORITY, OPS, validateOperationSpec } from './OperationRegistry.js';
 
 export const QUEUE_STATUS = Object.freeze({
   LOCAL_PENDING: 'LOCAL_PENDING',
@@ -21,7 +21,7 @@ class SyncQueueManager {
     opId = createOperationId(),
     dependsOn = null,
     priority = OP_PRIORITY[type] ?? 2
-  }) {
+  }, records = []) {
     validateOperationSpec({ type, entityType, entityId, payload });
     const now = Date.now();
 
@@ -59,7 +59,11 @@ class SyncQueueManager {
       createdAt: now,
       updatedAt: now
     };
-    await LocalDatabase.put('syncQueue', op);
+    if (records.length) {
+      await LocalDatabase.putTogether([...records, { table: 'syncQueue', record: op }]);
+    } else {
+      await LocalDatabase.put('syncQueue', op);
+    }
     return op;
   }
 
@@ -72,8 +76,12 @@ class SyncQueueManager {
     let pending = 0;
     let inFlight = 0;
     let failed = 0;
+    const failedTypes = new Set();
     for (const row of rows) {
-      if (row.status === QUEUE_STATUS.FAILED) failed += 1;
+      if (row.status === QUEUE_STATUS.FAILED) {
+        failed += 1;
+        failedTypes.add(row.type);
+      }
       else if (row.status === QUEUE_STATUS.IN_FLIGHT) inFlight += 1;
       else pending += 1;
     }
@@ -82,6 +90,7 @@ class SyncQueueManager {
       pending,
       inFlight,
       failed,
+      failedTypes: [...failedTypes],
       activeCount: pending + inFlight
     };
   }
@@ -204,6 +213,35 @@ class SyncQueueManager {
       await LocalDatabase.delete('syncQueue', row.opId);
     }
     return rows.length;
+  }
+
+  /**
+   * Removes queued operations pinned to the other partner's role (e.g. left over
+   * after switching profiles on one phone) so they cannot permanently stick the
+   * sync indicator on "Sync issue".
+   */
+  async purgeIncompatibleRoleOperations(validRole) {
+    if (validRole !== 'anuj' && validRole !== 'anvesha') return 0;
+    const rows = await this.getAll();
+    let purged = 0;
+    for (const row of rows) {
+      const p = row?.payload || {};
+      const isWrongAutoReceipt =
+        row.type === OPS.MESSAGE_RECEIPT &&
+        (p.recipientId === 'anuj' || p.recipientId === 'anvesha') &&
+        p.recipientId !== validRole;
+      const isWrongLocationPush =
+        row.type === OPS.LOCATION_UPDATE &&
+        (p.who === 'anuj' || p.who === 'anvesha') &&
+        p.who !== validRole;
+
+      // Preserve user-authored content even when its original profile is unavailable.
+      if (isWrongAutoReceipt || isWrongLocationPush) {
+        await LocalDatabase.delete('syncQueue', row.opId);
+        purged += 1;
+      }
+    }
+    return purged;
   }
 }
 

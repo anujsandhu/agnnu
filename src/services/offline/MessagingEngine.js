@@ -1,5 +1,5 @@
-import { collection, doc, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
-import { getFirestoreDb } from '../firestore.js';
+import { collection, doc, limit, orderBy, query } from 'firebase/firestore';
+import { getFirestoreDb, onCoupleSnapshot } from '../firestore.js';
 import { ConflictResolver } from './ConflictResolver.js';
 import { LocalDatabase } from './LocalDatabase.js';
 import { createEntityId, OPS } from './OperationRegistry.js';
@@ -86,16 +86,17 @@ class MessagingEngineService {
         payload: message,
         dependsOn: dependsOnAttachmentOpId || null
       },
-      async () => {
-        await LocalDatabase.put('messages', message);
-        await LocalDatabase.put('conversations', {
+      null,
+      [
+        { table: 'messages', record: message },
+        { table: 'conversations', record: {
           conversationId,
           lastMessageId: messageId,
           lastMessagePreview: cleanText || '📷 Photo',
           lastMessageAt: now,
           updatedAt: now
-        });
-      }
+        } }
+      ]
     );
 
     return message;
@@ -195,6 +196,12 @@ class MessagingEngineService {
       return existing;
     }
 
+    if (existing.legacyWhisper) {
+      const updated = { ...existing, deliveryStatus: status };
+      await LocalDatabase.put('messages', updated);
+      return updated;
+    }
+
     const updatedAt = Date.now();
     const receiptId = `${messageId}_${recipientId}`;
     const receipt = {
@@ -257,37 +264,48 @@ class MessagingEngineService {
       limit(150)
     );
 
-    return onSnapshot(
+    let cancelled = false;
+    let applying = Promise.resolve();
+    const stop = onCoupleSnapshot(
       q,
-      async (snap) => {
-        for (const d of snap.docs) {
-          const raw = d.data();
-          const remoteMsg = {
-            ...raw,
-            messageId: raw.messageId || d.id,
-            serverCreatedAt:
-              typeof raw.serverCreatedAt?.toMillis === 'function'
-                ? raw.serverCreatedAt.toMillis()
-                : raw.serverCreatedAt || null,
-            syncStatus: 'SYNCED'
-          };
-          const localMsg = await LocalDatabase.get('messages', remoteMsg.messageId);
-          const { resolved } = ConflictResolver.resolveMessage(localMsg, remoteMsg);
-          await LocalDatabase.put('messages', resolved);
-
-          if (resolved.senderId !== viewerId && resolved.deliveryStatus === DELIVERY_STATUS.SERVER_ACCEPTED) {
-            this.acknowledgeReceipt({
-              conversationId,
-              messageId: resolved.messageId,
-              recipientId: viewerId,
-              status: DELIVERY_STATUS.DELIVERED
-            }).catch(() => {});
+      (snap) => {
+        const changes = snap.docChanges({ includeMetadataChanges: true })
+          .filter(({ type, doc }) => type !== 'removed' && !doc.metadata.hasPendingWrites);
+        if (!changes.length) return;
+        applying = applying.then(async () => {
+          for (const { doc: d } of changes) {
+            if (cancelled) return;
+            const raw = d.data();
+            const remoteMsg = {
+              ...raw,
+              messageId: raw.messageId || d.id,
+              serverCreatedAt:
+                typeof raw.serverCreatedAt?.toMillis === 'function'
+                  ? raw.serverCreatedAt.toMillis()
+                  : raw.serverCreatedAt || null,
+              syncStatus: 'SYNCED'
+            };
+            const localMsg = await LocalDatabase.get('messages', remoteMsg.messageId);
+            const { resolved } = ConflictResolver.resolveMessage(localMsg, remoteMsg);
+            await LocalDatabase.put('messages', resolved);
+            if (resolved.senderId !== viewerId && resolved.deliveryStatus === DELIVERY_STATUS.SERVER_ACCEPTED) {
+              await this.acknowledgeReceipt({
+                conversationId,
+                messageId: resolved.messageId,
+                recipientId: viewerId,
+                status: DELIVERY_STATUS.DELIVERED
+              }).catch(() => {});
+            }
           }
-        }
-        onUpdate?.();
+          if (!cancelled) onUpdate?.();
+        }).catch(() => {});
       },
       () => {}
     );
+    return () => {
+      cancelled = true;
+      stop();
+    };
   }
 }
 

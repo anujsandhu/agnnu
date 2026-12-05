@@ -8,13 +8,13 @@ export const M3_DRAG_SPRING = SPRING_CONFIGS.cardDrag;
 
 export const M3_SHARED_AXIS_X = {
   enter: (dir) => ({
-    x: dir >= 0 ? 14 : -14,
-    opacity: 0
+    x: dir >= 0 ? 18 : -18,
+    opacity: 0.78
   }),
   center: {
     x: 0,
     opacity: 1,
-    transition: { duration: 0.11, ease: M3_EMPHASIZED_EASE }
+    transition: { duration: MOTION_DURATIONS.fast, ease: M3_EMPHASIZED_EASE }
   },
   exit: (dir) => ({
     x: dir >= 0 ? -12 : 12,
@@ -75,11 +75,11 @@ export const FLOAT_GENTLE = {
 
 export function m3CardProps(index = 0) {
   return {
-    initial: { opacity: 0, y: 6 },
+    initial: { opacity: 0, y: 8 },
     animate: { opacity: 1, y: 0 },
     transition: {
-      duration: 0.12,
-      delay: Math.min(index, 2) * 0.008,
+      duration: MOTION_DURATIONS.normal,
+      delay: Math.min(index, 3) * 0.02,
       ease: M3_EMPHASIZED_EASE
     }
   };

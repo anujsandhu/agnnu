@@ -10,22 +10,18 @@ const isCapacitorNative = () =>
  * Integrates native Android StatusBar theme styling and Keyboard visibility tracking
  * so overlays and the floating bottom dock adapt cleanly without obstructing inputs.
  */
-export function useNativeChrome(resolvedTheme = 'dark') {
+export function useNativeChrome(resolvedTheme = 'dark', weatherCanvas) {
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   useEffect(() => {
+    const color = weatherCanvas || COLOR_TOKENS[resolvedTheme]?.canvas || COLOR_TOKENS.dark.canvas;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
     if (!isCapacitorNative()) return;
     const isLight = resolvedTheme === 'light';
     StatusBar.setOverlaysWebView({ overlay: true }).catch(() => {});
     StatusBar.setStyle({ style: isLight ? Style.Light : Style.Dark }).catch(() => {});
-    const color =
-      resolvedTheme === 'light'
-        ? COLOR_TOKENS.light.canvas
-        : resolvedTheme === 'romance'
-          ? COLOR_TOKENS.romance.canvas
-          : COLOR_TOKENS.dark.canvas;
     StatusBar.setBackgroundColor({ color }).catch(() => {});
-  }, [resolvedTheme]);
+  }, [resolvedTheme, weatherCanvas]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;

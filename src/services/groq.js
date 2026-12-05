@@ -1,3 +1,4 @@
+import { fetchAppApi, resolveAppApiUrl } from './appApi.js';
 import { getFirebaseIdToken } from './auth.js';
 
 const DEFAULT_GROQ_MODEL = (import.meta.env?.VITE_GROQ_MODEL || 'llama-3.3-70b-versatile').trim();
@@ -53,13 +54,7 @@ export function setCachedDailyQuestion(dayKey, question) {
 }
 
 function getGroqConfig() {
-  const configured = (import.meta.env?.VITE_GROQ_PROXY_URL || '').trim();
-  if (configured) return { proxyUrl: configured };
-  const isHttpWeb =
-    typeof window !== 'undefined' &&
-    Boolean(window.location?.protocol?.startsWith('http')) &&
-    !window.Capacitor?.isNativePlatform?.();
-  return { proxyUrl: isHttpWeb ? '/api/groq' : '' };
+  return { proxyUrl: resolveAppApiUrl(import.meta.env?.VITE_GROQ_PROXY_URL, '/api/groq') };
 }
 
 export function isGroqConfigured() {
@@ -115,7 +110,7 @@ async function callGroqChat({
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
-      const res = await fetch(proxyUrl, {
+      const res = await fetchAppApi(proxyUrl, {
         method: 'POST',
         headers,
         signal: controller?.signal,
@@ -129,7 +124,7 @@ async function callGroqChat({
             { role: 'user', content: userPrompt }
           ]
         })
-      });
+      }, timeoutMs);
 
       if (!res.ok) continue;
       const data = await res.json();
@@ -781,4 +776,16 @@ Generate ${targetCount} accurate, fresh MCQs strictly on ${focusLabel} at ${clea
     questions: fallbackQs,
     source: 'offline-bank'
   };
+}
+
+export async function generateWeatherCareNote({ condition, temperature, tip }) {
+  const note = await callGroqChat({
+    temperature: 0.65,
+    maxTokens: 48,
+    timeoutMs: 2000,
+    models: FALLBACK_MODELS.slice(0, 1),
+    systemPrompt: 'Rewrite the supplied care tip as a warm, natural message from one partner to another. Use at most 20 words. Only use the supplied weather and tip. Do not add warnings, medical advice or forecasts. Return only the message.',
+    userPrompt: `Weather: ${condition}, ${temperature} °C. Care tip: ${tip}`
+  });
+  return note || tip;
 }

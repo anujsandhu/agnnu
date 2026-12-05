@@ -1,5 +1,4 @@
-import { doc, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
-import { ensureFirebaseAuth, getCachedAuthUid } from '../auth.js';
+import { doc, runTransaction, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 
 function stripUndefined(value) {
   if (Array.isArray(value)) return value.map(stripUndefined);
@@ -15,22 +14,23 @@ function stripUndefined(value) {
 import {
   addSpecialDate,
   clearWhisperChat,
+  commitConnectionNote,
   deleteBucketItem,
   deleteFirestorePortrait,
   deleteLoveNote,
   deleteSpecialDate,
   getFirestoreDb,
-  registerCoupleMember,
   saveFirestorePortrait,
+  saveDailyAnswer,
   savePartnerStudyProgress,
   saveSecretWhisper,
   saveWhisperReaction,
   submitDailyCheckin,
   updateChatRetentionDays,
   updatePartnerLocation,
-  updatePartnerMood
+  updatePartnerMood,
+  verifyCoupleAccess
 } from '../firestore.js';
-import { getNavigatorOnline } from '../../utils/network.js';
 import { recordSyncTelemetry } from '../../utils/monitoring.js';
 import { AttachmentQueue } from './AttachmentQueue.js';
 import { ConflictResolver } from './ConflictResolver.js';
@@ -45,6 +45,11 @@ import { SyncStatusManager } from './SyncStatusManager.js';
  * Synchronizes queued offline operations cleanly against Firestore & Cloudinary
  * with single-flight locking, dependency ordering, transactions, and backoff recovery.
  */
+function withQueueLock(work) {
+  const locks = typeof navigator !== 'undefined' && navigator.locks;
+  return locks ? locks.request('agnnu-outbox-drain', work) : work();
+}
+
 class SyncEngineService {
   constructor() {
     this.draining = false;
@@ -76,12 +81,14 @@ class SyncEngineService {
 
   async start() {
     if (this.started) return;
+    const epoch = this.drainEpoch;
     this.started = true;
     await LocalDatabase.getAdapter();
-    await SyncQueue.recoverInterrupted();
-    if (NetworkMonitor.getSnapshot().online) {
-      await SyncQueue.retryFailedOperations({ maxPreviousAttempts: 4 });
-    }
+    if (epoch !== this.drainEpoch) return;
+    await withQueueLock(() => SyncQueue.recoverInterrupted());
+    if (epoch !== this.drainEpoch) return;
+    // Permanent failures stay available for explicit retry across restarts.
+    if (epoch !== this.drainEpoch) return;
 
     this.unsubNet = NetworkMonitor.subscribe((snap) => {
       SyncStatusManager.refresh();
@@ -91,6 +98,7 @@ class SyncEngineService {
     });
 
     await SyncStatusManager.refresh();
+    if (epoch !== this.drainEpoch) return;
     if (NetworkMonitor.getSnapshot().online) {
       this.drainQueue();
     }
@@ -131,11 +139,11 @@ class SyncEngineService {
    * 2. Persist operation to SyncQueue
    * 3. Update status & drain immediately if online
    */
-  async executeLocalFirst(opSpec, applyLocal = null) {
+  async executeLocalFirst(opSpec, applyLocal = null, records = []) {
     if (applyLocal) {
       await applyLocal();
     }
-    const op = await SyncQueue.enqueue(opSpec);
+    const op = await SyncQueue.enqueue(opSpec, records);
     await SyncStatusManager.refresh();
     this.notifyNativeQueueCount();
 
@@ -155,7 +163,7 @@ class SyncEngineService {
     }
   }
 
-  async _executeDefaultOp(op) {
+  async _executeDefaultOp(op, access) {
     const custom = this.customExecutors.get(op.type);
     if (custom) {
       return custom(op);
@@ -172,6 +180,13 @@ class SyncEngineService {
     const p = op.payload || {};
 
     switch (op.type) {
+      case OPS.CONNECTION_NOTE: {
+        if (access?.role && p.from !== access.role) {
+          throw Object.assign(new Error('This note belongs to the other paired profile.'), { code: 'failed-precondition' });
+        }
+        await commitConnectionNote(p);
+        return true;
+      }
       case OPS.ATTACHMENT_UPLOAD: {
         const uploaded = await AttachmentQueue.uploadAttachment(p.attachmentId);
         if (!uploaded?.remoteUrl) {
@@ -191,7 +206,7 @@ class SyncEngineService {
             updatedAt: Date.now()
           }),
           { merge: true }
-        ).catch(() => {});
+        );
         await AttachmentQueue.markMetadataSynced(uploaded.attachmentId);
         return uploaded;
       }
@@ -209,7 +224,10 @@ class SyncEngineService {
             if (att?.remoteUrl) attachmentUrls.push(att.remoteUrl);
           }
         }
-        const uid = getCachedAuthUid() || (await registerCoupleMember({ role: p.senderId })).uid || p.senderId;
+        const uid = access?.uid || null;
+        if (access?.role && p.senderId !== access.role) {
+          throw Object.assign(new Error('This message belongs to the other paired profile.'), { code: 'failed-precondition' });
+        }
         const convId = p.conversationId || 'main';
         const msgRef = doc(db, 'conversations', convId, 'messages', p.messageId);
         const convRef = doc(db, 'conversations', convId);
@@ -233,33 +251,32 @@ class SyncEngineService {
           updatedAt: now
         };
 
-        const batch = writeBatch(db);
-        batch.set(msgRef, stripUndefined(serverPayload));
-        batch.set(
-          convRef,
-          {
+        const created = await runTransaction(db, async (transaction) => {
+          const existing = await transaction.get(msgRef);
+          if (existing.exists()) {
+            if ((uid && existing.data().senderUid !== uid) || existing.data().senderId !== p.senderId) {
+              throw Object.assign(new Error('The existing message belongs to another sender.'), { code: 'failed-precondition' });
+            }
+            return false;
+          }
+          transaction.set(msgRef, stripUndefined(serverPayload));
+          transaction.set(convRef, {
             conversationId: convId,
             lastMessageId: p.messageId,
             lastMessagePreview: String(p.text || (attachmentUrls.length > 0 ? '📷 Photo' : 'Whisper')).slice(0, 120),
             lastMessageAt: now,
             updatedAt: now
-          },
-          { merge: true }
-        );
+          }, { merge: true });
+          return true;
+        });
 
-        const whisperPromise = (!p.deletedAt && (p.text || attachmentUrls.length > 0))
-          ? saveSecretWhisper(p.senderId, p.text, [], {
-              id: p.messageId,
-              attachmentUrls,
-              replyToMessageId: p.replyToMessageId || null,
-              replyPreview: p.replyPreview || null
-            })
-          : Promise.resolve(null);
-
-        const [batchRes, whisperRes] = await Promise.allSettled([batch.commit(), whisperPromise]);
-        const committedAny = batchRes.status === 'fulfilled' || whisperRes.status === 'fulfilled';
-        if (!committedAny) {
-          throw (batchRes.reason || whisperRes.reason || new Error('Message sync failed'));
+        if (created && !p.deletedAt && (p.text || attachmentUrls.length > 0)) {
+          saveSecretWhisper(p.senderId, p.text, [], {
+            id: p.messageId,
+            attachmentUrls,
+            replyToMessageId: p.replyToMessageId || null,
+            replyPreview: p.replyPreview || null
+          }).catch(() => {});
         }
         const localCur = await LocalDatabase.get('messages', p.messageId);
         if (localCur && (localCur.deliveryStatus === 'LOCAL_PENDING' || attachmentUrls.length > (localCur.attachmentUrls?.length || 0))) {
@@ -300,20 +317,11 @@ class SyncEngineService {
 
       case OPS.MESSAGE_REACT: {
         const msgRef = doc(db, 'conversations', p.conversationId || 'main', 'messages', p.messageId);
-        const [msgRes, sigRes] = await Promise.allSettled([
-          setDoc(
-            msgRef,
-            {
-              reactions: { [p.reactorId]: p.emoji || '' },
-              updatedAt: Date.now()
-            },
-            { merge: true }
-          ),
-          saveWhisperReaction(p.messageId, p.emoji || '', p.reactorId)
-        ]);
-        if (msgRes.status === 'rejected' && sigRes.status === 'rejected') {
-          throw (msgRes.reason || sigRes.reason);
-        }
+        await setDoc(msgRef, {
+          reactions: { [p.reactorId]: p.emoji || '' },
+          updatedAt: Date.now()
+        }, { merge: true });
+        saveWhisperReaction(p.messageId, p.emoji || '', p.reactorId).catch(() => {});
         return true;
       }
 
@@ -330,7 +338,10 @@ class SyncEngineService {
       }
 
       case OPS.MESSAGE_RECEIPT: {
-        const uid = getCachedAuthUid() || (await registerCoupleMember({ role: p.recipientId })).uid || p.recipientId;
+        const uid = access?.uid || null;
+        if (access?.role && p.recipientId !== access.role) {
+          throw Object.assign(new Error('This receipt belongs to the other paired profile.'), { code: 'failed-precondition' });
+        }
         const receiptId = p.receiptId || `${p.messageId}_${p.recipientId}`;
         const msgRef = doc(db, 'conversations', p.conversationId || 'main', 'messages', p.messageId);
         const patch = {
@@ -339,8 +350,13 @@ class SyncEngineService {
           ...(p.status === 'DELIVERED' ? { deliveredAt: p.updatedAt || Date.now() } : {}),
           ...(p.status === 'READ' ? { readAt: p.updatedAt || Date.now() } : {})
         };
-        await Promise.all([
-          setDoc(
+        await runTransaction(db, async (transaction) => {
+          const message = await transaction.get(msgRef);
+          // Imported Whisper history can have no corresponding cloud message.
+          // A successful server read confirms there is nothing to acknowledge.
+          if (!message.exists()) return;
+          if (message.data().deliveryStatus === 'READ' && p.status === 'DELIVERED') return;
+          transaction.set(
             doc(db, 'deliveryReceipts', receiptId),
             {
               receiptId,
@@ -352,9 +368,9 @@ class SyncEngineService {
               updatedAt: p.updatedAt || Date.now()
             },
             { merge: true }
-          ),
-          setDoc(msgRef, patch, { merge: true }).catch(() => {})
-        ]);
+          );
+          transaction.update(msgRef, patch);
+        });
         return true;
       }
 
@@ -432,6 +448,17 @@ class SyncEngineService {
 
       case OPS.BUCKET_DELETE: {
         await deleteBucketItem(p.id);
+        return true;
+      }
+
+      case OPS.DAILY_ANSWER_SAVE: {
+        if (access?.role && p.who !== access.role) {
+          throw Object.assign(new Error('This daily answer belongs to the other paired profile.'), { code: 'failed-precondition' });
+        }
+        const result = await saveDailyAnswer(p.dayKey, p.who, p.answer, p.question);
+        await LocalDatabase.put('localPreferences', {
+          key: 'daily-confirmed:' + p.dayKey + ':' + p.who, answer: result.answer || p.answer, question: p.question
+        });
         return true;
       }
 
@@ -531,7 +558,7 @@ class SyncEngineService {
       return this.activeDrainPromise;
     }
     const myEpoch = this.drainEpoch;
-    this.activeDrainPromise = this._drainLoop({ forceVerify, myEpoch }).finally(() => {
+    this.activeDrainPromise = withQueueLock(() => this._drainLoop({ forceVerify, myEpoch })).finally(() => {
       if (myEpoch === this.drainEpoch) {
         this.activeDrainPromise = null;
       }
@@ -542,14 +569,16 @@ class SyncEngineService {
   async _drainLoop({ forceVerify = false, myEpoch } = {}) {
     let totalSynced = 0;
     let passVerify = forceVerify;
+    let deferred = false;
     do {
       this.drainAgain = false;
       const res = await this._runSingleDrain({ forceVerify: passVerify, myEpoch });
       totalSynced += res?.synced || 0;
+      deferred = Boolean(res?.deferred);
       passVerify = false;
       if (myEpoch !== this.drainEpoch) break;
     } while (this.drainAgain);
-    return { synced: totalSynced };
+    return { synced: totalSynced, ...(deferred ? { deferred } : {}) };
   }
 
   async _runSingleDrain({ forceVerify = false, myEpoch } = {}) {
@@ -568,29 +597,37 @@ class SyncEngineService {
       return { synced: 0, deferred: true };
     }
 
+    const access = this.customExecutors.size ? null : await verifyCoupleAccess();
+    if (myEpoch !== this.drainEpoch || (access && access.status !== 'ready')) {
+      await SyncStatusManager.refresh();
+      return { synced: 0, deferred: true };
+    }
+    if (access?.role === 'anuj' || access?.role === 'anvesha') {
+      await SyncQueue.purgeIncompatibleRoleOperations(access.role);
+    }
+
     this.draining = true;
     SyncStatusManager.setDraining(true);
     let syncedCount = 0;
-    let earliestRetryAt = 0;
 
-    if (!this.customExecutors.size) {
-      await ensureFirebaseAuth().catch(() => {});
-    }
 
     const executeOneOp = async (op) => {
       const opT0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      await SyncQueue.markInFlight(op.opId);
+      op = await SyncQueue.markInFlight(op.opId);
+      if (!op || myEpoch !== this.drainEpoch) return;
       try {
-        await this._executeDefaultOp(op);
+        await this._executeDefaultOp(op, access);
         await SyncQueue.acknowledge(op.opId);
         syncedCount += 1;
         recordSyncTelemetry({
           durationMs: (typeof performance !== 'undefined' ? performance.now() : Date.now()) - opT0,
+          feature: op.type, attempts: op.attempts, queueMs: Math.max(0, op.updatedAt - op.createdAt),
           success: true
         });
       } catch (err) {
         recordSyncTelemetry({
           durationMs: (typeof performance !== 'undefined' ? performance.now() : Date.now()) - opT0,
+          feature: op.type, attempts: op.attempts, queueMs: Math.max(0, op.updatedAt - op.createdAt),
           success: false
         });
         const outcome = evaluateFailure(err, op.attempts || 0);
@@ -599,15 +636,13 @@ class SyncEngineService {
           await SyncStatusManager.refresh({ lastError: outcome.errorMessage });
         } else {
           await SyncQueue.markRetry(op.opId, outcome);
-          if (!earliestRetryAt || outcome.nextRetryAt < earliestRetryAt) {
-            earliestRetryAt = outcome.nextRetryAt;
-          }
+
         }
       }
     };
 
     try {
-      while (NetworkMonitor.getSnapshot().online) {
+      while (myEpoch === this.drainEpoch && NetworkMonitor.getSnapshot().online) {
         const batch = await SyncQueue.peekReadyBatch(Date.now(), 8);
         if (batch.length === 0) break;
 
@@ -647,12 +682,18 @@ class SyncEngineService {
         await SyncStatusManager.refresh(syncedCount > 0 ? { lastSyncAt: Date.now(), lastError: '' } : {});
         this.notifyNativeQueueCount();
 
-        if (earliestRetryAt > Date.now() && !this.retryTimer) {
-          const waitMs = Math.min(120_000, Math.max(1000, earliestRetryAt - Date.now()));
-          this.retryTimer = setTimeout(() => {
-            this.retryTimer = null;
-            this.drainQueue();
-          }, waitMs);
+        const waiting = await LocalDatabase.query('syncQueue', { where: { status: 'RETRY_WAIT' } });
+        if (myEpoch === this.drainEpoch) {
+          clearTimeout(this.retryTimer);
+          this.retryTimer = null;
+          const next = waiting.reduce((min, row) => row.nextRetryAt > Date.now() ? Math.min(min, row.nextRetryAt) : min, Infinity);
+          if (Number.isFinite(next)) {
+            this.retryTimer = setTimeout(() => {
+              this.retryTimer = null;
+              this.drainQueue();
+            }, Math.max(1, next - Date.now()));
+            this.retryTimer.unref?.();
+          }
         }
       }
     }
@@ -660,10 +701,14 @@ class SyncEngineService {
     return { synced: syncedCount };
   }
 
-  async manualRetry() {
-    await ensureFirebaseAuth().catch(() => {});
+  async manualRetry({ forceVerify = true } = {}) {
+    if (!this.customExecutors.size && (await verifyCoupleAccess({ force: forceVerify })).status !== 'ready') {
+      await SyncStatusManager.refresh();
+      return { synced: 0, deferred: true };
+    }
+    if (forceVerify && !(await NetworkMonitor.verifyConnectivity())) return { synced: 0, deferred: true };
     await SyncQueue.retryFailedOperations();
-    return this.drainQueue({ forceVerify: true });
+    return this.drainQueue();
   }
 
   async dismissFailed() {

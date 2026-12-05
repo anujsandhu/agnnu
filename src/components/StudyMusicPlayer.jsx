@@ -11,7 +11,7 @@ import {
   SpeakerSlash,
   Trash
 } from '@phosphor-icons/react';
-import { StudyHeadphones3D } from './Icons3D.jsx';
+import StudyIcon from './study/StudyIcon.jsx';
 import { CardArtwork } from './ui/CardArtwork.jsx';
 import { getYoutubeThumbnailUrl, parseYoutubeVideoId } from '../utils/youtube.js';
 
@@ -209,8 +209,8 @@ export default function StudyMusicPlayer({
   };
 
   return (
-    <div className="app-card-strong relative overflow-hidden p-4 sm:p-5">
-      <CardArtwork src="/us-cards/whisper.webp" opacity={0.16} />
+    <div className="relative min-w-0 overflow-hidden rounded-xl p-3">
+      <CardArtwork src="/us-cards/whisper.webp" opacity={0.07} />
       <div className="relative z-10">
       {/* Hidden 1x1 YouTube Audio Engine (never displays video UI) */}
       {activated && embedSrc && (
@@ -242,14 +242,9 @@ export default function StudyMusicPlayer({
 
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-3">
-          <StudyHeadphones3D className="h-10 w-10 shrink-0" active={playing} />
+          <StudyIcon name="music" className="h-10 w-10 shrink-0" active={playing} />
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-              Audio-only study player
-            </div>
-            <h3 className="m-0 text-[15px] font-semibold text-[var(--text-primary)]">
-              YouTube Study Music
-            </h3>
+            <h3 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">Playlist</h3>
           </div>
         </div>
 

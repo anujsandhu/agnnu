@@ -46,6 +46,13 @@ export class DatabaseAdapter {
     throw new Error(`${this.adapterName}.clear not implemented`);
   }
 
+  async putTogether(entries) {
+    const tables = [...new Set(entries.map(entry => entry.table))];
+    await this.transaction(tables, async () => {
+      for (const { table, record } of entries) await this.put(table, record);
+    });
+  }
+
   async transaction(_tables, fn) {
     return fn();
   }

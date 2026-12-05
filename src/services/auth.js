@@ -1,5 +1,15 @@
 import { initializeApp, getApps } from 'firebase/app';
-import { getAuth, onAuthStateChanged, onIdTokenChanged, signInAnonymously } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  connectAuthEmulator,
+  getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  inMemoryPersistence,
+  onAuthStateChanged,
+  onIdTokenChanged,
+  signInAnonymously
+} from 'firebase/auth';
 
 const firebaseConfig = {
   apiKey: (import.meta.env?.VITE_FIREBASE_API_KEY || '').trim(),
@@ -12,8 +22,34 @@ const firebaseConfig = {
 
 const AUTH_UID_CACHE_KEY = 'anvesha_firebase_uid_v1';
 const COUPLE_ROLE_CACHE_KEY = 'anvesha_firebase_role_v1';
+const AUTH_DISABLED_CACHE_KEY = 'agnnu_fb_auth_disabled_until_v1';
+const AUTH_DISABLED_TTL_MS = 60 * 60_000;
+
+function readAuthDisabledError() {
+  try {
+    const raw = localStorage.getItem(AUTH_DISABLED_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.until > Date.now() && parsed?.code) return parsed.code;
+    localStorage.removeItem(AUTH_DISABLED_CACHE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+}
+
+function writeAuthDisabledError(code) {
+  try {
+    if (!code) localStorage.removeItem(AUTH_DISABLED_CACHE_KEY);
+    else localStorage.setItem(AUTH_DISABLED_CACHE_KEY, JSON.stringify({ code, until: Date.now() + AUTH_DISABLED_TTL_MS }));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 let authInitPromise = null;
+let authRetryAt = 0;
+let lastAuthFailure = null;
 let lastAuthState = {
   uid: readCachedAuthUid(),
   status: 'idle', // 'idle' | 'authenticating' | 'authenticated' | 'offline' | 'unconfigured' | 'error'
@@ -39,7 +75,9 @@ function writeCachedAuthUid(uid, role = null) {
 }
 
 function emitAuthState(next) {
-  lastAuthState = { ...lastAuthState, ...next };
+  const merged = { ...lastAuthState, ...next };
+  if (merged.uid === lastAuthState.uid && merged.status === lastAuthState.status && merged.error === lastAuthState.error) return;
+  lastAuthState = merged;
   authListeners.forEach((fn) => {
     try {
       fn(lastAuthState);
@@ -56,6 +94,22 @@ export function isFirebaseAuthConfigured() {
 export function getFirebaseAppInstance() {
   if (!isFirebaseAuthConfigured()) return null;
   return getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+}
+
+let firebaseAuth;
+function getSessionAuth(app) {
+  if (firebaseAuth) return firebaseAuth;
+  try {
+    firebaseAuth = initializeAuth(app, {
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence, inMemoryPersistence]
+    });
+    const emulator = import.meta.env?.DEV && /^127\.0\.0\.1:(\d+)$/.exec(import.meta.env?.VITE_FIREBASE_AUTH_EMULATOR_HOST || '');
+    if (emulator) connectAuthEmulator(firebaseAuth, `http://127.0.0.1:${emulator[1]}`, { disableWarnings: true });
+  } catch (error) {
+    if (error.code !== 'auth/already-initialized') throw error;
+    firebaseAuth = getAuth(app);
+  }
+  return firebaseAuth;
 }
 
 export function getCachedAuthUid() {
@@ -75,7 +129,7 @@ export function attachAuthObserver() {
     return () => {};
   }
   try {
-    const auth = getAuth(app);
+    const auth = getSessionAuth(app);
     return onAuthStateChanged(auth, (user) => {
       if (user?.uid) {
         writeCachedAuthUid(user.uid);
@@ -92,7 +146,17 @@ export function attachAuthObserver() {
  * Ensures an authenticated Firebase session exists for Firestore security rules
  * and authenticated serverless API requests without blocking offline startup.
  */
-export async function ensureFirebaseAuth() {
+export function getAuthFailureMessage(code) {
+  if (['auth/configuration-not-found', 'auth/operation-not-allowed', 'auth/admin-restricted-operation'].includes(code)) {
+    return 'Firebase sign-in is unavailable for this project.';
+  }
+  if (['auth/invalid-api-key', 'auth/app-not-authorized', 'auth/unauthorized-domain'].includes(code)) {
+    return 'Firebase is rejecting this app’s sign-in configuration.';
+  }
+  return 'Cloud sign-in is temporarily unavailable.';
+}
+
+export async function ensureFirebaseAuth({ force = false } = {}) {
   if (!isFirebaseAuthConfigured()) {
     emitAuthState({ status: 'unconfigured' });
     return { uid: null, authenticated: false, reason: 'unconfigured' };
@@ -103,35 +167,49 @@ export async function ensureFirebaseAuth() {
     return { uid: cached, authenticated: false, reason: 'offline' };
   }
 
-  const app = getFirebaseAppInstance();
-  const auth = getAuth(app);
-  if (auth.currentUser?.uid) {
-    writeCachedAuthUid(auth.currentUser.uid);
-    emitAuthState({ uid: auth.currentUser.uid, status: 'authenticated', error: '' });
-    return { uid: auth.currentUser.uid, authenticated: true };
-  }
-
   if (authInitPromise) return authInitPromise;
 
   authInitPromise = (async () => {
-    emitAuthState({ status: 'authenticating', error: '' });
     try {
-      const cred = await signInAnonymously(auth);
-      const uid = cred?.user?.uid || null;
+      const auth = getSessionAuth(getFirebaseAppInstance());
+      await auth.authStateReady();
+      let uid = auth.currentUser?.uid;
+      if (!uid) {
+        const cachedDisabledCode = !force ? readAuthDisabledError() : null;
+        if (cachedDisabledCode) {
+          lastAuthFailure = { uid: getCachedAuthUid(), authenticated: false, error: cachedDisabledCode };
+          return lastAuthFailure;
+        }
+        if (!force && Date.now() < authRetryAt && lastAuthFailure) return lastAuthFailure;
+        emitAuthState({ status: 'authenticating', error: '' });
+        const credential = await signInAnonymously(auth);
+        uid = credential.user.uid;
+      }
       if (uid) {
+        if (force) await auth.currentUser.getIdToken(true);
+        authRetryAt = 0;
+        lastAuthFailure = null;
+        writeAuthDisabledError(null);
         writeCachedAuthUid(uid);
         emitAuthState({ uid, status: 'authenticated', error: '' });
       }
       return { uid, authenticated: Boolean(uid) };
     } catch (err) {
-      const code = err?.code || '';
+      const code = err?.code || 'auth/unknown';
+      const isConfigDisabled =
+        code === 'auth/configuration-not-found' ||
+        code === 'auth/operation-not-allowed' ||
+        code === 'auth/admin-restricted-operation';
+      if (isConfigDisabled) writeAuthDisabledError(code);
+      authRetryAt = Date.now() + (code === 'auth/network-request-failed' ? 8_000 : isConfigDisabled ? AUTH_DISABLED_TTL_MS : 60_000);
       const cached = getCachedAuthUid();
       emitAuthState({
         uid: cached,
         status: 'error',
         error: code || err?.message || 'Auth failed'
       });
-      return { uid: cached, authenticated: false, error: code || err?.message };
+      lastAuthFailure = { uid: cached, authenticated: false, error: code };
+      return lastAuthFailure;
     } finally {
       authInitPromise = null;
     }
@@ -144,7 +222,7 @@ export async function getFirebaseIdToken(forceRefresh = false) {
   if (!isFirebaseAuthConfigured()) return null;
   try {
     const app = getFirebaseAppInstance();
-    const auth = getAuth(app);
+    const auth = getSessionAuth(app);
     if (!auth.currentUser) {
       await ensureFirebaseAuth();
     }
@@ -159,7 +237,7 @@ export async function getFirebaseAuthCredentials(forceRefresh = false) {
   if (!isFirebaseAuthConfigured()) return { idToken: '', refreshToken: '', expiresAt: 0 };
   try {
     const app = getFirebaseAppInstance();
-    const auth = getAuth(app);
+    const auth = getSessionAuth(app);
     if (!auth.currentUser) {
       await ensureFirebaseAuth();
     }
@@ -181,7 +259,7 @@ export function subscribeIdTokenChanges(cb) {
   const app = getFirebaseAppInstance();
   if (!app) return () => {};
   try {
-    const auth = getAuth(app);
+    const auth = getSessionAuth(app);
     return onIdTokenChanged(auth, async (user) => {
       if (!user) return;
       try {

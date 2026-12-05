@@ -1,5 +1,6 @@
 export const THEME_OPTIONS = [
-  { id: 'system', label: 'Auto' },
+  { id: 'weather', label: 'Local sky' },
+  { id: 'system', label: 'Device' },
   { id: 'dark', label: 'Charcoal' },
   { id: 'light', label: 'Ivory' },
   { id: 'romance', label: 'Velvet' }

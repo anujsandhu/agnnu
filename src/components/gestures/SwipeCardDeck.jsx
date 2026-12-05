@@ -88,15 +88,6 @@ function DeckCard({
         draggable={false}
         className="h-full w-full object-cover pointer-events-none"
       />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-4 text-white">
-        <p className="font-editorial m-0 truncate text-[17px] italic">
-          {item.caption || item.label || 'Saved Memory'}
-        </p>
-        <p className="m-0 mt-0.5 text-[11px] text-white/75">
-          {item.uploadedBy === 'anuj' ? 'Anuj' : item.uploadedBy === 'anvesha' ? 'Anvesha' : 'Curated'}
-        </p>
-      </div>
-
       {isTop && (
         <>
           <motion.span

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   PaperPlaneTilt,
@@ -7,7 +7,7 @@ import {
   Trash
 } from '@phosphor-icons/react';
 import AvatarChip from './AvatarChip.jsx';
-import { StudyTrophy3D } from './Icons3D.jsx';
+import StudyIcon from './study/StudyIcon.jsx';
 import { CardArtwork } from './ui/CardArtwork.jsx';
 import { InAppSelect } from './ui/InAppSelect.jsx';
 import { generateStudyQuickQuiz } from '../services/groq.js';
@@ -26,6 +26,8 @@ import { getBackgroundMeta } from '../utils/studyStorage.js';
  * and allows creating custom or Groq-assisted tests to send to your partner and take theirs.
  */
 export default function PartnerQuizHub({
+  id,
+  notificationFocus,
   me,
   myName,
   partnerName,
@@ -44,7 +46,10 @@ export default function PartnerQuizHub({
   const partnerBg = useMemo(() => getBackgroundMeta(partnerKey), [partnerKey]);
   const partnerStreamTopics = partnerBg.suggestions;
 
-  const [activeMode, setActiveMode] = useState('scores'); // 'scores' | 'tests' | 'create'
+  const [activeMode, setActiveMode] = useState('tests');
+  useEffect(() => {
+    if (notificationFocus) setActiveMode('tests');
+  }, [notificationFocus]);
   const [scoreOwner, setScoreOwner] = useState('partner'); // 'partner' | 'me'
 
   // Custom / Shared Test Builder State
@@ -147,7 +152,9 @@ export default function PartnerQuizHub({
         questions: draftQuestions
       });
       if (created) {
-        await sendCouplePing(me, `Sent you a ${draftQuestions.length}Q ${subj} (${testDifficulty}) test! Take it in Study tab 📝`).catch(() => {});
+        await sendCouplePing(me, `Sent you a ${draftQuestions.length}Q ${subj} (${testDifficulty}) test! Take it in Study tab 📝`, {
+          target: 'study-tests', itemId: created.id
+        }).catch(() => {});
         setDraftQuestions([]);
         setTestTitle('');
         setActiveMode('tests');
@@ -196,7 +203,9 @@ export default function PartnerQuizHub({
         pct
       });
       if (pct >= 80) launchConfetti({ particleCount: 32, spread: 55, origin: { y: 0.45 } });
-      await sendCouplePing(me, `Finished your "${takingChallenge.title}" test: ${runScore}/${total} (${pct}%) 🏆`).catch(() => {});
+      await sendCouplePing(me, `Finished your "${takingChallenge.title}" test: ${runScore}/${total} (${pct}%) 🏆`, {
+        target: 'study-tests', itemId: takingChallenge.id
+      }).catch(() => {});
       onToast?.(`Submitted score: ${runScore}/${total} (${pct}%) 🏆`);
     } else {
       setRunIdx((i) => i + 1);
@@ -205,43 +214,35 @@ export default function PartnerQuizHub({
   };
 
   return (
-    <div className="app-card relative overflow-hidden p-4 sm:p-5 md:col-span-2">
-      <CardArtwork src="/us-cards/quicknotes.webp" opacity={0.16} />
+    <section id={id} className="study-card study-panel relative overflow-hidden" aria-labelledby="study-shared-tests-title" data-notification-anchor="study-tests">
+      <CardArtwork src="/us-cards/quicknotes.webp" opacity={0.07} />
       <div className="relative z-10">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-3">
-          <StudyTrophy3D className="h-10 w-10 shrink-0" active />
+      <div className="mb-3 space-y-2.5">
+        <div className="flex items-center gap-2">
+          <StudyIcon name="trophy" className="h-10 w-10 shrink-0" active />
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)]">
-              Scores &amp; Shared Tests
-            </div>
-            <h2 className="m-0 text-[15px] font-semibold">
-              Check Scores &amp; Test {partnerName}
-            </h2>
+            <h2 id="study-shared-tests-title" className="m-0 text-[15px] font-semibold">Scores &amp; shared tests</h2>
           </div>
         </div>
 
-        <div className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-well)] p-0.5">
+        <div className="study-partner-nav" role="group" aria-label="Shared tests views">
           {[
-            { id: 'scores', label: 'Scores' },
-            { id: 'tests', label: `Tests (${inboxChallenges.length})` },
-            { id: 'create', label: '+ Make Test' }
-          ].map((tab) => (
+            { id: 'tests', label: `Tests (${inboxChallenges.length})`, icon: 'tasks' },
+            { id: 'scores', label: 'Scores', icon: 'trophy' },
+            { id: 'create', label: 'Make test', icon: 'quiz' }
+          ].map(({ id: mode, label, icon }) => (
             <button
-              key={tab.id}
+              key={mode}
               type="button"
+              aria-pressed={activeMode === mode}
               onClick={() => {
                 haptic?.(5);
                 setTakingChallenge(null);
-                setActiveMode(tab.id);
+                setActiveMode(mode);
               }}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
-                activeMode === tab.id
-                  ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                  : 'text-[var(--text-muted)]'
-              }`}
             >
-              {tab.label}
+              <StudyIcon name={icon} className="study-nav-icon" active={activeMode === mode} />
+              <span>{label}</span>
             </button>
           ))}
         </div>
@@ -444,6 +445,7 @@ export default function PartnerQuizHub({
                 return (
                   <div
                     key={c.id}
+                    data-notification-id={c.id}
                     className="app-well flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
                   >
                     <div className="min-w-0 flex-1">
@@ -480,9 +482,7 @@ export default function PartnerQuizHub({
                 );
               })
             ) : (
-              <div className="app-well p-4 text-center text-[12px] text-[var(--text-muted)]">
-                No shared tests yet. Tap &ldquo;+ Make Test&rdquo; to create questions for {partnerName}!
-              </div>
+              <p className="m-0 py-2 text-center text-[12px] text-[var(--text-muted)]">No shared tests yet.</p>
             )}
           </div>
         )
@@ -636,6 +636,6 @@ export default function PartnerQuizHub({
         </div>
       )}
       </div>
-    </div>
+    </section>
   );
 }
