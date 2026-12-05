@@ -431,10 +431,15 @@ public class AppPermissionsPlugin extends Plugin {
 
     @PluginMethod
     public void syncAuthTokens(PluginCall call) {
-        String idToken = call.getString("idToken", "");
-        String refreshToken = call.getString("refreshToken", "");
-        long expiresAt = call.getData().optLong("expiresAt", 0L);
-        AgnnuFirebaseAuthClient.saveTokens(getContext(), idToken, refreshToken, expiresAt);
+        boolean clear = call.getBoolean("clear", false);
+        if (clear) {
+            AgnnuFirebaseAuthClient.clearTokens(getContext());
+        } else {
+            String idToken = call.getString("idToken", "");
+            String refreshToken = call.getString("refreshToken", "");
+            long expiresAt = call.getData().optLong("expiresAt", 0L);
+            AgnnuFirebaseAuthClient.saveTokens(getContext(), idToken, refreshToken, expiresAt);
+        }
         call.resolve(new JSObject().put("ok", true));
     }
 
