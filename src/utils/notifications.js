@@ -298,10 +298,20 @@ export async function syncNativeBackgroundService({
   }
 }
 
-export async function syncNativeAuthTokens({ idToken = '', refreshToken = '', expiresAt = 0 } = {}) {
-  if (!isCapacitorNative() || (!idToken && !refreshToken)) return null;
+export async function syncNativeAuthTokens({
+  idToken = '',
+  refreshToken = '',
+  expiresAt = 0,
+  clear = false
+} = {}) {
+  if (!isCapacitorNative()) return null;
   try {
-    return await AppPermissions.syncAuthTokens({ idToken, refreshToken, expiresAt });
+    return await AppPermissions.syncAuthTokens({
+      idToken,
+      refreshToken,
+      expiresAt,
+      clear: Boolean(clear || (!idToken && !refreshToken))
+    });
   } catch {
     return null;
   }
