@@ -74,6 +74,15 @@ function writeCachedAuthUid(uid, role = null) {
   }
 }
 
+function clearCachedAuthIdentity() {
+  try {
+    localStorage.removeItem(AUTH_UID_CACHE_KEY);
+    localStorage.removeItem(COUPLE_ROLE_CACHE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 function emitAuthState(next) {
   const merged = { ...lastAuthState, ...next };
   if (merged.uid === lastAuthState.uid && merged.status === lastAuthState.status && merged.error === lastAuthState.error) return;
@@ -134,7 +143,15 @@ export function attachAuthObserver() {
       if (user?.uid) {
         writeCachedAuthUid(user.uid);
         emitAuthState({ uid: user.uid, status: 'authenticated', error: '' });
+        return;
       }
+
+      // A signed-out Firebase session must not leave a stale UID or couple role
+      // available to offline UI and background identity consumers.
+      clearCachedAuthIdentity();
+      lastAuthFailure = null;
+      authRetryAt = 0;
+      emitAuthState({ uid: null, status: 'idle', error: '' });
     });
   } catch (err) {
     emitAuthState({ status: 'error', error: err?.message || 'Auth observer failed' });
@@ -261,7 +278,11 @@ export function subscribeIdTokenChanges(cb) {
   try {
     const auth = getSessionAuth(app);
     return onIdTokenChanged(auth, async (user) => {
-      if (!user) return;
+      if (!user) {
+        // Explicitly clear native background credentials on sign-out.
+        cb({ idToken: '', refreshToken: '', expiresAt: 0, clear: true });
+        return;
+      }
       try {
         const res = await user.getIdTokenResult(false);
         cb({
